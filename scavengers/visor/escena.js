@@ -51,6 +51,11 @@
       return { x: cx + escala * rx, y: cy + escala * (ry * sp - (z || 0) * cp), d: ry * cp + (z || 0) * sp };
     }
     p.escala = escala; p.camara = c;
+    // De la pantalla al piso (z = 0): para elegir una celda con el mouse.
+    p.invertir = (X, Y) => {
+      const rx = (X - cx) / escala, ry = (Y - cy) / (escala * sp);
+      return { x: rx * ct + ry * st + medio, y: -rx * st + ry * ct + medio };
+    };
     return p;
   }
 
@@ -114,8 +119,11 @@
   // ---------------------------------------------------------------- helpers de la placa
   function valorCampo(campo, nombre, i) {
     if (!campo) return 0;
-    if (campo.a) return campo.a[nombre][i] + (campo.b[nombre][i] - campo.a[nombre][i]) * campo.f;
-    return campo[nombre][i];
+    if (campo.a) {
+      const a = campo.a[nombre], b = campo.b[nombre] || a;
+      return a ? a[i] + (b[i] - a[i]) * campo.f : 0;
+    }
+    return campo[nombre] ? campo[nombre][i] : 0;
   }
 
   function zonaSector(campo, n, s, sx, sy) {
@@ -173,6 +181,135 @@
   }
 
   // ---------------------------------------------------------------- la escena
+  const MAX_NUBE = 260, ESTELA = 420;
+  const locales = new WeakMap();   // partículas propias cuando el que llama no trae (pruebas, capturas)
+
+  function particulasDe(partida, tick, vista) {
+    if (vista.particulas) return vista.particulas;
+    let p = locales.get(partida);
+    if (!p) { p = new SCV.Particulas(4000); locales.set(partida, p); }
+    p.preparar(partida, tick);
+    for (let i = 0; i < 40; i++) p.paso(0.1, (vista.ahora || 0) + i * 0.1);   // llegar a un estado parejo
+    return p;
+  }
+
+  function nodoAgente(n) { return [n / 2, n / 2, 9.5]; }
+
+  // A qué celda apunta una regla (o la acción que acaba de disparar).
+  function destinoDe(r, a, partida, tick, campo, s) {
+    const n = partida.lado;
+    const sector = (q) => [q[0] * s + s / 2, q[1] * s + s / 2];
+    if (a && a.sector) return sector(a.sector);
+    if (a && a.x !== undefined) return [a.x + 0.5, a.y + 0.5];
+    const args = r.args || {};
+    if (Array.isArray(args.sector)) return sector(args.sector);
+    if (Array.isArray(args.donde)) return [args.donde[0] + 0.5, args.donde[1] + 0.5];
+    if (args.sector === "peor" && campo) {
+      let mejor = [n / 2, n / 2], max = -1;
+      for (let sy = 0; sy < n / s; sy++)
+        for (let sx = 0; sx < n / s; sx++) {
+          let d = 0;
+          for (let y = sy * s; y < (sy + 1) * s; y++) for (let x = sx * s; x < (sx + 1) * s; x++) d += valorCampo(campo, "desechos", y * n + x);
+          if (d > max) { max = d; mejor = sector([sx, sy]); }
+        }
+      return mejor;
+    }
+    if (args.sector === "criatura" || args.donde === "criatura" || r.accion === "poner_comida") {
+      const p = partida.pos(tick); return p ? [p.x, p.y] : [n / 2, n / 2];
+    }
+    return [n / 2, n / 2];   // temperatura y luz: toda la placa
+  }
+
+  function dibujarReglas(ctx, partida, tick, pr, campo, s, ahora) {
+    const reglas = partida.reglasDetalleEn(tick);
+    const n = partida.lado, [ax, ay, az] = nodoAgente(n);
+    const A = pr(ax, ay, az);
+    const recientes = partida.entre(partida.acciones, tick - 70, tick);
+    if (reglas.length || recientes.length) {
+      // El nodo del agente: de ahí salen sus reglas.
+      ctx.save(); ctx.shadowColor = P.violeta; ctx.shadowBlur = 14;
+      ctx.fillStyle = rgba(P.violeta, 0.9);
+      ctx.beginPath(); ctx.moveTo(A.x, A.y - 6); ctx.lineTo(A.x + 5, A.y); ctx.lineTo(A.x, A.y + 6); ctx.lineTo(A.x - 5, A.y); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      SCV.texto(ctx, "agente", A.x + 10, A.y + 4, { tam: 11, color: P.tenue, espacio: 2 });
+    }
+    for (const r of reglas) {
+      const disparo = [...recientes].reverse().find((a) => a.origen === `regla ${r.id}`);
+      const [dx, dy] = destinoDe(r, disparo, partida, tick, campo, s);
+      const lado = (r.id % 2 ? 1 : -1) * (1.2 + 0.8 * Math.floor((r.id - 1) / 2));   // cada regla su curva
+      const B = pr(dx, dy, 0), M = pr((ax + dx) / 2 + lado, (ay + dy) / 2 - lado, az * 0.75);
+      const f = disparo ? 1 - (tick - disparo.tick) / 70 : 0;
+      ctx.setLineDash(f > 0 ? [] : [3, 6]);
+      ctx.strokeStyle = f > 0 ? rgba(P.regla, 0.4 + 0.6 * f) : rgba("#c9c2ff", 0.4); ctx.lineWidth = 1.2 + 1.8 * f;
+      ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.quadraticCurveTo(M.x, M.y, B.x, B.y); ctx.stroke();
+      ctx.setLineDash([]);
+      if (f > 0) {
+        // Un pulso de luz que baja por la línea.
+        const t = acotar(1 - f * 1.6, 0, 1), u = 1 - t;
+        const px = u * u * A.x + 2 * u * t * M.x + t * t * B.x, py = u * u * A.y + 2 * u * t * M.y + t * t * B.y;
+        ctx.save(); ctx.shadowColor = P.regla; ctx.shadowBlur = 16; ctx.fillStyle = rgba(P.regla, f);
+        ctx.beginPath(); ctx.arc(px, py, 3.5, 0, 2 * Math.PI); ctx.fill(); ctx.restore();
+        circuloPiso(ctx, pr, dx, dy, 0.6 + (1 - f) * 2.5, 0); ctx.strokeStyle = rgba(P.regla, 0.8 * f); ctx.stroke();
+      }
+      SCV.texto(ctx, `#${r.id}`, M.x + 6, M.y, { tam: 11, color: P.regla, alfa: 0.35 + 0.65 * f });
+    }
+  }
+
+  // La criatura: un enjambre de símbolos que se mantiene junto. Cómo se mueve el
+  // enjambre dice qué hace: avanzar = compacto y estirado hacia atrás; girar = remolino;
+  // escapar = se desarma; pausa = quieto; dormir = respira lento; estrés = tiembla.
+  const SIMBOLOS = 30;
+  function dibujarEnjambre(ctx, pr, x, y, modo, rumbo, ahora, tn) {
+    const color = COLOR_MODO[modo] || P.blanco;
+    const conf = {
+      avanzar: [0.55, 0.8, 0], girar: [0.7, 3.2, 0], escapar: [1.5, 1.6, 0.25], pausa: [0.45, 0.15, 0],
+      dormir: [0.6, 0.12, 0], dormir_estres: [0.75, 0.5, 0.18], muerta: [1.2, 0.02, 0],
+    }[modo] || [0.6, 0.8, 0];
+    let [R, vel, temblor] = conf;
+    if (modo === "dormir") R *= 1 + 0.18 * Math.sin(ahora * 1.1);
+    const cola = modo === "avanzar" && rumbo !== null && rumbo !== undefined ? rumbo : null;
+    const pts = [];
+    for (let i = 0; i < SIMBOLOS; i++) {
+      const r = R * (0.25 + 0.75 * Math.sqrt(AZAR[(i * 17 + 3) % AZAR.length]));
+      const fase = AZAR[(i * 29 + 7) % AZAR.length] * 6.283 + ahora * vel * (0.6 + AZAR[(i * 5) % AZAR.length]);
+      const incl = (AZAR[(i * 11 + 1) % AZAR.length] - 0.5) * 1.6;
+      let px = x + r * Math.cos(fase), py = y + r * Math.sin(fase), pz = 0.7 + r * Math.sin(fase * 0.7 + incl) * 0.6;
+      if (cola !== null) { const atras = AZAR[(i * 3 + 2) % AZAR.length] * 0.9; px -= Math.cos(cola) * atras; py -= Math.sin(cola) * atras; }
+      if (temblor) { px += (Math.sin(ahora * 37 + i * 3) * temblor); py += (Math.cos(ahora * 41 + i * 5) * temblor); }
+      const q = pr(px, py, pz);
+      pts.push({ q, i });
+    }
+    pts.sort((a, b) => a.q.d - b.q.d);
+    const k = Math.sqrt(pr.escala / 19);
+    ctx.save();
+    ctx.shadowColor = color; ctx.shadowBlur = 8;
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.3;
+    ctx.globalAlpha = modo === "muerta" ? 0.35 : 0.95;
+    for (const { q, i } of pts) {
+      const t = 2.6 * k, tipo = i % 5;
+      ctx.beginPath();
+      if (tipo === 0) { ctx.moveTo(q.x - t, q.y); ctx.lineTo(q.x + t, q.y); ctx.moveTo(q.x, q.y - t); ctx.lineTo(q.x, q.y + t); ctx.stroke(); }
+      else if (tipo === 1) { ctx.moveTo(q.x - t, q.y - t); ctx.lineTo(q.x + t, q.y + t); ctx.moveTo(q.x + t, q.y - t); ctx.lineTo(q.x - t, q.y + t); ctx.stroke(); }
+      else if (tipo === 2) { ctx.arc(q.x, q.y, t * 0.9, 0, 2 * Math.PI); ctx.stroke(); }
+      else if (tipo === 3) { ctx.moveTo(q.x, q.y - t); ctx.lineTo(q.x + t, q.y + t * 0.8); ctx.lineTo(q.x - t, q.y + t * 0.8); ctx.closePath(); ctx.stroke(); }
+      else { ctx.arc(q.x, q.y, 1.4, 0, 2 * Math.PI); ctx.fill(); }
+    }
+    ctx.restore();
+    // Núcleo.
+    if (modo !== "muerta") {
+      const c = pr(x, y, 0.7), r = 9 * k;
+      const gr = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r);
+      gr.addColorStop(0, rgba(P.blanco, 0.9)); gr.addColorStop(0.4, rgba(color, 0.6)); gr.addColorStop(1, rgba(color, 0));
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, 2 * Math.PI); ctx.fill();
+    }
+  }
+
+  const BUF_LOCAL = { buf: null };
+  function bufferPara(n) {
+    if (!BUF_LOCAL.buf || BUF_LOCAL.buf.length < 7 * n) BUF_LOCAL.buf = new Float32Array(7 * n);
+    return BUF_LOCAL.buf;
+  }
+
   function dibujarEscena(ctx, partida, tick, est, vista) {
     const n = partida.lado, s = (partida.inicio && partida.inicio.lado_sector) || 8, k = n / s;
     const pr = proyector(vista.camara, n);
@@ -189,42 +326,70 @@
     halo.addColorStop(0, rgba(ZONA[peor], peor === "s" ? 0.05 : 0.1)); halo.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = halo; ctx.fillRect(MUNDO.x, MUNDO.y, MUNDO.ancho, MUNDO.alto);
 
-    // Piso: sectores teñidos por su zona.
+    // Piso: sectores teñidos por su zona, retícula, borde y eje central.
     for (let sy = 0; sy < k; sy++)
       for (let sx = 0; sx < k; sx++) {
         const z = campo ? zonaSector(campo, n, s, sx, sy) : "s";
         const pulso = z === "s" ? 1 : 0.75 + 0.25 * Math.sin(ahora * 1.6 + sx + sy);
         cuadrilatero(ctx, pr, sx * s + 0.25, sy * s + 0.25, (sx + 1) * s - 0.25, (sy + 1) * s - 0.25, 0);
-        ctx.fillStyle = rgba(ZONA[z], ({ s: 0.06, r: 0.14, c: 0.22 })[z] * pulso); ctx.fill();
+        ctx.fillStyle = rgba(ZONA[z], ({ s: 0.045, r: 0.12, c: 0.2 })[z] * pulso); ctx.fill();
       }
-    // Retícula de puntos y borde.
     ctx.fillStyle = "#2a2838";
     for (let y = 0; y <= n; y += 2) for (let x = 0; x <= n; x += 2) { const q = pr(x, y, 0); ctx.fillRect(q.x - 0.6, q.y - 0.6, 1.2, 1.2); }
     cuadrilatero(ctx, pr, 0, 0, n, n, 0); ctx.strokeStyle = "#34314a"; ctx.lineWidth = 1; ctx.stroke();
-
-    // Eje central: la línea vertical alrededor de la que gira la cámara.
-    const ejeA = pr(n / 2, n / 2, 0), ejeB = pr(n / 2, n / 2, ALTO_COMIDA * 1.6);
-    ctx.setLineDash([2, 6]); ctx.strokeStyle = rgba(P.violeta, 0.25);
+    const ejeA = pr(n / 2, n / 2, 0), ejeB = pr(n / 2, n / 2, 9.5);
+    ctx.setLineDash([2, 6]); ctx.strokeStyle = rgba(P.violeta, 0.22);
     ctx.beginPath(); ctx.moveTo(ejeA.x, ejeA.y); ctx.lineTo(ejeB.x, ejeB.y); ctx.stroke(); ctx.setLineDash([]);
 
-    // Desechos: cruces sobre el piso.
-    if (campo) {
-      ctx.lineWidth = 1.3;
-      for (let y = 0; y < n; y++)
-        for (let x = 0; x < n; x++) {
-          const des = valorCampo(campo, "desechos", y * n + x);
-          if (des < 0.05) continue;
-          const r = 0.15 + 0.35 * des, cx = x + 0.5, cy = y + 0.5;
-          const a = pr(cx - r, cy - r, 0), b = pr(cx + r, cy + r, 0), c = pr(cx + r, cy - r, 0), d = pr(cx - r, cy + r, 0);
-          ctx.strokeStyle = rgba(P.desecho, 0.3 + 0.6 * des);
-          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke();
-        }
+    // Noche: oscurece el piso (los puntos siguen brillando).
+    if (est) {
+      const noche = 1 - acotar(est.luz, 0, 1);
+      if (noche > 0) { cuadrilatero(ctx, pr, 0, 0, n, n, 0); ctx.fillStyle = `rgba(3,2,18,${(0.45 * noche).toFixed(3)})`; ctx.fill(); }
     }
 
-    // Anillos de despertar (la "medición") y pulsos de acciones, sobre el piso.
-    dibujarSenales(ctx, partida, tick, pr, s);
+    // Partículas del mundo, estela y nube de probabilidad: todo en un solo lote de puntos.
+    const part = particulasDe(partida, tick, vista);
+    const buf = bufferPara(part.max + MAX_NUBE + ESTELA);
+    let np = part.puntos(pr, buf, 0);
+    const viva = !(est && est.viva === false);
+    const yo = partida.pos(tick);
+    if (yo && partida.tieneMovimiento()) {
+      const desde = Math.max(partida.t0, Math.floor(tick) - ESTELA);
+      for (let t = Math.floor(tick) - ((Math.floor(tick) - desde) % 3); t >= desde; t -= 3) {
+        const p = partida.pos(t);
+        if (!p || p.codigo === "x") continue;
+        const q = pr(p.x, p.y, 0.15), f = 1 - (tick - t) / ESTELA, c = hexRgb(COLOR_MODO[p.modo] || P.blanco), o = 7 * np++;
+        buf[o] = q.x; buf[o + 1] = q.y; buf[o + 2] = 2.4; buf[o + 3] = c[0]; buf[o + 4] = c[1]; buf[o + 5] = c[2]; buf[o + 6] = 0.8 * f * f;
+      }
+      if (viva) {
+        const inc = incertidumbre(partida, tick);
+        const visto = partida.pos(tick - inc.desde) || yo;
+        const mezcla = mezclaModos(partida, tick);
+        const mezclaPos = acotar(inc.desde / 600, 0, 1);
+        const bx = visto.x + (yo.x - visto.x) * mezclaPos, by = visto.y + (yo.y - visto.y) * mezclaPos;
+        const sig = inc.sigma * (1 - (inc.exacta ? 0.95 : 0.6) * inc.colapso);
+        for (let i = 0; i < MAX_NUBE; i++) {
+          const fase = ahora * (0.15 + AZAR[(i * 13) % AZAR.length] * 0.35) + i;
+          const gx = gauss(i) + 0.25 * Math.sin(fase), gy = gauss(i + 4001) + 0.25 * Math.cos(fase * 1.3);
+          const gz = Math.abs(gauss(i + 2003)) * 0.55 + 0.1 * Math.sin(fase * 0.7);
+          const q = pr(bx + gx * sig, by + gy * sig, 0.3 + gz * sig);
+          const u = AZAR[(i * 31 + 5) % AZAR.length];
+          let modo = "avanzar";
+          for (const [hasta, m] of mezcla) if (u <= hasta) { modo = m; break; }
+          const c = hexRgb(COLOR_MODO[modo] || P.blanco), o = 7 * np++;
+          buf[o] = q.x; buf[o + 1] = q.y; buf[o + 2] = 3;
+          buf[o + 3] = c[0]; buf[o + 4] = c[1]; buf[o + 5] = c[2]; buf[o + 6] = 0.22 + 0.55 * (1 - acotar(sig / 6, 0, 1));
+        }
+      }
+    }
+    let dibujado = false;
+    if (vista.gl && !vista.gl.fallo) {
+      try { vista.gl.dibujar(ctx, buf, np, MUNDO.x, MUNDO.y); dibujado = true; }
+      catch (e) { vista.gl.fallo = e; }   // sin WebGL: sigue en 2D
+    }
+    if (!dibujado) SCV.dibujarPuntos2D(ctx, buf, np);
 
-    // Una medición exacta: un destello que baja como un rayo sobre la criatura.
+    // Medición exacta: un rayo que baja sobre la criatura.
     for (const l of partida.entre(partida.lecturas || [], tick - 30, tick)) {
       const p = partida.pos(l.tick);
       if (!p) continue;
@@ -236,102 +401,130 @@
         SCV.texto(ctx, "MEDICIÓN EXACTA", arriba.x + 10, arriba.y, { tam: 12, color: "#ffe2b8", espacio: 3, alfa: f });
     }
 
-    // Lo que tiene altura se ordena por profundidad: comida, estela, nube y criatura.
-    const cosas = [];
-    if (campo) {
-      for (let y = 0; y < n; y++)
-        for (let x = 0; x < n; x++) {
-          const i = y * n + x, com = valorCampo(campo, "comida", i);
-          if (com < 0.02) continue;
-          const jx = (AZAR[i] - 0.5) * 0.5, jy = (AZAR[(i * 7 + 3) % AZAR.length] - 0.5) * 0.5;
-          const q = pr(x + 0.5 + jx, y + 0.5 + jy, com * ALTO_COMIDA);
-          cosas.push({ d: q.d, t: 0, x: q.x, y: q.y, v: com });
-        }
-    }
-    const viva = !(est && est.viva === false);
-    const yo = partida.pos(tick);
+    dibujarReglas(ctx, partida, tick, pr, campo, s, ahora);
+    dibujarSenales(ctx, partida, tick, pr, s);
+
+    // La criatura: haz de tensión y enjambre.
     if (yo && partida.tieneMovimiento()) {
-      const ESTELA = 420, PASO = 3;
-      const desde = Math.max(partida.t0, Math.floor(tick) - ESTELA);
-      for (let t = Math.floor(tick) - ((Math.floor(tick) - desde) % PASO); t >= desde; t -= PASO) {
-        const p = partida.pos(t);
-        if (!p || p.codigo === "x") continue;
-        const q = pr(p.x, p.y, 0.15);
-        cosas.push({ d: q.d, t: 1, x: q.x, y: q.y, f: 1 - (tick - t) / ESTELA, modo: p.modo });
-      }
-      if (viva) {
-        // La nube: dónde puede estar la criatura según lo último que vio el agente.
-        const inc = incertidumbre(partida, tick);
-        const visto = partida.pos(tick - inc.desde) || yo;   // dónde la vio por última vez
-        const mezcla = mezclaModos(partida, tick);
-        const N = 220;
-        for (let i = 0; i < N; i++) {
-          const fase = ahora * (0.15 + AZAR[(i * 13) % AZAR.length] * 0.35) + i;
-          const gx = gauss(i) + 0.25 * Math.sin(fase), gy = gauss(i + 4001) + 0.25 * Math.cos(fase * 1.3);
-          const gz = Math.abs(gauss(i + 2003)) * 0.55 + 0.1 * Math.sin(fase * 0.7);
-          // Entre el lugar visto y el real, según cuánto pasó: el centro también se corre.
-          const mezclaPos = acotar(inc.desde / 600, 0, 1);
-          const bx = visto.x + (yo.x - visto.x) * mezclaPos, by = visto.y + (yo.y - visto.y) * mezclaPos;
-          const sig = inc.sigma * (1 - (inc.exacta ? 0.95 : 0.6) * inc.colapso);
-          const q = pr(bx + gx * sig, by + gy * sig, 0.3 + gz * sig);
-          const u = AZAR[(i * 31 + 5) % AZAR.length];
-          let modo = "avanzar";
-          for (const [hasta, m] of mezcla) if (u <= hasta) { modo = m; break; }
-          cosas.push({ d: q.d, t: 2, x: q.x, y: q.y, modo, a: 0.16 + 0.5 * (1 - acotar(sig / 6, 0, 1)) });
-        }
-      }
-      const q = pr(yo.x, yo.y, 0.6);
-      cosas.push({ d: q.d, t: 3, x: q.x, y: q.y, modo: viva ? yo.modo : "muerta", px: yo.x, py: yo.y });
-    }
-    cosas.sort((a, b) => a.d - b.d);
-
-    for (const c of cosas) {
-      if (c.t === 0) {
-        ctx.fillStyle = rgba(P.comida, 0.12 + 0.55 * c.v * c.v + 0.2 * c.v);
-        ctx.beginPath(); ctx.arc(c.x, c.y, 0.8 + 3.4 * c.v * Math.sqrt(pr.escala / 19), 0, 2 * Math.PI); ctx.fill();
-      } else if (c.t === 1) {
-        ctx.fillStyle = rgba(COLOR_MODO[c.modo] || P.blanco, 0.75 * c.f * c.f);
-        ctx.fillRect(c.x - 1, c.y - 1, 2, 2);
-      } else if (c.t === 2) {
-        ctx.fillStyle = rgba(COLOR_MODO[c.modo] || P.blanco, c.a);
-        ctx.beginPath(); ctx.arc(c.x, c.y, 1.4, 0, 2 * Math.PI); ctx.fill();
-      } else {
-        // La criatura: haz vertical con la tensión ("nivel de energía") y el orbital.
-        const tn = est ? acotar(est.D / 0.3, 0, 1) : 0;
-        const piso = pr(c.px, c.py, 0), techo = pr(c.px, c.py, 0.6 + tn * 9);
-        const colorT = tn < 0.25 ? P.azul : tn < 0.6 ? P.ambar : P.rojo;
-        const gr = ctx.createLinearGradient(piso.x, piso.y, techo.x, techo.y);
-        gr.addColorStop(0, rgba(colorT, 0.6)); gr.addColorStop(1, rgba(colorT, 0));
-        ctx.strokeStyle = gr; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(piso.x, piso.y); ctx.lineTo(techo.x, techo.y); ctx.stroke();
-        ctx.strokeStyle = rgba(P.blanco, 0.2); ctx.lineWidth = 1;
-        circuloPiso(ctx, pr, c.px, c.py, 0.6, 0); ctx.stroke();
-        orbital(ctx, c.modo, c.x, c.y, 11 * Math.sqrt(pr.escala / 19), ahora, 24);
-      }
+      const tn = est ? acotar(est.D / 0.3, 0, 1) : 0;
+      const piso = pr(yo.x, yo.y, 0), techo = pr(yo.x, yo.y, 0.7 + tn * 9);
+      const colorT = tn < 0.25 ? P.azul : tn < 0.6 ? P.ambar : P.rojo;
+      const gr = ctx.createLinearGradient(piso.x, piso.y, techo.x, techo.y);
+      gr.addColorStop(0, rgba(colorT, 0.6)); gr.addColorStop(1, rgba(colorT, 0));
+      ctx.strokeStyle = gr; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(piso.x, piso.y); ctx.lineTo(techo.x, techo.y); ctx.stroke();
+      dibujarEnjambre(ctx, pr, yo.x, yo.y, viva ? yo.modo : "muerta", partida.rumbo(tick), ahora, tn);
     }
 
-    // Noche, calor y frío: tiñen el piso y un halo alrededor, sin bordes duros.
-    if (est) {
-      const noche = 1 - acotar(est.luz, 0, 1);
-      if (noche > 0) { cuadrilatero(ctx, pr, 0, 0, n, n, 0); ctx.fillStyle = `rgba(3,2,18,${(0.35 * noche).toFixed(3)})`; ctx.fill(); }
-      const t = est.ind.temperatura;
-      let tono = null, a = 0;
-      if (t > 22) { tono = P.rojo; a = acotar((t - 22) / 6, 0, 1); }
-      else if (t < 18) { tono = P.azul; a = acotar((18 - t) / 5, 0, 1); }
-      if (tono) {
-        cuadrilatero(ctx, pr, 0, 0, n, n, 0); ctx.fillStyle = rgba(tono, 0.14 * a); ctx.fill();
-        const gr = ctx.createRadialGradient(c0.x, c0.y, MUNDO.ancho * 0.1, c0.x, c0.y, MUNDO.ancho * 0.42);
-        gr.addColorStop(0, rgba(tono, 0.12 * a)); gr.addColorStop(1, rgba(tono, 0));
-        ctx.fillStyle = gr; ctx.fillRect(MUNDO.x, MUNDO.y, MUNDO.ancho, MUNDO.alto);
-      }
+    // La celda que mira la lupa.
+    const lupa = celdaLupa(partida, tick, vista);
+    if (lupa) {
+      cuadrilatero(ctx, pr, lupa.x, lupa.y, lupa.x + 1, lupa.y + 1, 0);
+      ctx.strokeStyle = rgba(P.blanco, 0.9); ctx.lineWidth = 1.5; ctx.stroke();
+      const a = pr(lupa.x + 0.5, lupa.y + 0.5, 0), b = pr(lupa.x + 0.5, lupa.y + 0.5, 3);
+      ctx.strokeStyle = rgba(P.blanco, 0.35); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
 
-    // La incertidumbre del agente, en números.
     if (viva && yo) {
       const inc = incertidumbre(partida, tick);
-      const txt = `incertidumbre del agente  σ ${inc.sigma.toFixed(1).replace(".", ",")} celdas`;
-      SCV.texto(ctx, txt, MUNDO.x + 18, MUNDO.y + MUNDO.alto - 18, { tam: 12, color: P.tenue, espacio: 1 });
+      SCV.texto(ctx, `incertidumbre del agente  σ ${inc.sigma.toFixed(1).replace(".", ",")} celdas`,
+        MUNDO.x + MUNDO.ancho - 18, MUNDO.y + 30, { tam: 12, color: P.tenue, espacio: 1, alinear: "right" });
     }
+    ctx.restore();
+    if (vista.lupaVisible !== false && lupa) dibujarLupa(ctx, partida, tick, est, vista, lupa, part, pr);
+  }
+
+  const RGB = {};
+  function hexRgb(hex) {
+    let c = RGB[hex];
+    if (!c) { const v = parseInt(hex.slice(1), 16); c = RGB[hex] = [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]; }
+    return c;
+  }
+
+  // ---------------------------------------------------------------- lupa
+  function celdaLupa(partida, tick, vista) {
+    if (vista.lupa) return { x: vista.lupa.x, y: vista.lupa.y, fija: true };
+    const p = partida.pos(tick);
+    if (!p) return null;
+    const n = partida.lado;
+    return { x: Math.min(n - 1, Math.max(0, Math.floor(p.x))), y: Math.min(n - 1, Math.max(0, Math.floor(p.y))), fija: false };
+  }
+
+  // La lupa va en la esquina izquierda (arriba o abajo) más lejos de la criatura.
+  const LUPA = { x: MUNDO.x + 14, abajo: MUNDO.y + MUNDO.alto - 300, arriba: MUNDO.y + 50, ancho: 400, alto: 286 };
+
+  function dibujarLupa(ctx, partida, tick, est, vista, celda, part, pr) {
+    const yo = partida.pos(tick);
+    let arriba = false;
+    if (yo) { const q = pr(yo.x, yo.y, 0); arriba = q.y > MUNDO.y + MUNDO.alto / 2 && q.x < LUPA.x + LUPA.ancho + 40; }
+    const L = { x: LUPA.x, y: arriba ? LUPA.arriba : LUPA.abajo, ancho: LUPA.ancho, alto: LUPA.alto };
+    LUPA.y = L.y;
+    const n = partida.lado, i = celda.y * n + celda.x;
+    ctx.save();
+    ctx.fillStyle = "rgba(8,7,16,0.88)"; ctx.fillRect(L.x, L.y, L.ancho, L.alto);
+    ctx.strokeStyle = "#2c2a40"; ctx.lineWidth = 1; ctx.strokeRect(L.x + 0.5, L.y + 0.5, L.ancho - 1, L.alto - 1);
+    SCV.texto(ctx, `LUPA · celda (${celda.x}, ${celda.y})`, L.x + 14, L.y + 22, { tam: 12, color: P.texto, espacio: 2 });
+    SCV.texto(ctx, celda.fija ? "fija · Esc: soltar" : "sigue a la criatura",
+      L.x + L.ancho - 14, L.y + 22, { tam: 10, color: P.muy, alinear: "right" });
+
+    // Vecindario de 7×7 visto desde arriba, con los puntos de cada capa.
+    const capas = partida.capas, campo = partida.campoEn(tick);
+    const R = 3, lado = 19, mx = L.x + 14, my = L.y + 36;
+    for (let dy = -R; dy <= R; dy++)
+      for (let dx = -R; dx <= R; dx++) {
+        const x = celda.x + dx, y = celda.y + dy, px = mx + (dx + R) * lado, py = my + (dy + R) * lado;
+        ctx.strokeStyle = "#1c1b2a"; ctx.strokeRect(px + 0.5, py + 0.5, lado - 1, lado - 1);
+        if (x < 0 || y < 0 || x >= n || y >= n || !campo) continue;
+        capas.forEach((c, l) => {
+          const v = valorCampo(campo, c.nombre, y * n + x), e = SCV.estiloDe(c.nombre, l);
+          const cuantos = Math.round(6 * Math.min(1.5, v / e.tipico)), col = SCV.colorParticula(e, v);
+          ctx.fillStyle = `rgba(${(col[0] * 255) | 0},${(col[1] * 255) | 0},${(col[2] * 255) | 0},0.85)`;
+          for (let q = 0; q < cuantos; q++) {
+            const h = (y * n + x) * 13 + l * 7 + q * 3;
+            ctx.fillRect(px + 2 + AZAR[h % AZAR.length] * (lado - 4), py + 2 + AZAR[(h + 1) % AZAR.length] * (lado - 4), 1.6, 1.6);
+          }
+        });
+      }
+    ctx.strokeStyle = P.blanco; ctx.lineWidth = 1.5; ctx.strokeRect(mx + R * lado, my + R * lado, lado, lado);
+    if (yo && Math.abs(yo.x - celda.x - 0.5) <= R + 0.5 && Math.abs(yo.y - celda.y - 0.5) <= R + 0.5) {
+      ctx.fillStyle = COLOR_MODO[yo.modo] || P.blanco;
+      ctx.beginPath(); ctx.arc(mx + (yo.x - celda.x + R) * lado, my + (yo.y - celda.y + R) * lado, 3, 0, 2 * Math.PI); ctx.fill();
+    }
+
+    // Valores exactos de la celda, capa por capa, y hacia dónde van.
+    let y = L.y + 48;
+    const vx = mx + (2 * R + 1) * lado + 16, ancho = L.x + L.ancho - 14 - vx;
+    capas.forEach((c, l) => {
+      if (!campo) return;
+      const v = valorCampo(campo, c.nombre, i), real = c.min + v * (c.max - c.min);
+      const e = SCV.estiloDe(c.nombre, l), col = SCV.colorParticula(e, v);
+      const hex = "#" + col.map((u) => ((u * 255) | 0).toString(16).padStart(2, "0")).join("");
+      const tend = campo.a ? Math.sign((campo.b[c.nombre] || campo.a[c.nombre])[i] - campo.a[c.nombre][i]) : 0;
+      SCV.texto(ctx, c.nombre, vx, y, { tam: 11, color: P.tenue, espacio: 1 });
+      const dec = Math.abs(c.max - c.min) > 5 ? 1 : 3;
+      SCV.texto(ctx, `${real.toFixed(dec).replace(".", ",")}${c.unidad ? " " + c.unidad : ""} ${tend > 0 ? "↑" : tend < 0 ? "↓" : "→"}`,
+        vx + ancho, y, { tam: 12, color: P.texto, alinear: "right" });
+      ctx.fillStyle = "#16151f"; ctx.fillRect(vx, y + 5, ancho, 3);
+      ctx.fillStyle = hex; ctx.fillRect(vx, y + 5, ancho * acotar(v, 0, 1), 3);
+      y += 26;
+    });
+
+    // La celda en las últimas 24 h (cada capa entre su mínimo y su máximo).
+    const gx = L.x + 14, gy = L.y + L.alto - 86, ga = L.ancho - 28, gh = 64, VENT = 24 * 60, desde = tick - VENT;
+    SCV.texto(ctx, "esta celda · últimas 24 h", gx, gy - 8, { tam: 10, color: P.muy, espacio: 1 });
+    ctx.fillStyle = "#14131d"; ctx.fillRect(gx, gy, ga, gh);
+    capas.forEach((c, l) => {
+      const serie = partida.serieCelda(c.nombre, i, desde, tick);
+      if (serie.length < 2) return;
+      const e = SCV.estiloDe(c.nombre, l), col = SCV.colorParticula(e, serie[serie.length - 1].v);
+      ctx.strokeStyle = `rgba(${(col[0] * 255) | 0},${(col[1] * 255) | 0},${(col[2] * 255) | 0},0.9)`; ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      serie.forEach((p, k) => {
+        const X = gx + ((p.tick - desde) / VENT) * ga, Y = gy + gh - acotar(p.v, 0, 1) * gh;
+        if (k) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+      });
+      ctx.stroke();
+    });
     ctx.restore();
   }
 
@@ -422,6 +615,6 @@
   }
 
   Object.assign(SCV, { PALETA: P, ZONA_COLOR: ZONA, COLOR_MODO, MUNDO_3D: MUNDO, dibujarEscena, orbital, proyector,
-    Camara, CAMARA_INICIAL, incertidumbre, rgba, CODIGO_A_MODO });
+    Camara, CAMARA_INICIAL, incertidumbre, rgba, CODIGO_A_MODO, LUPA });
   if (typeof module !== "undefined") module.exports = SCV;
 })(typeof globalThis !== "undefined" ? globalThis : this);

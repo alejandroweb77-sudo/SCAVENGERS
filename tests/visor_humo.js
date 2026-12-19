@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const visor = path.join(__dirname, "..", "scavengers", "visor");
 const SCV = require(path.join(visor, "datos.js"));
+require(path.join(visor, "particulas.js"));
 require(path.join(visor, "escena.js"));
 require(path.join(visor, "dibujo.js"));
 require(path.join(visor, "sonido.js"));
@@ -38,6 +39,19 @@ for (const t of ticks) {
   SCV.dibujar(ctx, p, t, { ahora: t / 60, camara: { theta: t, phi: 0.3 + (t % 1), zoom: 0.6 + (t % 2) } });
   SCV.dibujar(ctx, p, t + 0.5, { ahora: t / 60, vivo: true });
 }
+// Partículas: nacen según cuánto hay de cada capa, con las capas que traiga el registro.
+const part = new SCV.Particulas(3000);
+part.preparar(p, p.ultimoTick);
+for (let i = 0; i < 30; i++) part.paso(0.1, i * 0.1);
+if (!(part.activas > 300)) throw new Error("muy pocas partículas: " + part.activas);
+const buf = new Float32Array(7 * 3000);
+const np = part.puntos(SCV.proyector(null, p.lado), buf, 0);
+if (np < 300 || !buf.slice(0, 7 * np).every(Number.isFinite)) throw new Error("puntos raros");
+SCV.dibujar(ctx, p, p.ultimoTick, { ahora: 2, particulas: part, lupa: { x: 3, y: 4 } });
+// Inversa de la cámara: de la pantalla a la celda.
+const pr = SCV.proyector({ theta: 1.1, phi: 0.7, zoom: 1.3 }, p.lado), q = pr(10.5, 20.5, 0), c = pr.invertir(q.x, q.y);
+if (Math.abs(c.x - 10.5) > 1e-6 || Math.abs(c.y - 20.5) > 1e-6) throw new Error("la inversa no vuelve: " + JSON.stringify(c));
+
 // Mundo en vivo: recortar lo viejo no rompe nada.
 p.recortar(Math.floor((p.primerTick + p.ultimoTick) / 2));
 SCV.dibujar(ctx, p, p.ultimoTick, { ahora: 1, vivo: true });
@@ -55,4 +69,4 @@ if (cam.actualizar(150).theta !== cam.actualizar(170).theta) throw new Error("gi
 const inc = SCV.incertidumbre(p, p.ultimoTick);
 if (!(inc.sigma > 0 && inc.sigma < 6)) throw new Error("incertidumbre rara: " + inc.sigma);
 if (llamadas.fillText < 50 || llamadas.arc < 100) throw new Error("dibujó muy poco: " + JSON.stringify(llamadas));
-console.log(JSON.stringify({ lineas: n, despertares: p.despertares.length, lecturas: p.lecturas.length, cuadros: ticks.length * 2 + 1, ...llamadas }));
+console.log(JSON.stringify({ capas: p.capas.map((c) => c.nombre), particulas: part.activas, lineas: n, despertares: p.despertares.length, lecturas: p.lecturas.length, cuadros: ticks.length * 2 + 1, ...llamadas }));

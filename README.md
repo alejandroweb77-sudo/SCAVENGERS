@@ -33,7 +33,7 @@ miran la partida sin poder tocarla.
 
 **Etapa 4, el visor web y el mundo perpetuo en vivo:**
 
-- un visor en 16:9 (1920×1080) para el público: el mundo en vista isométrica con cámara que gira, la criatura como un orbital, la nube de probabilidad de lo que cree el agente, los signos vitales, lo que siente la criatura, la tensión y una bitácora;
+- un visor en 16:9 (1920×1080) para el público: el mundo como un campo de partículas en vista isométrica con cámara que gira, la criatura como un enjambre de símbolos, la nube de probabilidad de lo que cree el agente, las reglas como líneas, una lupa por celda, los signos vitales, la tensión y una bitácora;
 - sonido generativo sin tonalidad: un zumbido que se desafina con la tensión, un pulso percusivo y clics de medición;
 - repetir cualquier partida guardada (`--visor` en `evaluar`, y `python -m scavengers.ver`);
 - el mundo perpetuo a reloj, que no espera al agente y se puede mirar en vivo;
@@ -161,7 +161,7 @@ scavengers/
   perpetuo.py        el mundo perpetuo a reloj, con el visor en vivo
   servidor.py        servidor web chico del visor (sin dependencias)
   ver.py             repetir una partida guardada en el visor
-  visor/             el visor: HTML y JavaScript, sin compilar nada (escena.js es el mundo 3D)
+  visor/             el visor: HTML y JavaScript, sin compilar nada (escena.js: el mundo; particulas.js: los puntos)
 transmision/
   transmitir.sh      manda el visor a YouTube (Chromium + Xvfb + ffmpeg)
   *.service          ejemplos para dejarlo encendido con systemd
@@ -428,24 +428,31 @@ JavaScript sin compilar, que sirve el propio paquete con un servidor chico de Py
 
 **Qué se ve:**
 
-- **El mundo en vista isométrica:** la placa es un piso con sus sectores teñidos por zona (azul
-  seguro, ámbar riesgo, rojo colapso). La comida flota en puntos cuya altura es cuánta hay, y los
-  desechos son cruces sobre el piso. De noche se oscurece; con calor o frío, se tiñe.
+- **El mundo como un campo de partículas, en vista isométrica.** Cada celda suelta un enjambre de
+  puntos por cada variable que el registro trae por celda: comida (verde agua), desechos (óxido, al
+  ras del piso), sal (azul claro) y temperatura (de azul a ámbar y rojo, arriba). Cuántos puntos
+  hay dice cuánto hay; los puntos se alejan de donde hay mucho y van hacia donde algo está cambiando,
+  así una ola de calor se ve como una ola de puntos. Las capas no están fijas: cualquier grilla nueva
+  del mundo (O2, NH3, NO2, NO3, pH...) entra sola, con su color, su altura y su rango. Con WebGL se
+  dibujan 30.000 puntos (`?particulas=N`); sin WebGL, 6.000 en 2D (`?gl=0` lo fuerza).
 - **La cámara gira alrededor del eje central:** arrastrá con el mouse para girar e inclinar, la
   rueda acerca, doble clic vuelve a la vista isométrica. Si nadie la toca durante **77 segundos**,
   va sola, despacio, a otro ángulo al azar (`?giro=77` lo cambia). En la transmisión gira sola.
-- **La criatura es un orbital:** un núcleo con órbitas que dicen qué hace (una órbita tranquila
-  avanza, órbitas que se cruzan gira, órbitas abiertas que tiemblan escapa, núcleo quieto en pausa,
-  un halo que respira duerme, que parpadea si es por estrés). Un haz vertical marca su tensión.
-- **La nube de probabilidad:** cómo imagina el agente a la criatura. Cada despertar es una
-  observación con ruido: la nube se achica en el lugar donde la vio. Mientras el agente duerme, la
-  nube se abre y se corre. Una medición exacta (`medir`, que cuesta tokens) la colapsa en un punto,
-  con un rayo y el aviso "MEDICIÓN EXACTA". Sus colores mezclan los modos de la última hora.
-- **Señales:** anillos en el piso cuando el agente observa; pulsos en el sector o la celda cuando
-  actúa una regla (verde agua) o el agente (blanco); el borde de la placa cuando cambia la temperatura.
+- **La criatura es un enjambre de símbolos** que se mantiene junto (cruces, anillos, triángulos y
+  puntos alrededor de un núcleo). Cómo se mueve el enjambre dice qué hace: compacto y estirado
+  hacia atrás avanza, en remolino gira, se desarma escapa, quieto en pausa, respira lento duerme,
+  tiembla por estrés. Un haz vertical marca su tensión.
+- **La nube de probabilidad,** hecha de los mismos puntos: cómo imagina el agente a la criatura.
+  Cada despertar es una observación con ruido y la achica donde la vio; mientras el agente duerme,
+  se abre y se corre. Una medición exacta (`medir`, que cuesta tokens) la colapsa en un punto.
+- **Las reglas del agente son líneas** que bajan desde el nodo del agente (sobre el eje central)
+  hasta la celda o el sector donde actúan; se encienden y corre un pulso de luz cuando disparan.
+- **La lupa:** muestra los valores exactos de una celda, capa por capa, con su vecindario de 7×7
+  y cómo cambió en las últimas 24 h. Sigue a la criatura; un clic en una celda la fija, Esc la suelta
+  (`?lupa=0` la saca).
 - **Paneles:** signos vitales, la criatura por dentro (con su ideal), el último despertar del agente
   y sus reglas, **pulso y medición** (tempo, desafinación y un detector de las últimas 12 h con cada
-  lectura del agente), la tensión de las últimas 48 h y una bitácora.
+  lectura del agente), **tensión y signos vitales de las últimas 48 h** en una sola gráfica, y una bitácora.
 
 **Sonido** (sin tonalidad ni melodía, todo generado con Web Audio):
 
@@ -547,7 +554,13 @@ clave para `YOUTUBE_CLAVE` (o para OBS).
 ### El formato del visor
 
 Un JSONL por partida, escrito por `scavengers/emisor.py`: `inicio`, `mov` (posición por tick, en
-lotes), `est` (signos vitales cada 5 ticks), `campo` (la placa entera cada media hora, un carácter
-por celda), `ev`, `accion`, `despertar`, `pensando`, `lectura` (medir, leer u observar), `regla` y `fin`. Una partida de 30 días ocupa
+lotes), `est` (signos vitales cada 5 ticks), `campo` (la placa entera cada media hora, capa por capa, un carácter
+por celda; `inicio` dice el mínimo, el máximo y la unidad de cada capa), `ev`, `accion`, `despertar`, `pensando`, `lectura` (medir, leer u observar), `regla` y `fin`. Una partida de 30 días ocupa
 unos 9 MB. El mundo perpetuo manda las mismas líneas por `/vivo` (Server-Sent Events) y el último
 día de juego por `/historia`.
+
+**Capas nuevas por celda.** El emisor manda toda grilla `lado × lado` que tenga el `Mundo` (salvo
+`fertilidad` y `sal_base`, que no cambian), y la temperatura como grilla pareja si es una sola. Para
+elegir qué capas van o fijar su rango, el `Mundo` puede tener `capas_visor()` (nombre → grilla) y
+`rangos_capas` (nombre → `(mínimo, máximo, unidad)`); si no, el rango sale de los valores al empezar.
+El visor les da color y altura solo; O2, NH3, NO2, NO3 y pH ya tienen colores elegidos.

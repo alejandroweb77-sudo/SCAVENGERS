@@ -9,9 +9,11 @@ vivo. Tipos de línea (campo ``t``):
 - ``mov``: posiciones de la criatura, un punto por tick, en lotes.
 - ``est``: signos vitales cada pocos ticks (indicadores del ambiente, zonas,
   estado oculto de la criatura, tensión, luz, actividad).
-- ``campo``: la placa entera (comida, desechos, sal), cada media hora de juego
-  y cuando una intervención la cambia. Cada valor de 0 a 1 va en un carácter
-  (64 niveles).
+- ``campo``: la placa entera, capa por capa (comida, desechos, sal,
+  temperatura y cualquier otra variable por celda que tenga el mundo), cada
+  media hora de juego y cuando una intervención la cambia. Cada valor va
+  normalizado entre el mínimo y el máximo de su capa (los dice ``inicio``) en un
+  carácter (64 niveles).
 - ``ev``: eventos de la simulación (cambio de zona, perturbación, muerte...).
 - ``accion``: una intervención, del agente o de una de sus reglas.
 - ``pensando``: el agente empezó a pensar (solo en el mundo perpetuo, donde el
@@ -46,6 +48,48 @@ CODIGO_MODO = {"avanzar": "a", "girar": "g", "escapar": "e", "pausa": "p",
                "dormir": "d", "dormir_estres": "s"}
 QUIETOS = {m.value for m in MODOS_QUIETOS}
 LETRA_ZONA = {"seguro": "s", "riesgo": "r", "colapso": "c"}
+
+# Capas por celda que el visor conoce: rango y unidad. Cualquier otra grilla del
+# mundo (por ejemplo O2, NH3, NO2, NO3 o pH, cuando lleguen) entra sola, con un
+# rango sacado de sus valores al empezar, o del que dé ``Mundo.rangos_capas``.
+CAPAS_CONOCIDAS = {
+    "comida": (0.0, 1.0, ""), "desechos": (0.0, 1.0, ""), "sal": (0.0, 1.0, ""),
+    "temperatura": (10.0, 35.0, "°C"),
+}
+# Grillas del mundo que no cambian: no vale la pena mandarlas.
+CAPAS_FIJAS = {"fertilidad", "sal_base"}
+
+
+def capas_del_mundo(mundo) -> dict[str, np.ndarray]:
+    """Las variables por celda del mundo, por nombre.
+
+    Si el mundo tiene ``capas_visor()``, usa eso. Si no, toma toda grilla
+    ``lado × lado`` del mundo (salvo las fijas). La temperatura, si es una sola
+    para toda la placa, se manda como una grilla pareja.
+    """
+    if hasattr(mundo, "capas_visor"):
+        return dict(mundo.capas_visor())
+    n = mundo.cfg.lado
+    capas = {k: v for k, v in vars(mundo).items()
+             if not k.startswith("_") and k not in CAPAS_FIJAS
+             and isinstance(v, np.ndarray) and v.shape == (n, n)}
+    if "temperatura" not in capas:
+        capas["temperatura"] = np.full((n, n), float(mundo.temperatura))
+    return capas
+
+
+def rango_de(nombre: str, valores: np.ndarray, mundo=None) -> tuple[float, float, str]:
+    rangos = getattr(mundo, "rangos_capas", None) or {}
+    if nombre in rangos:
+        r = rangos[nombre]
+        return float(r[0]), float(r[1]), (r[2] if len(r) > 2 else "")
+    if nombre in CAPAS_CONOCIDAS:
+        return CAPAS_CONOCIDAS[nombre]
+    lo, hi = float(np.min(valores)), float(np.max(valores))
+    if lo >= 0 and hi <= 1:
+        return 0.0, 1.0, ""
+    margen = max(1e-6, 0.25 * (hi - lo) or 0.25 * abs(hi) or 1.0)
+    return lo - margen, hi + margen, ""
 _TABLA = np.array(list(ALFABETO))
 
 
@@ -102,6 +146,7 @@ class Emisor:
         self._campo_pendiente = False
         self._reglas_previas: list[str] | None = None
         self.linea_inicio: dict | None = None
+        self.rangos: dict[str, tuple[float, float, str]] = {}
 
     # ------------------------------------------------------------------ salida
     def escribir(self, linea: dict) -> None:
@@ -224,8 +269,12 @@ class Emisor:
         for v in ("comida", "sal", "temperatura", "desechos", "luz"):
             z = getattr(cfg, f"zona_{v}")
             zonas[v] = {"seguro": list(z.seguro), "limite": list(z.limite)}
+        capas = capas_del_mundo(p.sim.mundo)
+        if not self.rangos:
+            self.rangos = {k: rango_de(k, v, p.sim.mundo) for k, v in capas.items()}
         self.linea_inicio = {
             "t": "inicio",
+            "capas": [{"nombre": k, "min": lo, "max": hi, "unidad": u} for k, (lo, hi, u) in self.rangos.items()],
             "version": VERSION,
             "tick": p.sim.tick,
             "nombre": self.nombre or f"semilla {p.sim.semilla}",
@@ -287,9 +336,13 @@ class Emisor:
         })
 
     def _campo(self, p: "Partida") -> None:
-        m = p.sim.mundo
-        self.escribir({"t": "campo", "tick": p.sim.tick, "comida": codificar(m.comida),
-                       "desechos": codificar(m.desechos), "sal": codificar(m.sal)})
+        capas = {}
+        for nombre, valores in capas_del_mundo(p.sim.mundo).items():
+            if nombre not in self.rangos:     # una capa nueva a mitad de camino: se ignora
+                continue
+            lo, hi, _ = self.rangos[nombre]
+            capas[nombre] = codificar((np.asarray(valores, dtype=float) - lo) / (hi - lo))
+        self.escribir({"t": "campo", "tick": p.sim.tick, "capas": capas})
 
     def _accion(self, a: dict) -> dict:
         linea = {"t": "accion", "tick": a.get("tick"), "accion": a["accion"],
@@ -303,4 +356,7 @@ class Emisor:
         reglas = [r.describir() for r in p.reglas]
         if forzar or reglas != self._reglas_previas:
             self._reglas_previas = reglas
-            self.escribir({"t": "regla", "tick": p.sim.tick, "reglas": reglas})
+            detalle = [{"id": r.id, "variable": r.variable, "comparador": r.comparador, "umbral": r.umbral,
+                        "accion": r.accion, "args": json.loads(json.dumps(r.args, default=list))}
+                       for r in p.reglas]
+            self.escribir({"t": "regla", "tick": p.sim.tick, "reglas": reglas, "detalle": detalle})
