@@ -63,8 +63,19 @@ class Sobreactuar(Jugador):
 JUGADORES: dict[str, type[Jugador]] = {j.nombre: j for j in (Nunca, Termostato, Sobreactuar)}
 
 
-def crear(nombre: str) -> Jugador:
-    try:
+# Agentes LLM (etapa 3): se crean aparte porque necesitan el SDK de Anthropic.
+AGENTES = ("haiku", "simulado")
+TODOS = (*JUGADORES, *AGENTES)
+
+
+def crear(nombre: str, **opciones) -> Jugador:
+    """Crea un jugador por nombre. ``opciones`` (tope_usd, esfuerzo) son para los agentes LLM."""
+    if nombre in JUGADORES:
         return JUGADORES[nombre]()
-    except KeyError:
-        raise ValueError(f"jugador desconocido: {nombre!r} (opciones: {', '.join(JUGADORES)})") from None
+    if nombre in AGENTES:
+        from .agente import AgenteLLM, ClienteSimulado
+        opciones = {k: v for k, v in opciones.items() if v is not None}
+        if nombre == "simulado":
+            return AgenteLLM(cliente=ClienteSimulado(), **opciones)
+        return AgenteLLM(**opciones)
+    raise ValueError(f"jugador desconocido: {nombre!r} (opciones: {', '.join(TODOS)})")

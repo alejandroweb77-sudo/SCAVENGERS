@@ -12,6 +12,7 @@ dependencies = ["numpy>=1.24"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
+agente = ["anthropic>=2.0"]
 
 [tool.setuptools]
 packages = ["scavengers"]

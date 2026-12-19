@@ -264,7 +264,7 @@ class Partida:
         eventos: list[dict] = []
         for _ in range(self.total_ticks):
             motivos = self.despertador.revisar(sim, eventos)
-            if motivos and not self.presupuesto.agotado:
+            if motivos and not self.presupuesto.agotado and not getattr(self.jugador, "tope_alcanzado", False):
                 self._despertar(motivos)
             self.aplicar_reglas()
             eventos = sim.paso()
@@ -282,6 +282,7 @@ class Partida:
         obs = self.observar(motivos)
         antes = len(self.sim.acciones)
         tokens_antes = self.presupuesto.usados
+        dolares_antes = self.dolares
         self.jugador.despertar(obs, self.controles)
         self.registro.escribir({
             "tipo": "despertar",
@@ -291,7 +292,7 @@ class Partida:
             "mensaje": obs.texto(),
             "acciones": self.sim.acciones[antes:],
             "tokens": round(self.presupuesto.usados - tokens_antes),
-            "costo_usd": 0.0,
+            "costo_usd": round(self.dolares - dolares_antes, 6),
         })
 
     def _registrar_hora(self) -> None:
@@ -319,6 +320,8 @@ class Partida:
             "despertares": self.despertares,
             "tokens": round(self.presupuesto.usados),
             "dolares": self.dolares,
+            **({"llamadas_api": self.jugador.llamadas, "rechazos": self.jugador.rechazos,
+                "errores_api": len(self.jugador.errores)} if hasattr(self.jugador, "llamadas") else {}),
         }
 
 

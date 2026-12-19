@@ -5,7 +5,7 @@ El agente cuida el ambiente y la criatura, pero no ve lo que siente la criatura:
 de cómo se mueve. Gana quien la mantiene bien con pocas intervenciones y pocos tokens. Las personas
 miran la partida sin poder tocarla.
 
-## Estado: etapas 1 y 2 de 5
+## Estado: etapas 1 a 3 de 5
 
 **Etapa 1, el simulador sin LLM:**
 
@@ -25,13 +25,20 @@ miran la partida sin poder tocarla.
 - un registro JSONL por partida: un resumen por hora de juego y cada despertar;
 - tres jugadores fijos: nunca hacer nada, termostato y sobreactuar, y la evaluación que los compara.
 
-Todavía **no** hay agente LLM (etapa 3), visual web (etapa 4) ni mundo perpetuo con servidor MCP (etapa 5).
+**Etapa 3, el agente LLM por API:**
+
+- un agente con Claude Haiku 5.5 que juega con las mismas herramientas y el mismo mensaje de despertar (tool use de la API de Claude);
+- tope de gasto por partida, tope de llamadas por despertar y la cuenta de tokens y dólares de cada despertar;
+- un modo de prueba sin API (`simulado`), con respuestas armadas a mano, para probar todo sin gastar.
+
+Todavía **no** hay visual web (etapa 4) ni mundo perpetuo con servidor MCP (etapa 5).
 
 Los criterios de las dos etapas están cubiertos por tests:
 
 1. Sin intervenir y sin perturbaciones, la criatura vive 7 días sana (probado con 20 semillas).
 2. Con una ola de calor, muere si nadie actúa. Con un termostato simple que enfría, sobrevive.
 3. El termostato les gana a nunca hacer nada y a sobreactuar, y sobreactuar pierde contra él.
+4. El agente LLM corre su bucle de herramientas, respeta los topes y maneja rechazos y errores (probado con el cliente simulado, sin red).
 
 ## Cómo correrlo
 
@@ -75,7 +82,7 @@ Los tests:
 pytest
 ```
 
-Tardan unos 20 segundos. Un día de juego corre en unos 0,2 segundos.
+Tardan unos 20 segundos y no llaman a ninguna API. Un día de juego corre en unos 0,2 segundos.
 
 Las partidas de evaluación de las tres estrategias de base (10 semillas de 30 días, en paralelo;
 en una compu de 4 núcleos tarda menos de un minuto):
@@ -141,9 +148,11 @@ scavengers/
   partida.py         partida por turnos: observación, herramientas, reglas, tokens, registro
   jugadores.py       las tres estrategias de base
   evaluar.py         compara jugadores con las mismas semillas
+  agente.py          el agente LLM (etapa 3) y su cliente simulado
 tests/
   test_simulacion.py etapa 1
   test_etapa2.py     etapa 2
+  test_agente.py     etapa 3
 ```
 
 ## Cómo funciona
@@ -277,8 +286,79 @@ busca comida y se aleja de lo que le ponen, así que el sobreactuador pierde sob
 sus acciones y porque no hace nada contra el calor. Para que empachar sea un error más visible, se
 puede hacer que la comida sembrada la atraiga aunque esté llena.
 
-## Lo que sigue (etapa 3)
+## Etapa 3: el agente LLM
 
-Un agente LLM por API (Claude Haiku 5.5) como otra subclase de `Jugador`, con las mismas herramientas
-y el mismo mensaje de despertar, y una tabla de puntaje, tokens y despertares contra las tres
-estrategias de base en 10 semillas.
+El agente (`scavengers/agente.py`) es otro jugador. En cada despertar le manda a Claude Haiku 5.5 un
+mensaje con sus últimos 5 despertares, su bitácora y la observación actual, y deja que llame a las
+herramientas hasta que pide `esperar`. Las instrucciones y las herramientas van en caché, así cada
+despertar paga entero solo lo nuevo. Cada despertar es una conversación nueva: la memoria entre
+despertares es la bitácora que escribe el propio agente.
+
+Topes, todos configurables:
+
+- **gasto por partida:** US$ 0,50 por defecto (`--tope-usd`). Al llegar, el agente deja de despertarse y la partida sigue sin él;
+- **tokens por partida:** 200.000, igual para todos, como dice el diseño;
+- **llamadas por despertar:** 6;
+- **salida por llamada:** 2.048 tokens.
+
+Si la API rechaza un pedido o falla después de los reintentos del SDK, ese despertar se pierde y la
+partida sigue. Si la clave no sirve, se corta con un mensaje claro.
+
+### Cómo correr la primera partida con tu clave
+
+La API de Anthropic se cobra aparte del plan de Claude. La clave nunca va en el código ni en el repo
+(`.env` está en `.gitignore`).
+
+1. Instalá lo que falta:
+
+   ```bash
+   pip install -e ".[agente]"
+   ```
+
+2. Probá todo sin gastar, con el agente simulado:
+
+   ```bash
+   python -m scavengers.evaluar --jugadores termostato simulado --semillas 1 --dias 5
+   ```
+
+3. Dale credenciales a la terminal. Lo más simple es iniciar sesión con tu cuenta de la Consola de Claude (distinta de la de claude.ai):
+
+   ```bash
+   ant auth login      # o: export ANTHROPIC_API_KEY=tu-clave
+   ```
+
+   Si lo hacés desde Claude Code y te avisa que su `/login` venció, hacé `/login` antes de seguir. Si no, Claude Code puede pasar a usar esta cuenta de la API sin preguntarte y cobrarte ahí.
+
+4. Una partida de 30 días con un tope bajo, guardando el registro:
+
+   ```bash
+   python -m scavengers.evaluar --jugadores haiku --semillas 1 --dias 30 --tope-usd 0.20 --registro partidas/
+   ```
+
+   En `partidas/haiku_semilla0.jsonl` queda cada despertar: el mensaje que vio, lo que hizo, los tokens y lo que costó.
+
+5. La tabla de la etapa 3, Haiku contra las tres estrategias de base en 10 semillas:
+
+   ```bash
+   python -m scavengers.evaluar --jugadores nunca termostato sobreactuar haiku --semillas 10 --dias 30 --registro partidas/
+   ```
+
+### Cuánto cuesta
+
+Haiku 5.5 cuesta US$ 0,10 por millón de tokens de entrada y US$ 0,50 por millón de salida. La
+lectura de caché cuesta el 10 % y la escritura el 125 % (precios oficiales, leídos el 19/12/2026).
+
+Estimación por partida de 30 días, a partir de las partidas de las estrategias de base:
+
+- unos 100 despertares, con 1 o 2 llamadas cada uno;
+- por llamada, unos 2.600 tokens de instrucciones y herramientas leídos de caché, unos 400 nuevos y unos 250 de salida, contando el pensamiento;
+- en total, entre **US$ 0,02 y 0,05 por partida** y unos 120.000 tokens del presupuesto de 200.000.
+
+Las 10 semillas de la tabla rondarían entre US$ 0,20 y 0,50. Con el tope por defecto, lo máximo
+posible son US$ 0,50 por partida (US$ 5 las 10). Son estimaciones: la primera partida real dice el
+número verdadero, y queda en la tabla y en el registro.
+
+## Lo que sigue (etapa 4)
+
+Visual web de solo lectura: repetir el registro en un canvas con la placa, el gusano, las zonas y
+los despertares marcados en una línea de tiempo.
