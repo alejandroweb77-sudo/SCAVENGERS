@@ -12,7 +12,7 @@ from scavengers.jugadores import Nunca
 from scavengers.partida import Partida
 from scavengers.puntaje import Contador
 
-CALMA = Config(perturbaciones=False)
+CALMA = Config(reproduccion=False, perturbaciones=False)
 
 
 def test_la_colonia_tiene_cuatro_por_defecto_y_se_configura():
@@ -22,13 +22,13 @@ def test_la_colonia_tiene_cuatro_por_defecto_y_se_configura():
     rasgos = [tuple(c.rasgos.values()) for c in sim.criaturas]
     assert len(set(rasgos)) == 4                               # cada una es distinta
     assert all(0.8 <= f <= 1.2 for r in rasgos for f in r)     # pero de la misma especie
-    sola = Simulacion(0, Config(perturbaciones=False, num_criaturas=1))
+    sola = Simulacion(0, Config(reproduccion=False, perturbaciones=False, num_criaturas=1))
     assert sola.n_criaturas == 1 and sola.criatura.rasgos == {"velocidad": 1.0, "apetito": 1.0,
                                                                "metabolismo": 1.0}
-    assert Simulacion(0, Config(num_criaturas=6)).n_criaturas == 6
+    assert Simulacion(0, Config(reproduccion=False, num_criaturas=6)).n_criaturas == 6
     for malo in (0, 7):
         with pytest.raises(ValueError):
-            Config(num_criaturas=malo)
+            Config(reproduccion=False, num_criaturas=malo)
 
 
 def test_cada_una_tiene_su_estado_y_su_conducta():
@@ -42,7 +42,7 @@ def test_cada_una_tiene_su_estado_y_su_conducta():
 
 
 def _dos_juntas(modo: Modo, cansancio: float) -> Simulacion:
-    sim = Simulacion(3, Config(perturbaciones=False, num_criaturas=2))
+    sim = Simulacion(3, Config(reproduccion=False, perturbaciones=False, num_criaturas=2))
     for c in sim.criaturas:
         c.x, c.y = 16.3, 16.3
         c.modo, c.cansancio, c.estres = modo, cansancio, 0.1
@@ -58,14 +58,14 @@ def test_despiertas_y_amontonadas_se_estresan_y_se_apartan():
     assert math.hypot(a.x - b.x, a.y - b.y) > sim.cfg.radio_amontonamiento
     assert any(o["amontonada"] for o in sim.conductas[0])
     # Sola, en el mismo lugar, no suma ese estrés.
-    sola = Simulacion(3, Config(perturbaciones=False, num_criaturas=1))
+    sola = Simulacion(3, Config(reproduccion=False, perturbaciones=False, num_criaturas=1))
     sola.mundo.modo_luz = "encendida"
     c = sola.criatura
     c.x, c.y, c.modo, c.cansancio, c.estres = 16.3, 16.3, Modo.AVANZAR, 0.2, 0.1
     sola.correr(10)
     sim2 = _dos_juntas(Modo.AVANZAR, 0.2)
     sim2.mundo.modo_luz = "encendida"
-    sim2.criaturas[1].rasgos = dict(sim2.criaturas[0].rasgos)
+    sim2.criaturas[1].genoma = dict(sim2.criaturas[0].genoma)
     sim2.correr(10)
     assert sim2.criaturas[0].estres > estres_antes[0]
     assert sim2.criaturas[0].estres > c.estres
@@ -82,7 +82,7 @@ def test_dormir_juntas_no_estresa():
 
 
 def test_cuatro_dejan_mas_rastro_que_una_y_el_nitrogeno_cierra():
-    una = Simulacion(2, Config(perturbaciones=False, num_criaturas=1))
+    una = Simulacion(2, Config(reproduccion=False, perturbaciones=False, num_criaturas=1))
     cuatro = Simulacion(2, CALMA)
     total = cuatro.nitrogeno_total_mg()
     una.correr_dias(3)
@@ -128,7 +128,7 @@ def test_el_agente_ve_a_cada_criatura_y_puede_tocar_a_una():
 
 
 def test_con_una_sola_el_mensaje_no_cambia():
-    p = Partida(0, Nunca(), dias=1, config=Config(perturbaciones=False, num_criaturas=1))
+    p = Partida(0, Nunca(), dias=1, config=Config(reproduccion=False, perturbaciones=False, num_criaturas=1))
     p.sim.correr(3 * TICKS_POR_HORA)
     texto = p.observar(["prueba"]).texto()
     assert "Criatura (últimas 2 h)" in texto and "Colonia" not in texto
@@ -169,14 +169,19 @@ def test_las_herramientas_del_agente_llegan_a_cada_criatura():
 
 
 def test_retoma_una_partida_guardada_antes_de_la_colonia():
-    vieja = Simulacion(0, Config(perturbaciones=False, num_criaturas=1))
+    vieja = Simulacion(0, Config(reproduccion=False, perturbaciones=False, num_criaturas=1))
     vieja.correr(30)
     estado = dict(vieja.__dict__)
-    estado["criatura"] = estado.pop("criaturas")[0]          # así guardaba antes
-    estado["conducta"] = estado.pop("conductas")[0]
-    estado["ultimo_toque"] = estado.pop("ultimos_toques")[0]
+    c = estado.pop("criaturas")[0]
+    estado["criatura"] = c                                    # así guardaba antes
+    estado["conducta"] = c.__dict__.pop("conducta")
+    estado["ultimo_toque"] = c.__dict__.pop("ultimo_toque")
     estado["_tick_reaparicion"] = estado.pop("_ticks_reaparicion")[0]
-    del estado["criatura"].__dict__["rasgos"], estado["criatura"].__dict__["indice"]
+    for k in ("_proximo_id", "efipios", "nacimientos", "_tick_refundar"):
+        estado.pop(k)
+    for k in ("genoma", "indice", "id", "sexo", "padres", "nacimiento", "desarrollo", "ciclo", "vejez",
+              "vida_dias", "bolsa", "bolsa_mg", "cuerpo"):
+        c.__dict__.pop(k)
     sim = Simulacion.__new__(Simulacion)
     sim.__setstate__(estado)
     sim.criatura.__setstate__(dict(sim.criatura.__dict__))

@@ -10,7 +10,7 @@
 //   &particulas=5000           cuántos puntos dibuja el mundo (por defecto 5000 con WebGL, 1500 sin)
 //   &gl=0                      dibujar los puntos sin WebGL
 //   &lupa=0                    sin la lupa
-//   &criatura=2                con una colonia, la criatura que sigue la lupa (por defecto la 1)
+//   &criatura=2                con una colonia, el número de la criatura que sigue la lupa (por defecto la primera)
 (function () {
   "use strict";
   const SCV = window.SCV;
@@ -38,12 +38,25 @@
   }
   const particulas = new SCV.Particulas(parseInt(q.get("particulas"), 10) || (gl ? 5000 : 1500));
   let lupa = null;   // celda fija de la lupa; null = sigue a la criatura elegida
-  let elegida = Math.max(0, (parseInt(q.get("criatura"), 10) || 1) - 1);   // con una colonia: a quién sigue
-  function elegir(c) {
-    if (!partida || partida.criaturas < 2) return;
-    elegida = ((c % partida.criaturas) + partida.criaturas) % partida.criaturas;
+  // Con una colonia: el número (id) de la criatura que sigue la lupa. Con reproducción los números
+  // siguen creciendo; las teclas 1–6 y Tab eligen por lugar entre las que hay ahora.
+  let elegida = parseInt(q.get("criatura"), 10) || null;
+  const varias = () => partida && (partida.criaturas > 1 || (partida.inicio && partida.inicio.reproduccion));
+  function elegirId(id) {
+    if (!varias()) return;
+    elegida = id;
     lupa = null;
-    avisar(`siguiendo a la criatura ${elegida + 1}`);
+    avisar(`siguiendo a la criatura ${id}`);
+  }
+  function elegir(lugar) {
+    if (!varias()) return;
+    const ids = partida.idsEn(tick);
+    if (!ids.length) return;
+    elegirId(ids[((lugar % ids.length) + ids.length) % ids.length]);
+  }
+  function lugarElegida() {
+    const ids = partida ? partida.idsEn(tick) : [];
+    return Math.max(0, ids.indexOf(elegida));
   }
   let ultimaActualizacionSonido = 0;
 
@@ -143,7 +156,7 @@
     else if (e.key === "Home" && partida && !vivo) { tick = partida.primerTick || 0; tickPrevio = null; }
     else if (e.key === "m") { if (!sonidoListo) { conSonido = true; activarSonido(); } else avisar(sonido.alternarSilencio() ? "sin sonido" : "con sonido"); }
     else if (/^[1-6]$/.test(e.key)) elegir(parseInt(e.key, 10) - 1);
-    else if (e.key === "Tab" && partida && partida.criaturas > 1) { elegir(elegida + (e.shiftKey ? -1 : 1)); e.preventDefault(); }
+    else if (e.key === "Tab" && varias()) { elegir(lugarElegida() + (e.shiftKey ? -1 : 1)); e.preventDefault(); }
     else if (e.key === "f") { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); }
   });
   // Cámara: arrastrar gira alrededor del eje central, la rueda acerca, doble clic vuelve.
@@ -216,15 +229,15 @@
     if (enMundo(p)) {
       // Clic sobre una criatura de la colonia: la lupa pasa a seguirla.
       const pr = SCV.proyectorConSuelo(camara.actual, partida);
-      if (partida.criaturas > 1) {
-        let mejor = -1, dmin = 34 * 34;
-        for (let k = 0; k < partida.criaturas; k++) {
-          const yo = partida.pos(tick, k);
+      if (varias()) {
+        let mejor = null, dmin = 34 * 34;
+        for (const id of partida.idsEn(tick)) {
+          const yo = partida.pos(tick, id);
           if (!yo) continue;
           const s = pr(yo.x, yo.y, 0.7), d = (s.x - p[0]) ** 2 + (s.y - p[1]) ** 2;
-          if (d < dmin) { dmin = d; mejor = k; }
+          if (d < dmin) { dmin = d; mejor = id; }
         }
-        if (mejor >= 0) { elegir(mejor); return; }
+        if (mejor !== null) { elegirId(mejor); return; }
       }
       // Clic en una celda: la lupa la fija; clic en la misma o afuera de la placa: la suelta.
       const c = pr.invertir(p[0], p[1]);
@@ -265,7 +278,9 @@
       } else if (!pausa) {
         tick = Math.min(partida.ultimoTick, tick + dt * velocidad);
         if (tick >= partida.ultimoTick && partida.fin && !mensaje)
-          mensaje = `fin · puntaje ${partida.fin.puntaje.toFixed(3).replace(".", ",")} · ` + (partida.fin.criaturas > 1
+          mensaje = `fin · puntaje ${partida.fin.puntaje.toFixed(3).replace(".", ",")} · ` + (partida.fin.poblacion_media !== undefined
+            ? `${partida.fin.vivas} vivas · población media ${String(partida.fin.poblacion_media).replace(".", ",")}`
+            : partida.fin.criaturas > 1
             ? `${partida.fin.vivas} de ${partida.fin.criaturas} vivas` : partida.fin.sobrevivio ? "sobrevivió" : "murió");
       }
       if (tickPrevio !== null) sonarEventos(tickPrevio, tick);
@@ -283,11 +298,11 @@
     if (!TRANSMISION && partida) {
       const tactil = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
       const son = !conSonido ? "" : sonidoListo ? (tactil ? "" : "m: silencio · ") : tactil ? "tocá para el sonido · " : "clic o una tecla: sonido · ";
-      const varias = partida.criaturas > 1;
+      const hayVarias = varias();
       const cam = tactil ? "un dedo: girar · dos dedos: acercar · doble toque: vista inicial · toque en una celda: lupa"
-          + (varias ? " · toque en una criatura: seguirla" : "")
+          + (hayVarias ? " · toque en una criatura: seguirla" : "")
         : "arrastrar: girar · rueda: acercar · doble clic: vista inicial · clic en una celda: lupa"
-          + (varias ? ` · 1–${partida.criaturas} o clic: seguir a una criatura` : "");
+          + (hayVarias ? " · 1–6, Tab o clic: seguir a una criatura" : "");
       ayuda = vivo ? `${cam} · ${son}f: pantalla completa`
         : `${pausa ? "❚❚" : "▶"} ×${velocidad} min/s · espacio: pausa · ← →: velocidad · ${cam} · ${son}clic en la tensión: saltar`;
     }
@@ -295,7 +310,7 @@
       ahora: ahoraMs / 1000, vivo, sonido: sonidoListo && !sonido.silencio, ayuda, mensaje,
       camara: camara.actualizar(ahoraMs / 1000),
       particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0",
-      elegida: partida ? Math.min(elegida, partida.criaturas - 1) : 0,
+      elegida: partida ? (partida.idsEn(tick).includes(elegida) ? elegida : partida.idsEn(tick)[0]) : null,
     });
     requestAnimationFrame(cuadro);
   }

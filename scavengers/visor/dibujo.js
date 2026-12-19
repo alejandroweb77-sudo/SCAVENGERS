@@ -158,7 +158,7 @@
     const z = partida.inicio.zonas, i = est.ind;
     const rango = (v, a, b) => (v - a) / (b - a);
     let y = 112;
-    const paso = 42;
+    const paso = est.pob ? 34 : 42;
     fila(ctx, y, "TEMPERATURA", `${num(i.temperatura, 1)} °C`, est.z.temperatura, rango(i.temperatura, 12, 30),
       [rango(z.temperatura.seguro[0], 12, 30), rango(z.temperatura.seguro[1], 12, 30)], x, ancho); y += paso;
     fila(ctx, y, "COMIDA", num(i.comida, 2), est.z.comida, i.comida, z.comida.seguro, x, ancho); y += paso;
@@ -168,12 +168,17 @@
     const dia = est.luz > 0.5;
     const luz = (dia ? "día" : "noche") + (est.modo_luz && est.modo_luz !== "normal" ? ` · ${est.modo_luz}` : "");
     fila(ctx, y, "LUZ", luz, est.z.luz, i.luz / 48, [0, 0.5], x, ancho); y += paso;
-    const colonia = partida.criaturas > 1 && est.acts;
-    const act = colonia ? est.acts.reduce((a, b) => a + b, 0) / est.acts.length : est.act;
-    texto(ctx, colonia ? "ACTIVIDAD DE LA COLONIA" : "ACTIVIDAD", x, y, { tam: 13, color: C.tenue, espacio: 2 });
-    texto(ctx, colonia ? `${Math.round(act * 100)} %` : `${Math.round(est.act * 100)} % · ${Math.round(est.giros_h)} giros/h`,
-      x + ancho, y, { tam: 17, alinear: "right" });
-    barra(ctx, x, y + 12, ancho, act, { color: C.claro }); y += paso;
+    const colonia = (partida.criaturas > 1 || est.pob) && est.acts;
+    const act = colonia ? est.acts.reduce((a, b) => a + b, 0) / Math.max(1, est.acts.length) : est.act;
+    if (est.pob) {
+      // Con reproducción, la actividad deja su lugar a la población de las últimas 48 h.
+      dibujarPoblacion(ctx, partida, est, x, y, ancho); y += 86;
+    } else {
+      texto(ctx, colonia ? "ACTIVIDAD DE LA COLONIA" : "ACTIVIDAD", x, y, { tam: 13, color: C.tenue, espacio: 2 });
+      texto(ctx, colonia ? `${Math.round(act * 100)} %` : `${Math.round(est.act * 100)} % · ${Math.round(est.giros_h)} giros/h`,
+        x + ancho, y, { tam: 17, alinear: "right" });
+      barra(ctx, x, y + 12, ancho, act, { color: C.claro }); y += paso;
+    }
     const tn = acotar(est.D / 0.3, 0, 1);
     const colorT = tn < 0.25 ? C.bien : tn < 0.6 ? C.ambar : C.rojo;
     texto(ctx, colonia ? "TENSIÓN DE LA COLONIA" : "TENSIÓN", x, y, { tam: 13, color: C.tenue, espacio: 2 });
@@ -181,48 +186,110 @@
     barra(ctx, x, y + 12, ancho, tn, { color: colorT });
   }
 
+  // La población en las últimas 48 h: crías abajo, hembras adultas al medio y machos arriba.
+  function dibujarPoblacion(ctx, partida, est, x, y, ancho) {
+    const p = est.pob;
+    texto(ctx, "POBLACIÓN · 48 H", x, y, { tam: 13, color: C.tenue, espacio: 2 });
+    texto(ctx, `${p.vivas} vivas`, x + ancho, y, { tam: 17, alinear: "right" });
+    const y0 = y + 9, alto = 40, VENT = 48 * 60, desde = est.tick - VENT;
+    ctx.fillStyle = C.fondoBarra; ctx.fillRect(x, y0, ancho, alto);
+    const regs = partida.entre(partida.est, desde, est.tick).filter((r) => r.pob);
+    const hembras = Math.max(0, p.vivas - p.machos - p.juveniles);
+    // La leyenda, debajo, con los números de ahora.
+    const ley = [[`${p.juveniles} crías`, C.menta], [`${hembras} hembras`, C.claro], [`${p.machos} machos`, C.violeta],
+      [`${p.efipios} efipios`, C.desecho]];
+    let lx = x;
+    for (const [t, color] of ley) {
+      ctx.fillStyle = color; ctx.fillRect(lx, y0 + alto + 7, 6, 6);
+      texto(ctx, t, lx + 10, y0 + alto + 14, { tam: 12, color: C.tenue });
+      fuente(ctx, 12); lx += 10 + ctx.measureText(t).width + 16;
+    }
+    if (!regs.length) return;
+    let tope = 4;
+    for (const r of regs) tope = Math.max(tope, r.pob.vivas);
+    tope = Math.ceil(tope / 4) * 4;
+    const X = (t) => x + ancho * (t - desde) / VENT, Y = (v) => y0 + alto - alto * Math.min(tope, v) / tope;
+    const area = (f, color) => {
+      ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(X(regs[0].tick), y0 + alto);
+      for (const r of regs) ctx.lineTo(X(r.tick), Y(f(r.pob)));
+      ctx.lineTo(X(regs[regs.length - 1].tick), y0 + alto); ctx.closePath(); ctx.fill();
+    };
+    // Apiladas: crías abajo, hembras adultas al medio y machos arriba.
+    area((q) => q.vivas, rgba(C.violeta, 0.7));
+    area((q) => Math.max(q.juveniles, q.vivas - q.machos), rgba(C.claro, 0.55));
+    area((q) => q.juveniles, rgba(C.menta, 0.8));
+    texto(ctx, String(tope), x - 4, y0 + 9, { tam: 10, color: C.muy, alinear: "right" });
+  }
+
   function dibujarCriaturaPanel(ctx, partida, tick, est, vista) {
     const x = 1456, ancho = 400;
-    const total = partida.criaturas, colonia = total > 1 && est && est.ocs;
-    const c = colonia ? Math.min(vista.elegida || 0, total - 1) : 0;
-    titulo(ctx, colonia ? `criatura ${c + 1} de ${total}` : "la criatura", x, 70);
+    const ids = est ? partida.idsEn(tick) : [];
+    const total = ids.length, colonia = (partida.criaturas > 1 || (est && est.pob)) && est && est.ocs;
+    const ordenEst = est && est.ids ? est.ids : ids;
+    let id = colonia && ids.includes(vista.elegida) ? vista.elegida : (ids[0] || 1);
+    const k = Math.max(0, ordenEst.indexOf(id));
+    const ficha = partida.ficha ? partida.ficha(id) : null;
+    titulo(ctx, colonia ? `criatura ${id}` + (est.pob ? "" : ` de ${total}`) : "la criatura", x, 70);
     texto(ctx, colonia ? "el agente no lo ve" : "lo que siente · el agente no lo ve", x + ancho, 70, { tam: 12, color: C.muy, alinear: "right" });
     if (!est) return;
-    const viva = colonia ? est.vivas[c] !== false : est.viva !== false;
-    const p = partida.pos(tick, c);
+    const viva = colonia ? est.vivas[k] !== false : est.viva !== false;
+    const p = partida.pos(tick, id);
     const modo = !viva ? "muerta" : (p ? p.modo : est.modo);
-    const colorModo = SCV.colorCriatura ? SCV.colorCriatura(modo, c, colonia ? total : 1) : COLOR_MODO[modo];
+    const tonoK = (j, idj) => (SCV.tonoCriatura ? SCV.tonoCriatura(partida, idj, j) : null);
+    const colorDe = (m, idj, j) => (SCV.colorCriatura ? SCV.colorCriatura(m, colonia ? tonoK(j, idj) : null) : COLOR_MODO[m]);
+    const colorModo = colorDe(modo, id, k);
     SCV.orbital(ctx, modo, x + 14, 112, 10, vista.ahora || 0, 14);
     texto(ctx, NOMBRE_MODO[modo] || modo, x + 40, 119, { tam: 24, color: colorModo || C.texto });
-    texto(ctx, colonia ? `${est.vivas.filter((v) => v).length} de ${total} vivas · gen. ${est.gen}` : `generación ${est.gen}`,
-      x + ancho, 119, { tam: 14, color: C.tenue, alinear: "right" });
+    let lado;
+    if (est.pob && ficha) {
+      const sexo = ficha.sexo === "macho" ? "macho" : "hembra";
+      const cria = est.cuerpos && est.cuerpos[k] !== undefined && est.cuerpos[k] < 0.6 * (ficha.sexo === "macho" ? 0.6 : 1);
+      lado = `${cria ? "cría" : sexo} · gen. ${ficha.generacion || 1}` + (ficha.sexual ? " · sexual" : "");
+    } else lado = colonia ? `${est.vivas.filter((v) => v).length} de ${total} vivas · gen. ${est.gen}` : `generación ${est.gen}`;
+    texto(ctx, lado, x + ancho, 119, { tam: 14, color: C.tenue, alinear: "right" });
     let y = 164, paso = 38;
-    if (colonia) {
+    if (colonia && total <= 6) {
       // Una ficha por criatura: su número en su tono, su modo y su tensión. La elegida, resaltada.
       const w = ancho / total;
-      for (let k = 0; k < total; k++) {
-        const q = partida.pos(tick, k), vk = est.vivas[k] !== false, mk = !vk ? "muerta" : (q ? q.modo : "pausa");
-        const tono = SCV.TONO_CRIATURA ? SCV.TONO_CRIATURA[k % SCV.TONO_CRIATURA.length] : C.texto;
-        const fx = x + k * w, tk = acotar((est.ds ? est.ds[k] : est.D) / 0.3, 0, 1);
-        if (k === c) { ctx.fillStyle = rgba(tono, 0.12); ctx.fillRect(fx + 1, 136, w - 2, 30); }
-        texto(ctx, String(k + 1), fx + 8, 152, { tam: 13, color: tono, alfa: vk ? 1 : 0.4 });
-        ctx.fillStyle = SCV.colorCriatura ? SCV.colorCriatura(mk, k, total) : C.texto;
-        ctx.beginPath(); ctx.arc(fx + 26, 148, 3.5, 0, 2 * Math.PI); ctx.fill();
-        ctx.fillStyle = "#1a1926"; ctx.fillRect(fx + 36, 146, w - 44, 4);
-        ctx.fillStyle = tk < 0.25 ? C.bien : tk < 0.6 ? C.ambar : C.rojo; ctx.fillRect(fx + 36, 146, (w - 44) * tk, 4);
-      }
+      ids.forEach((idj, n) => {
+        const j = ordenEst.indexOf(idj);
+        const q = partida.pos(tick, idj), vk = est.vivas[j] !== false, mk = !vk ? "muerta" : (q ? q.modo : "pausa");
+        const tono = tonoK(j, idj) || C.texto;
+        const fx = x + n * w, tk = acotar((est.ds ? est.ds[j] : est.D) / 0.3, 0, 1);
+        if (idj === id) { ctx.fillStyle = rgba(tono, 0.12); ctx.fillRect(fx + 1, 136, w - 2, 30); }
+        texto(ctx, String(idj), fx + 8, 152, { tam: 13, color: tono, alfa: vk ? 1 : 0.4 });
+        ctx.fillStyle = colorDe(mk, idj, j) || C.texto;
+        ctx.beginPath(); ctx.arc(fx + 30, 148, 3.5, 0, 2 * Math.PI); ctx.fill();
+        ctx.fillStyle = "#1a1926"; ctx.fillRect(fx + 40, 146, w - 48, 4);
+        ctx.fillStyle = tk < 0.25 ? C.bien : tk < 0.6 ? C.ambar : C.rojo; ctx.fillRect(fx + 40, 146, (w - 48) * tk, 4);
+      });
       y = 190; paso = 34;
+    } else if (colonia) {
+      // Muchas: una grilla de puntos en su tono, del tamaño de su cuerpo, con la tensión debajo.
+      const porFila = 16, w = ancho / porFila;
+      ids.slice(0, 32).forEach((idj, n) => {
+        const j = ordenEst.indexOf(idj);
+        const fx = x + (n % porFila) * w + w / 2, fy = 140 + Math.floor(n / porFila) * 24;
+        const tono = tonoK(j, idj) || C.texto, vk = est.vivas[j] !== false;
+        const r = 2.5 + 5 * acotar(est.cuerpos ? est.cuerpos[j] : 1, 0.2, 1.3) / 1.3;
+        if (idj === id) { ctx.strokeStyle = C.blanco; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(fx, fy, r + 3, 0, 2 * Math.PI); ctx.stroke(); }
+        ctx.fillStyle = vk ? tono : C.muy; ctx.beginPath(); ctx.arc(fx, fy, r, 0, 2 * Math.PI); ctx.fill();
+        const tk = acotar((est.ds ? est.ds[j] : est.D) / 0.3, 0, 1);
+        ctx.fillStyle = tk < 0.25 ? C.bien : tk < 0.6 ? C.ambar : C.rojo; ctx.fillRect(fx - w / 2 + 3, fy + 9, (w - 6) * tk, 2);
+      });
+      y = 140 + Math.ceil(Math.min(32, total) / porFila) * 24 + 12; paso = Math.min(34, (384 - y) / 5);
     }
-    const oc = colonia ? est.ocs[c] : est.oc;
-    const id = partida.inicio.ideales || {};
+    const oc = colonia ? SCV.ocDe(est, k) : est.oc;
+    if (!oc) return;
+    const ideal = partida.inicio.ideales || {};
     const filas = [["ENERGÍA", "energia"], ["SAL INTERNA", "sal"], ["CANSANCIO", "cansancio"], ["ESTRÉS", "estres"], ["SALUD", "salud"]];
-    for (const [nombre, k] of filas) {
-      const v = oc[k];
-      const lejos = k === "salud" ? 1 - v : Math.abs(v - id[k]) / 0.4;
+    for (const [nombre, c] of filas) {
+      const v = oc[c];
+      const lejos = c === "salud" ? 1 - v : Math.abs(v - ideal[c]) / 0.4;
       const color = !viva ? C.muy : lejos < 0.25 ? C.bien : lejos < 0.6 ? C.ambar : C.rojo;
       texto(ctx, nombre, x, y, { tam: 13, color: C.tenue, espacio: 2 });
       texto(ctx, num(v, 2), x + ancho, y, { tam: 16, alinear: "right" });
-      barra(ctx, x, y + 11, ancho, v, { color, ideal: k === "salud" ? undefined : id[k] });
+      barra(ctx, x, y + 11, ancho, v, { color, ideal: c === "salud" ? undefined : ideal[c] });
       y += paso;
     }
   }
@@ -379,11 +446,24 @@
       puntos.forEach((p, i) => (i ? ctx.lineTo(X(p.tick), Y(p.D)) : ctx.moveTo(X(p.tick), Y(p.D))));
       ctx.strokeStyle = C.bien; ctx.lineWidth = 1.6; ctx.stroke();
       // Signos vitales (estado oculto), cada uno de 0 a 1 sobre todo el alto.
+      // De la criatura elegida (en una colonia): la línea se corta donde no estaba (antes de nacer o
+      // después de morir).
+      const ids = partida.idsEn(tick);
+      const eleg = ids.includes(vista.elegida) ? vista.elegida : ids[0];
+      const ocs = puntos.map((p) => {
+        if (!p.ids) return p.oc;
+        const j = p.ids.indexOf(eleg);
+        return j >= 0 ? SCV.ocDe(p, j) : null;
+      });
       for (const [k, col] of VITALES) {
         ctx.beginPath();
+        let sigue = false;
         puntos.forEach((p, i) => {
-          const X = X_(p.tick), Y = y0 + alto - acotar(p.oc[k], 0, 1) * alto;
-          if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+          const o = ocs[i];
+          if (!o) { sigue = false; return; }
+          const X = X_(p.tick), Y = y0 + alto - acotar(o[k], 0, 1) * alto;
+          if (sigue) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+          sigue = true;
         });
         ctx.strokeStyle = rgba(col, 0.55); ctx.lineWidth = 1; ctx.stroke();
       }

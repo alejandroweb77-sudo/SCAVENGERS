@@ -40,11 +40,13 @@ for (const t of ticks) {
   SCV.dibujar(ctx, p, t + 0.5, { ahora: t / 60, vivo: true });
 }
 // Colonia: una pista por criatura, la lupa puede seguir a cualquiera y cada una tiene su tono.
-for (let c = 0; c < p.criaturas; c++) {
-  if (!p.pos(p.ultimoTick, c)) throw new Error("sin posición de la criatura " + (c + 1));
+const ids = p.idsEn(p.ultimoTick);
+if (!ids.length) throw new Error("sin criaturas al final");
+for (const c of ids) {
+  if (!p.pos(p.ultimoTick, c)) throw new Error("sin posición de la criatura " + c);
   SCV.dibujar(ctx, p, p.ultimoTick, { ahora: 3, elegida: c });
 }
-if (p.criaturas > 1 && SCV.colorCriatura("avanzar", 0, p.criaturas) === SCV.colorCriatura("avanzar", 1, p.criaturas))
+if (ids.length > 1 && SCV.tonoCriatura(p, ids[0], 0) === SCV.tonoCriatura(p, ids[1], 1))
   throw new Error("dos criaturas con el mismo tono");
 // Relieve: la altura del fondo se interpola entre celdas y las curvas de nivel salen cerradas o de borde a borde.
 if (p.relieve) {
@@ -82,4 +84,4 @@ if (cam.actualizar(150).theta !== cam.actualizar(170).theta) throw new Error("gi
 const inc = SCV.incertidumbre(p, p.ultimoTick);
 if (!(inc.sigma > 0 && inc.sigma < 6)) throw new Error("incertidumbre rara: " + inc.sigma);
 if (llamadas.fillText < 50 || llamadas.arc < 100) throw new Error("dibujó muy poco: " + JSON.stringify(llamadas));
-console.log(JSON.stringify({ relieve: !!p.relieve, criaturas: p.criaturas, capas: p.capas.map((c) => c.nombre), particulas: part.activas, lineas: n, despertares: p.despertares.length, lecturas: p.lecturas.length, cuadros: ticks.length * 2 + 1, ...llamadas }));
+console.log(JSON.stringify({ relieve: !!p.relieve, criaturas: p.criaturas, ids: ids.length, efipios: p.efipiosEn(p.ultimoTick).length, capas: p.capas.map((c) => c.nombre), particulas: part.activas, lineas: n, despertares: p.despertares.length, lecturas: p.lecturas.length, cuadros: ticks.length * 2 + 1, ...llamadas }));

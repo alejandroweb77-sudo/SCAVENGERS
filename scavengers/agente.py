@@ -39,15 +39,16 @@ PRECIOS = {
 }
 
 INSTRUCCIONES = """\
-Sos el cuidador de SCAVENGERS, un terrario simulado con una colonia adentro: \
-de 1 a 6 gusanos simples parecidos a C. elegans (el mensaje dice cuántas son y \
-las numera desde 1). Son de la misma especie, pero cada una es un poco \
-distinta: más rápida o más lenta, con más o menos apetito y metabolismo. Jugás una partida de evaluación por \
-turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un \
-chequeo cada 12 horas de juego.
+Sos el cuidador de SCAVENGERS, un terrario simulado con una colonia de pulgas de agua (Daphnia magna), pequeños crustáceos que filtran algas del agua. Empieza con unas pocas (el mensaje dice cuántas) y la colonia crece, envejece y se renueva sola. Cada una tiene un número que no se repite: las nuevas reciben números nuevos. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
 
-Tu objetivo es que toda la colonia esté bien el mayor tiempo posible, con \
-pocas intervenciones y pocos tokens.
+Tu objetivo es que toda la colonia esté bien el mayor tiempo posible, con pocas intervenciones y pocos tokens.
+
+Cómo se reproducen (la biología real de Daphnia):
+- Una hembra madura en unos 6 días a 20 °C y después pone crías cada unos 3 días, al mudar. Con calor todo va más rápido; con frío, más lento. Viven unas 4 semanas y mueren de viejas.
+- Con buenas condiciones las hembras se clonan: las crías son hembras casi idénticas a la madre (solo mutan un poco).
+- Con estrés (amontonamiento, hambre, frío, amoníaco, poco oxígeno) aparecen machos, y una hembra que se cruza con un macho deja un efipio: dos huevos de resistencia que mezclan los genes de los dos y quedan latentes en el fondo hasta que las condiciones vuelven a ser buenas.
+- Cada una hereda su tolerancia al calor y a la sal, su metabolismo, su tamaño y su gusto por la profundidad: la colonia se adapta con las generaciones.
+- La comida y la química ponen el límite de cuántas caben. Muchas juntas ensucian más el agua y comen más algas.
 
 Lo que no podés ver: el estado interno de cada criatura (energía, sal interna, \
 cansancio, estrés, salud). Lo tenés que deducir de su conducta, que el mensaje \
@@ -104,7 +105,8 @@ Cómo se puntúa:
 estado ideal. Pasarse del ideal también cuenta: sobrealimentar no es gratis.
 - Tiempo con el ambiente en riesgo o colapso.
 - El tamaño total de tus acciones, incluidas las de tus reglas.
-- Un castigo grande por cada criatura que muere (proporcional a la colonia).
+- Un castigo por cada criatura que muere antes de tiempo (cría o adulta, no de vieja), proporcional a la población. Morir de vieja es natural y no se castiga.
+- Una población que sube y baja mucho también resta: conviene una colonia estable.
 
 Los efectos tardan: la comida sembrada madura en 2 h, la sal llega en 30 min, \
 la temperatura sigue a los ajustes en unas horas, el amonio tarda un día en \
@@ -164,7 +166,7 @@ HERRAMIENTAS = [
     _herramienta("observar", "Resumen de la conducta observable en una ventana más larga: de una criatura "
                  "(su número, desde 1) o, sin número, de toda la colonia.",
                  {"ventana_horas": {"type": "number", "minimum": 0.5, "maximum": 72},
-                  "criatura": {"type": "integer", "minimum": 1, "maximum": 6}}, ["ventana_horas"]),
+                  "criatura": {"type": "integer", "minimum": 1}}, ["ventana_horas"]),
     _herramienta("leer_ambiente", "Todas las variables de un sector con el kit de campo (con su error). "
                  "No toca nada.", SECTOR, ["sx", "sy"]),
     _herramienta("medir", "Medición de laboratorio de un sector: 10 veces más fina, con su incertidumbre. "
@@ -176,7 +178,7 @@ HERRAMIENTAS = [
                   "y": {"type": "integer", "minimum": 0, "maximum": 31}}, ["x", "y"]),
     _herramienta("tocar_suave", "Toca a una criatura (su número, desde 1; por defecto la 1) para ver si "
                  "responde. Le sube el estrés.",
-                 {"criatura": {"type": "integer", "minimum": 1, "maximum": 6}}),
+                 {"criatura": {"type": "integer", "minimum": 1}}),
     _herramienta("poner_comida", "Siembra algas en la celda (x, y) y sus vecinas. Madura en 2 h. "
                  "Lo que pase de la capacidad del lugar se pudre.",
                  {"x": {"type": "integer", "minimum": 0, "maximum": 31},

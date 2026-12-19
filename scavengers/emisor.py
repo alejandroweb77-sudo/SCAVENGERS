@@ -20,7 +20,10 @@ vivo. Tipos de línea (campo ``t``):
   media hora de juego y cuando una intervención la cambia. Cada valor va
   normalizado entre el mínimo y el máximo de su capa (los dice ``inicio``) en un
   carácter (64 niveles).
-- ``ev``: eventos de la simulación (cambio de zona, perturbación, muerte...).
+- ``ev``: eventos de la simulación (cambio de zona, perturbación, muerte,
+  nacimiento, efipio, eclosión...), con ``datos`` cuando hacen falta (el
+  nacimiento trae id, padres, sexo, generación y genoma de la cría).
+- ``efipios``: dónde están los huevos de resistencia del fondo, cuando cambian.
 - ``accion``: una intervención, del agente o de una de sus reglas.
 - ``pensando``: el agente empezó a pensar (solo en el mundo perpetuo, donde el
   mundo no lo espera).
@@ -148,6 +151,8 @@ class Emisor:
         self.cada_campo = cada_campo
         self._mov: list = []
         self._mov_desde = 0
+        self._mov_ids: list[int] = []
+        self._efipios_previos: list | None = None
         self._eventos_vistos = 0
         self._acciones_vistas = 0
         self._campo_pendiente = False
@@ -172,6 +177,7 @@ class Emisor:
         # "a": al retomar un mundo, el día en curso sigue en su mismo archivo.
         self._f = open(self.ruta, "a", encoding="utf-8")
         enviar, self.enviar = self.enviar, None   # en vivo no hace falta repetir el inicio
+        self._efipios_previos = None              # el archivo nuevo arranca con su lista
         self._escribir_inicio(partida)
         self._estado(partida, None)
         self._campo(partida)
@@ -202,8 +208,12 @@ class Emisor:
         """Llamar después de cada ``sim.paso()``."""
         sim = p.sim
         t = sim.tick - 1                     # el tick que acaba de correr
+        ids = [c.id for c in sim.criaturas]
+        if self._mov and ids != self._mov_ids:
+            self._vaciar_mov()           # nació o se fue alguna: el lote sigue con la lista nueva
         if not self._mov:
             self._mov_desde = t
+            self._mov_ids = ids
         self._mov.append([(round(c.x, 2), round(c.y, 2), CODIGO_MODO.get(c.modo.value, "a") if c.viva else "x")
                           for c in sim.criaturas])
         if len(self._mov) >= self.lote:
@@ -214,7 +224,10 @@ class Emisor:
         for e in nuevos:
             if e["tipo"] == "accion":
                 continue                     # van aparte, con su origen
-            self.escribir({"t": "ev", "tick": e["tick"], "tipo": e["tipo"], "detalle": e["detalle"]})
+            linea = {"t": "ev", "tick": e["tick"], "tipo": e["tipo"], "detalle": e["detalle"]}
+            if "datos" in e:
+                linea["datos"] = e["datos"]
+            self.escribir(linea)
             if e["tipo"] in ("efecto_listo", "perturbacion", "reaparicion"):
                 self._campo_pendiente = True
 
@@ -226,6 +239,11 @@ class Emisor:
                 self._campo_pendiente = True
         self._reglas(p)
 
+        if sim.cfg.reproduccion:
+            efipios = [[_r(e["x"], 2), _r(e["y"], 2)] for e in sim.efipios]
+            if efipios != self._efipios_previos:
+                self._efipios_previos = efipios
+                self.escribir({"t": "efipios", "tick": sim.tick, "lista": efipios})
         if sim.tick % self.cada_est == 0:
             self._estado(p, d)
         if self._campo_pendiente or sim.tick % self.cada_campo == 0:
@@ -303,6 +321,9 @@ class Emisor:
             "perpetuo": bool(p.sim.reaparecer),
             "criaturas": p.sim.n_criaturas,
             "relieve": self._relieve(p.sim.mundo),
+            "reproduccion": bool(getattr(cfg, "reproduccion", False)),
+            "fundadoras": [{"id": c.id, "sexo": c.sexo, "generacion": c.generacion,
+                            "genoma": {k: _r(v, 3) for k, v in c.genoma.items()}} for c in p.sim.criaturas],
         }
         self.escribir(self.linea_inicio)
 
@@ -325,17 +346,18 @@ class Emisor:
             return
         xy = [v for fila in self._mov for x, y, _ in fila for v in (x, y)]
         modos = "".join(m for fila in self._mov for _, _, m in fila)
-        self.escribir({"t": "mov", "tick": self._mov_desde, "n": len(self._mov[0]), "xy": xy, "m": modos})
+        self.escribir({"t": "mov", "tick": self._mov_desde, "n": len(self._mov[0]), "ids": self._mov_ids,
+                       "xy": xy, "m": modos})
         self._mov = []
 
     def _estado(self, p: "Partida", d: float | None) -> None:
         from .puntaje import tension
         sim = p.sim
         c = sim.criatura
-        ds = [tension(x.estado_oculto(), p.contador.ideal, p.contador.p) if x.viva else p.contador.d_max
-              for x in sim.criaturas]
+        ds = [p.contador._tension(x) if x.viva else p.contador.d_max for x in sim.criaturas]
         if d is None:
-            d = sum(ds) / len(ds)
+            vivas = [v for v, x in zip(ds, sim.criaturas) if x.viva]
+            d = (sum(vivas) / len(vivas) if vivas else p.contador.d_max) if sim.cfg.reproduccion else sum(ds) / len(ds)
         acts, giros_h = [], []
         for hist in sim.conductas:
             hora = list(hist)[-TICKS_POR_HORA:]
@@ -354,12 +376,15 @@ class Emisor:
             "viva": sim.hay_vida(),
             "modo": c.modo.value if c.viva else None,
             "D": _r(d, 4),
-            "ocs": [{k: _r(v) for k, v in x.estado_oculto().items()} for x in sim.criaturas],
+            # Por criatura, en el orden de ``ids``: energía, sal, cansancio, estrés y salud.
+            "ocs": [[_r(v, 2) for v in x.estado_oculto().values()] for x in sim.criaturas],
             "vivas": [x.viva for x in sim.criaturas],
-            "modos": [x.modo.value if x.viva else None for x in sim.criaturas],
-            "ds": [_r(v, 4) for v in ds],
-            "acts": [_r(v, 3) for v in acts],
-            "rasgos": [{k: _r(v) for k, v in x.rasgos.items()} for x in sim.criaturas],
+            "ds": [_r(v, 3) for v in ds],
+            "acts": [_r(v, 2) for v in acts],
+            "ids": [x.id for x in sim.criaturas],
+            "cuerpos": [_r(x.cuerpo, 2) for x in sim.criaturas],
+            **({"pob": sim.poblacion(), "nac": len(sim.nacimientos), "mue": len(sim.muertes)}
+               if sim.cfg.reproduccion else {}),
             "luz": _r(sim.mundo.luz, 2),
             "modo_luz": sim.mundo.modo_luz,
             "ajuste_temp": _r(sim.mundo.temp_ajuste, 2),

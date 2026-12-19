@@ -184,6 +184,28 @@ class Config:
     ganancia_profundidad: float = 1.5       # saciada, cuánto gira si se aleja de su profundidad preferida
     ganancia_cuenca: float = 15.0           # estresada (más de 0,3), cuánto gira si baja hacia una cuenca
 
+    # --- Reproducción: Daphnia magna (pulga de agua) ----------------------------------------
+    # Partenogénesis cíclica: con buenas condiciones las hembras paren clones (hijas); con
+    # estrés (hacinamiento, hambre, frío, amoníaco o poco oxígeno) paren machos y, si hay un
+    # macho cerca, ponen efipios: huevos de resistencia sexuales que eclosionan después.
+    # Tiempos a 20 °C; todos se aceleran con la temperatura (Arrhenius, Q10 ≈ 2,4: el
+    # desarrollo de los cladóceros tiene Q10 de 2 a 3, Bottrell y otros 1976).
+    reproduccion: bool = True
+    madurez_dias: float = 6.0        # primera puesta a los 5–10 días a 20 °C (Ebert 2005, cap. 2)
+    intervalo_cria_dias: float = 3.0  # una puesta por estadio adulto, ≈ 3 días a 20 °C (Ebert 2005)
+    vida_media_dias: float = 30.0    # unas semanas; 40–60 días en laboratorio con comida de sobra a
+    vida_sd_dias: float = 5.0        # 20 °C (Pietrzak y otros 2010), menos con calor y estrés
+    neonato_cuerpo: float = 0.25     # masa de una cría al nacer, relativa a la adulta
+    neonato_energia: float = 0.5     # reserva con la que nace (fracción de su cuerpo)
+    max_crias_por_puesta: int = 4    # a escala: una puesta real es de 5 a 20 crías (Ebert 2005)
+    reserva_min_cria: float = 0.5    # la madre no pone clones si le quedaría menos que esto
+    macho_cuerpo: float = 0.6        # los machos son más chicos (Ebert 2005)
+    radio_macho: float = 6.0         # celdas: un macho a esta distancia la encuentra y la fecunda
+    diapausa_min_dias: float = 6.0   # un efipio espera al menos esto antes de poder eclosionar
+    eclosion_por_dia: float = 0.5    # después, con luz, 15–25 °C y oxígeno, eclosiona a esta tasa
+    poblacion_maxima: int = 24       # tope duro, por rendimiento (la capacidad real sale de la física)
+    mutacion: float = 1.0            # escala de las mutaciones de cada gen (0 = sin mutar)
+
     # --- Colonia -------------------------------------------------------------------------
     num_criaturas: int = 4           # de 1 a 6, misma especie, cada una con su estado oculto
     variacion_individual: float = 0.08  # desvío de cada rasgo (velocidad, apetito, metabolismo)
@@ -198,3 +220,14 @@ class Config:
         self.ideal_sal = self.sal_isosmotica / self.sal_escala
         if not 1 <= self.num_criaturas <= 6:
             raise ValueError("la colonia va de 1 a 6 criaturas")
+
+
+def completar_config(cfg: Config) -> Config:
+    """Completa una configuración guardada con una versión anterior: lo que le falta toma el
+    valor por defecto, y un mundo de antes de la reproducción sigue con su colonia fija."""
+    if not hasattr(cfg, "reproduccion"):
+        cfg.reproduccion = False
+    for k, v in vars(Config(reproduccion=False)).items():
+        if not hasattr(cfg, k):
+            setattr(cfg, k, v)
+    return cfg

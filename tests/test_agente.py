@@ -18,8 +18,8 @@ def partida(agente, dias=0.5, **kw):
 
 
 def test_el_simulado_juega_como_el_termostato():
-    # Con una sola criatura: en una colonia el termostato además siembra junto a la que tiene hambre.
-    una = Config(num_criaturas=1)
+    # Con una sola criatura y sin crías: en una colonia el termostato además siembra junto a la que tiene hambre.
+    una = Config(num_criaturas=1, reproduccion=False)
     r_sim = jugar(0, crear("simulado"), dias=3, config=una)
     r_ter = jugar(0, Termostato(), dias=3, config=una)
     assert r_sim["puntaje"] == pytest.approx(r_ter["puntaje"])

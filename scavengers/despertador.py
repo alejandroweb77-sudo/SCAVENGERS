@@ -114,7 +114,7 @@ class Despertador:
         self.por_dia: dict[int, int] = {}
         self.pendientes: dict[str, int] = {}    # motivo → tick en que pasó, mientras hay tope
         self._toques_vistos = 0
-        self._seguimientos: list[_Seguimiento] = []
+        self._seguimientos: dict[int, _Seguimiento] = {}   # por número (id) de criatura
 
     # ------------------------------------------------------------------ disparadores
     def _conducta(self, sim: Simulacion) -> list[str]:
@@ -122,17 +122,21 @@ class Despertador:
 
         Lleva sumas corridas para no recorrer el historial en cada tick.
         """
-        conductas = sim.conductas
-        while len(self._seguimientos) < len(conductas):
-            self._seguimientos.append(_Seguimiento())
         de_dia = sim.mundo.es_de_dia(sim.tick)
-        varias = len(conductas) > 1
+        varias = len(sim.criaturas) > 1 or getattr(sim.cfg, "reproduccion", False)
         motivos = []
-        for i, (seg, hist) in enumerate(zip(self._seguimientos, conductas)):
-            if not hist:
+        presentes = set()
+        for c in sim.criaturas:
+            presentes.add(c.id)
+            if not c.conducta:
                 continue
-            for m in seg.revisar(hist[-1], self.cfg, de_dia):
-                motivos.append(f"criatura {i + 1}: {m}" if varias else m)
+            seg = self._seguimientos.get(c.id)
+            if seg is None:
+                seg = self._seguimientos[c.id] = _Seguimiento()
+            for m in seg.revisar(c.conducta[-1], self.cfg, de_dia):
+                motivos.append(f"criatura {c.id}: {m}" if varias else m)
+        if len(self._seguimientos) > len(presentes):
+            self._seguimientos = {k: v for k, v in self._seguimientos.items() if k in presentes}
         return motivos
 
     def _toque(self, sim: Simulacion) -> list[str]:
@@ -142,9 +146,9 @@ class Despertador:
                   and a.get("respuesta") in ("no responde", "casi no responde")]
         if not nuevos:
             return []
-        if sim.n_criaturas == 1:
+        if sim.n_criaturas == 1 and not getattr(sim.cfg, "reproduccion", False):
             return ["no respondió al toque"]
-        return [f"criatura {a.get('criatura', 0) + 1}: no respondió al toque" for a in nuevos]
+        return [f"criatura {a.get('id', a.get('criatura', 0) + 1)}: no respondió al toque" for a in nuevos]
 
     # ------------------------------------------------------------------ revisar
     def revisar(self, sim: Simulacion, eventos: list[dict]) -> list[str] | None:

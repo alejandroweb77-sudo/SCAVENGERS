@@ -18,6 +18,20 @@ tiempo:
               − λ_acc · Σ |tamaño de cada acción| por día   (las reglas cuentan)
               − castigo × (muertes / criaturas de la colonia)
 
+Con reproducción (una población de Daphnia que nace, crece y muere), el
+puntaje es el de una población:
+
+    Puntaje = − media en el tiempo de la tensión media de las vivas
+                (sin ninguna viva, la tensión máxima: extinguirse es lo peor)
+              − λ_eco · (riesgo + 3 × colapso)
+              − λ_acc · acciones por día
+              − castigo × muertes antes de tiempo / población media
+                (crías y adultas; morir de viejas es el recambio, no se castiga)
+              − λ_pob · coeficiente de variación de la población (estabilidad)
+
+Así se compara entre semillas: no depende de cuántas nacen, sino de cómo
+viven, de cuántas se pierden antes de tiempo y de que la población se sostenga.
+
 Los λ se calibraron con las tres estrategias de base (ver README y
 ``python -m scavengers.evaluar``).
 """
@@ -41,6 +55,7 @@ class ParametrosPuntaje:
     lambda_eco: float = 0.1
     lambda_acc: float = 0.01
     castigo_muerte: float = 0.25
+    lambda_pob: float = 0.1
 
     def __post_init__(self):
         if not self.n > self.m > 1:
@@ -77,17 +92,42 @@ class Contador:
         self.ticks_colapso = 0
         self.tick_muerte: int | None = None
         self.n_criaturas = sim.n_criaturas
+        self.reproduccion = bool(getattr(sim.cfg, "reproduccion", False))
         self.muertes = 0
+        self.prematuras = 0
         self.vivas = sim.n_criaturas
+        self.suma_pob = 0.0
+        self.suma_pob2 = 0.0
+        self.nacidas = 0
+        self.sexuales = 0
+        self.efipios = 0
+        self.gen_max = 1
+
+    def _tension(self, c) -> float:
+        ideal = self.ideal if not hasattr(c, "genoma") else {**self.ideal, "sal": c.ideal_sal}
+        return tension(c.estado_oculto(), ideal, self.p)
 
     def registrar(self, sim: Simulacion) -> float:
         """Llamar una vez por tick, después de ``sim.paso()``. Devuelve D de este tick
         (la media de la colonia)."""
-        ds = [tension(c.estado_oculto(), self.ideal, self.p) if c.viva else self.d_max
-              for c in sim.criaturas]
-        d = sum(ds) / len(ds)
+        if self.reproduccion:
+            ds = [self._tension(c) for c in sim.criaturas if c.viva]
+            d = sum(ds) / len(ds) if ds else self.d_max
+        else:
+            ds = [self._tension(c) if c.viva else self.d_max for c in sim.criaturas]
+            d = sum(ds) / len(ds)
         self.muertes = len(sim.muertes)
+        self.prematuras = sum(1 for m in sim.muertes if not m.get("vejez"))
         self.vivas = len(sim.vivas())
+        if self.reproduccion:
+            nac = getattr(sim, "nacimientos", [])
+            if len(nac) != self.nacidas:
+                self.sexuales += sum(1 for n in nac[self.nacidas:] if n.get("sexual"))
+                self.nacidas = len(nac)
+            self.efipios = getattr(sim, "_proximo_efipio", 1) - 1
+            self.gen_max = max(self.gen_max, sim.generaciones)
+        self.suma_pob += self.vivas
+        self.suma_pob2 += self.vivas ** 2
         if self.muertes and self.tick_muerte is None:
             self.tick_muerte = sim.muertes[0]["tick"]
         self.suma_tension += d
@@ -108,10 +148,20 @@ class Contador:
         eco = (self.ticks_riesgo + 3 * self.ticks_colapso) / t
         tamano = sum(a["tamano"] for a in acciones)
         murio = self.muertes > 0
-        puntaje = (-tension_media
-                   - self.p.lambda_eco * eco
-                   - self.p.lambda_acc * tamano / dias
-                   - self.p.castigo_muerte * min(1.0, self.muertes / self.n_criaturas))
+        pob_media = self.suma_pob / t
+        cv = (max(0.0, self.suma_pob2 / t - pob_media ** 2) ** 0.5 / pob_media) if pob_media > 0 else 1.0
+        if self.reproduccion:
+            perdidas = self.prematuras / max(self.n_criaturas, pob_media)
+            puntaje = (-tension_media
+                       - self.p.lambda_eco * eco
+                       - self.p.lambda_acc * tamano / dias
+                       - self.p.castigo_muerte * perdidas
+                       - self.p.lambda_pob * cv)
+        else:
+            puntaje = (-tension_media
+                       - self.p.lambda_eco * eco
+                       - self.p.lambda_acc * tamano / dias
+                       - self.p.castigo_muerte * min(1.0, self.muertes / self.n_criaturas))
         return {
             "puntaje": puntaje,
             "tension_media": tension_media,
@@ -123,5 +173,10 @@ class Contador:
             "tick_muerte": self.tick_muerte,
             "criaturas": self.n_criaturas,
             "muertes": self.muertes,
+            "muertes_antes_de_tiempo": self.prematuras,
             "vivas": self.vivas,
+            "poblacion_media": round(pob_media, 2),
+            "variacion_poblacion": round(cv, 3),
+            **({"nacidas": self.nacidas, "nacidas_de_efipio": self.sexuales, "efipios": self.efipios,
+                "generacion_max": self.gen_max} if self.reproduccion else {}),
         }

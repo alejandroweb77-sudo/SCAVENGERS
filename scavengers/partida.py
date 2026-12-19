@@ -191,6 +191,20 @@ class Observacion:
     # sector y su conducta). Con una sola criatura queda vacío.
     colonia: list[dict] = field(default_factory=list)
     prof_criatura_mm: float | None = None     # profundidad del agua donde está (la primera viva)
+    # Con reproducción: cuántas hay y qué pasó desde el último despertar.
+    poblacion: dict | None = None
+
+    MAX_LINEAS_CRIATURAS = 6
+
+    @staticmethod
+    def _notable(x: dict) -> float:
+        """Qué tanto llama la atención una criatura (para elegir cuáles mostrar)."""
+        c = x["conducta"]
+        if not c.get("porcentaje_por_modo"):
+            return 3.0
+        modos = c["porcentaje_por_modo"]
+        return ((c.get("giros_contra_su_promedio") or 0) + (0 if c.get("sobre_comida") else 1.0)
+                + modos.get("escapar", 0) / 20 + modos.get("pausa", 0) / 60 + modos.get("dormir_estres", 0) / 30)
 
     def texto(self) -> str:
         """El mensaje de despertar, como en el ejemplo del diseño."""
@@ -210,13 +224,33 @@ class Observacion:
         c = self.conducta
         if self.colonia:
             vivas = sum(1 for x in self.colonia if x["viva"])
-            criaturas = [f"Colonia: {vivas} de {len(self.colonia)} vivas"]
-            for x in self.colonia:
+            if self.poblacion is not None:
+                p = self.poblacion
+                criaturas = [
+                    f"Población: {p['vivas']} vivas ({p['juveniles']} crías, {p['machos']} machos)"
+                    f" · {p['en_bolsas']} crías en camino · {p['efipios']} efipios en el fondo"
+                    f" · desde tu último despertar nacieron {p['nacieron']}"
+                    + (f" ({p['de_efipio']} de efipio)" if p.get("de_efipio") else "")
+                    + f" y murieron {p['murieron']}"
+                    + (f" ({p['causas']})" if p.get("causas") else "")]
+            else:
+                criaturas = [f"Colonia: {vivas} de {len(self.colonia)} vivas"]
+            mostrar = self.colonia
+            if len(self.colonia) > self.MAX_LINEAS_CRIATURAS:
+                # Muchas: las que más llaman la atención; el resto, en una línea.
+                mostrar = sorted(self.colonia, key=self._notable, reverse=True)[:self.MAX_LINEAS_CRIATURAS]
+                mostrar = sorted(mostrar, key=lambda x: x["numero"])
+            for x in mostrar:
+                quien = ", ".join(v for v in (x.get("etapa"), x.get("sexo")) if v)
                 criaturas.append(
-                    f"Criatura {x['numero']} (últimas {_num(x['conducta'].get('ventana_horas', 2), 0)} h): "
+                    f"Criatura {x['numero']} ({quien + ', ' if quien else ''}"
+                    f"últimas {_num(x['conducta'].get('ventana_horas', 2), 0)} h): "
                     + (f"{texto_conducta(x['conducta'])} · está en la celda {x['celda']} (sector {x['sector']})"
                        + (f", a {_num(x['prof_mm'], 0)} mm de profundidad" if x.get("prof_mm") is not None else "")
                        if x["viva"] or x["conducta"].get("porcentaje_por_modo") else "no se ve ningún movimiento"))
+            if len(mostrar) < len(self.colonia):
+                criaturas.append(f"Las otras {len(self.colonia) - len(mostrar)} sin nada que llame la atención "
+                                 "(observar() las muestra todas)")
         else:
             criaturas = [f"Criatura (últimas {_num(c.get('ventana_horas', 2), 0)} h): {texto_conducta(c)} · "
                          f"está en la celda {self.celda_criatura} (sector {self.sector_criatura})"
@@ -262,7 +296,7 @@ class Partida:
         self,
         semilla: int,
         jugador: "Jugador",
-        dias: float = 30,
+        dias: float = 60,
         config: Config | None = None,
         config_despertador: ConfigDespertador | None = None,
         puntaje: ParametrosPuntaje | None = None,
@@ -304,6 +338,8 @@ class Partida:
         self._indicadores: deque[dict] = deque(maxlen=TICKS_POR_HORA + 1)
         self._indicadores.append(dict(self.sim.mundo.ultimos_indicadores))
         self.controles = Controles(self)
+        self._vistos_nac = 0
+        self._vistos_mue = 0
 
     # ------------------------------------------------------------------ sensores
     def lectura(self, variable: str) -> float:
@@ -330,12 +366,29 @@ class Partida:
         ]
         ventana = int(ventana_horas * TICKS_POR_HORA)
         colonia = []
-        if sim.n_criaturas > 1:
+        repro = sim.cfg.reproduccion
+        if sim.n_criaturas > 1 or repro:
             for i, cr in enumerate(sim.criaturas):
-                colonia.append({"numero": i + 1, "viva": cr.viva, "celda": (int(cr.x), int(cr.y)),
+                colonia.append({"numero": cr.id, "viva": cr.viva, "celda": (int(cr.x), int(cr.y)),
                                 "sector": sim.mundo.sector_de(cr.x, cr.y),
                                 "prof_mm": round(float(sim.mundo.prof()[cr.celda()]) * 1000, 1),
+                                "etapa": ("adulta" if cr.adulta else "cría") if repro else None,
+                                "sexo": "macho" if repro and cr.sexo == "macho" else None,
                                 "conducta": sim.resumen_conducta(ventana, i)})
+        poblacion = None
+        if repro:
+            poblacion = sim.poblacion()
+            nuevos = sim.nacimientos[self._vistos_nac:]
+            muertes = sim.muertes[self._vistos_mue:]
+            self._vistos_nac, self._vistos_mue = len(sim.nacimientos), len(sim.muertes)
+            causas: dict[str, int] = {}
+            for m in muertes:
+                k = "vejez" if m.get("vejez") else (m["causa"] or "?").split(",")[0]
+                causas[k] = causas.get(k, 0) + 1
+            poblacion.update({"nacieron": len(nuevos), "de_efipio": sum(1 for n in nuevos if n["sexual"]),
+                              "murieron": len(muertes),
+                              "causas": ", ".join(f"{v} de {k}" if k != "vejez" else f"{v} de vieja"
+                                                  for k, v in causas.items())})
         primera = self.criatura_de_referencia()
         return Observacion(
             tick=sim.tick,
@@ -353,6 +406,7 @@ class Partida:
             tokens_restantes=self.presupuesto.restantes,
             despertares_restantes_hoy=self.despertador.restantes_hoy(sim.tick),
             colonia=colonia,
+            poblacion=poblacion,
             prof_criatura_mm=round(float(sim.mundo.prof()[sim.criaturas[primera].celda()]) * 1000, 1),
         )
 
@@ -452,8 +506,10 @@ class Partida:
             "y": round(sim.criatura.y, 2),
             **({"colonia": [{**{k: (round(v, 4) if isinstance(v, float) else v)
                                 for k, v in sim.estado_oculto(i).items()},
-                             "x": round(c.x, 2), "y": round(c.y, 2)} for i, c in enumerate(sim.criaturas)]}
-               if sim.n_criaturas > 1 else {}),
+                             "id": c.id, "x": round(c.x, 2), "y": round(c.y, 2)}
+                            for i, c in enumerate(sim.criaturas)]}
+               if sim.n_criaturas > 1 or sim.cfg.reproduccion else {}),
+            **({"poblacion": sim.poblacion(), "generacion_max": sim.generaciones} if sim.cfg.reproduccion else {}),
             "reglas": [r.describir() for r in self.reglas],
         })
 
@@ -508,18 +564,22 @@ class Controles:
         ventana = int(ventana_horas * TICKS_POR_HORA)
         if criatura is not None:
             i = self._indice(criatura)
-            return {"criatura": i + 1, **sim.resumen_conducta(ventana, i)}
-        if sim.n_criaturas == 1:
+            return {"criatura": sim.criaturas[i].id, **sim.resumen_conducta(ventana, i)}
+        if sim.n_criaturas == 1 and not sim.cfg.reproduccion:
             return sim.resumen_conducta(ventana)
-        return {"colonia": [{"criatura": i + 1, "viva": c.viva, **sim.resumen_conducta(ventana, i)}
+        return {"colonia": [{"criatura": c.id, "viva": c.viva,
+                             **({"etapa": "adulta" if c.adulta else "cría", "sexo": c.sexo}
+                                if sim.cfg.reproduccion else {}),
+                             **sim.resumen_conducta(ventana, i)}
                             for i, c in enumerate(sim.criaturas)]}
 
     def _indice(self, criatura) -> int:
-        """De número de criatura (desde 1) a índice."""
-        i = int(criatura) - 1
-        if not 0 <= i < self._sim.n_criaturas:
-            raise ValueError(f"no hay criatura {criatura}: la colonia tiene {self._sim.n_criaturas}")
-        return i
+        """De número de criatura (su id, desde 1) a su lugar en la lista."""
+        try:
+            return self._sim.indice_de(int(criatura))
+        except ValueError:
+            ids = ", ".join(str(c.id) for c in self._sim.criaturas if c.viva)
+            raise ValueError(f"no hay criatura {criatura}: las vivas son {ids or 'ninguna'}") from None
 
     def leer_ambiente(self, sx: int, sy: int) -> dict:
         """Detalle de un sector con el kit de campo: no toca nada, pero tiene su error."""

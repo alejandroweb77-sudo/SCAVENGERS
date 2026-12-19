@@ -43,7 +43,8 @@ def test_vive_varios_dias_sin_intervenir(semilla):
 
 @pytest.mark.parametrize("semilla", SEMILLAS)
 def test_ola_de_calor_la_mata_si_nadie_actua(semilla):
-    sim = Simulacion(semilla, Config(perturbaciones=False), extra=ola_dia_1())
+    # Sin reproducción: la colonia fija de antes (con reproducción, ver test_reproduccion).
+    sim = Simulacion(semilla, Config(perturbaciones=False, reproduccion=False), extra=ola_dia_1())
     sim.correr_dias(5)
     assert not sim.hay_vida()
     assert len(sim.muertes) == sim.n_criaturas      # muere toda la colonia
@@ -170,7 +171,7 @@ def test_el_resumen_de_conducta_no_filtra_el_estado_oculto():
 
 
 def test_mundo_perpetuo_hace_reaparecer_a_la_criatura():
-    sim = Simulacion(0, Config(perturbaciones=False), extra=ola_dia_1(), reaparecer=True)
+    sim = Simulacion(0, Config(perturbaciones=False, reproduccion=False), extra=ola_dia_1(), reaparecer=True)
     sim.correr_dias(5)
     n = sim.n_criaturas
     assert len(sim.muertes) == n

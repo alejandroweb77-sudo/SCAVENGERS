@@ -17,7 +17,7 @@ a Arrhenius. La masa de nitrógeno se conserva.
 - un fondo con relieve propio de cada semilla (lomas, cuencas y pendientes) donde se juntan los restos (ver [El fondo con relieve](#el-fondo-con-relieve));
 - la placa de 32×32 (una bandeja de agua salobre de 32 × 32 cm) con comida (algas), sal, desechos, temperatura, oxígeno, amonio, nitrito, nitrato, pH y luz, que evoluciona sola;
 - las zonas seguro / riesgo / colapso de cada variable, con histéresis;
-- una colonia de 4 criaturas (de 1 a 6, con `--criaturas`), cada una con su estado oculto (energía, sal interna, cansancio, estrés, salud), sus seis modos de conducta y su propio rastro (ver [La colonia](#la-colonia));
+- una colonia de pulgas de agua (*Daphnia magna*) que empieza con 4 fundadoras (de 1 a 6, con `--criaturas`) y se reproduce: clones cuando todo va bien, machos y huevos de resistencia (efipios) con estrés, genes heredables, vejez y una población que limita la física (ver [La reproducción](#la-reproducción-daphnia-magna)); cada una con su estado oculto (energía, sal interna, cansancio, estrés, salud), sus seis modos de conducta y su propio rastro (ver [La colonia](#la-colonia));
 - perturbaciones con semilla (ola de calor, plaga, evaporación, contaminación);
 - las intervenciones sobre el mundo (poner comida, ajustar sal y temperatura, luz, limpiar, tocar), con sus límites y efectos que tardan;
 - guardar y retomar una partida, y el modo mundo perpetuo (si una criatura muere, a las 24 h aparece otra en su lugar).
@@ -98,13 +98,16 @@ Los tests:
 pytest
 ```
 
-Tardan alrededor de un minuto y no llaman a ninguna API. Un día de juego corre en unos 0,35 segundos.
+Tardan unos dos minutos y no llaman a ninguna API. Con la colonia que se reproduce, un día de juego
+corre en 1 a 2 segundos (más cuanto más grande es la población).
 
-Las partidas de evaluación de las tres estrategias de base (10 semillas de 30 días, en paralelo;
-en una compu de 4 núcleos tarda un minuto y medio):
+Las partidas de evaluación de las tres estrategias de base (10 semillas de 60 días, en paralelo; en
+una compu de 4 núcleos tardan unos 8 minutos). Son 60 días por defecto porque una generación de
+Daphnia dura una semana: en 30 días se ven 3 generaciones; en 60, 4 o 5 y las crías de los efipios:
 
 ```bash
-python -m scavengers.evaluar --semillas 10 --dias 30
+python -m scavengers.evaluar --semillas 10
+python -m scavengers.evaluar --semillas 10 --dias 30   # más corto: 3 generaciones
 python -m scavengers.evaluar --semillas 3 --dias 10 --registro partidas/   # además guarda un JSONL por partida
 python -m scavengers.evaluar --sin-perturbaciones --semillas 4 --dias 10  # mundo en calma
 ```
@@ -340,8 +343,9 @@ Por defecto viven 4 criaturas (`Config(num_criaturas=4)`, de 1 a 6; en la consol
 `scavengers`, `scavengers.evaluar` y `scavengers.perpetuo`). Son de la misma especie y cada una tiene
 su estado oculto, su conducta y su rastro:
 
-- **Variación individual:** velocidad, apetito y metabolismo se sortean al nacer, alrededor de 1 con
-  un desvío de 8 % (entre 0,84 y 1,16). Con una sola criatura no hay variación, y el mundo es el de antes.
+- **Variación individual:** cada una tiene su genoma (ver [La reproducción](#la-reproducción-daphnia-magna)):
+  tolerancia al calor y a la sal, metabolismo, tamaño y gusto por la profundidad. Las fundadoras se
+  sortean; las hijas los heredan. Con una sola fundadora, la de la especie.
 - **Compiten por las algas:** comen del mismo campo, así que la más lenta o la de menos apetito puede
   pasar hambre aunque al resto le alcance.
 - **Amontonarse:** despiertas y a menos de 1,5 celdas de otra, suman estrés (0,0015 por tick por cada
@@ -359,9 +363,69 @@ número devuelve el resumen de todas; `observar(ventana_horas, criatura=2)` y
 `tocar_suave(criatura=2)` van a una sola (números desde 1). En una regla, `"criatura"` va rotando
 entre las vivas. `medir` sigue costando 300 tokens y sobresalta a todas las que estén en el sector.
 
-**Puntaje de la colonia:** D es la media de la tensión de las criaturas en cada tick (una muerta
-cuenta con la tensión máxima) y el castigo por muerte se reparte: 0,25 × muertes / criaturas. Con una
-sola criatura es exactamente el puntaje de antes, así que los números se pueden comparar.
+**Puntaje de la colonia sin reproducción** (`Config(reproduccion=False)`, la colonia fija de antes): D es
+la media de la tensión de las criaturas en cada tick (una muerta cuenta con la tensión máxima) y el
+castigo por muerte se reparte: 0,25 × muertes / criaturas. Con reproducción, ver el puntaje de la
+población más abajo.
+
+### La reproducción (Daphnia magna)
+
+Las criaturas son pulgas de agua (*Daphnia magna*): crustáceos de 2 a 5 mm que filtran algas, el
+organismo modelo de la ecotoxicología porque se reproduce rápido y se cría fácil. Una generación dura
+una semana, así que en una partida de 30 días se ven tres y en una de 60 (la de evaluación por
+defecto), cuatro o cinco. Los números están en `config.py`,
+con su fuente:
+
+| Qué | Valor a 20 °C | Fuente |
+|---|---|---|
+| Madurez (primera puesta) | 6 días | 5–10 días (Ebert 2005, cap. 2) |
+| Entre puestas | 3 días, una por muda | Ebert 2005 |
+| Crías por puesta | hasta 4 × tamaño | 5–20 en la realidad; a escala de la placa |
+| Vida | 30 ± 5 días (machos ×0,7) | 40–60 en laboratorio con comida de sobra (Pietrzak y otros 2010) |
+| Temperatura | todo se acelera según Arrhenius (0,65 eV, Q10 ≈ 2,4) | desarrollo de cladóceros, Q10 de 2 a 3 (Bottrell y otros 1976) |
+| Machos y efipios | con hacinamiento, hambre, frío, amoníaco, poco O2 o estrés | Kleiven, Larsson y Hobæk 1992 |
+| Efipio | 2 huevos sexuales; esperan 6 días y eclosionan con luz, 15–25 °C y O2 | Vandekerkhove y otros 2005 |
+
+- **Partenogénesis cíclica:** en cada muda la madre suelta las crías que llevaba en la bolsa
+  incubatriz y pone la próxima puesta. Con las cosas bien son hijas clonadas (solo mutan un poco). Con
+  estrés pare machos, más chicos; y si hay un macho a menos de 6 celdas, en vez de crías pone un
+  **efipio**: dos huevos con los genes de los dos mezclados, que quedan en el fondo hasta que las
+  condiciones mejoran. Así la colonia aguanta lo malo y se recombina.
+- **Genoma** (`GENES` en `criatura.py`): `calor` (corre su umbral de calor, a cambio de gastar un poco
+  más), `sal` (corre su salinidad ideal), `metabolismo` (gasto y velocidad de desarrollo), `tamano`
+  (cuerpo, crías por puesta y velocidad; escala de Kleiber: gasto ∝ masa^0,75) y `prof` (la profundidad
+  que prefiere), más `tono`, que no hace nada: es el color del linaje en el visor. Un clon hereda con
+  mutación; una cría de efipio, el promedio de los dos padres con algo de azar (el tono, promedio
+  circular).
+- **Crecer cuesta nitrógeno:** una cría nace con el 25 % de la masa de una adulta y crece al madurar.
+  La madre paga cada cría con su reserva, y no pone si le quedaría menos de la mitad. Los huevos y los
+  efipios entran en la cuenta de conservación del nitrógeno.
+- **La capacidad sale de la física:** muchas juntas comen más algas, ensucian más el agua y se
+  amontonan, y eso frena las puestas (y dispara machos). Además hay un tope duro de 24, por
+  rendimiento.
+- **Vejez:** pasada su vida, una criatura se apaga en uno o dos días. Muere de vieja, y eso no se
+  castiga.
+- **Mundo perpetuo:** si se extinguen y no quedan efipios en el fondo, a las 24 h llegan fundadoras
+  nuevas.
+
+Cada criatura tiene un número que no se repite (las nuevas reciben números nuevos). El agente ve una
+línea de población ("Población: 14 vivas (5 crías, 2 machos) · 3 crías en camino · 1 efipios en el
+fondo · desde tu último despertar nacieron 3 y murieron 1 (vejez)") y las 6 criaturas que más muestran algo; `observar(criatura=N)` y
+`tocar_suave(criatura=N)` van a cualquiera por su número.
+
+**Puntaje de la población:**
+
+```
+puntaje = −D̄ − 0,1 × eco − 0,01 × acciones por día
+          − 0,25 × muertes antes de tiempo / max(fundadoras, población media)
+          − 0,1 × variación de la población
+```
+
+D̄ es la media, en cada tick, de la tensión de las vivas (la máxima si no queda ninguna). Una muerte
+antes de tiempo es cualquiera menos la de vejez: una cría o una adulta que muere de hambre, de calor o
+envenenada. La variación es el desvío de la población dividido por su media (una colonia que crece y
+se desploma pierde). Así el puntaje se compara entre semillas aunque las poblaciones sean distintas.
+Sin reproducción (`Config(reproduccion=False)`) el puntaje es el de antes.
 
 ### Medir: costo, incertidumbre y perturbación
 
@@ -405,13 +469,25 @@ halos y tallos con rizomas).
 **Global** (línea `est`, cada 5 ticks): `ind` trae el indicador de zona de las 9 variables en
 unidades físicas (`comida`, `sal`, `temperatura`, `desechos`, `oxigeno`, `amoniaco`, `nitrito`,
 `nitrato`, `ph`, más `luz`), `z` la zona de cada una (`s`, `r`, `c`), y además `aireador`, `nivel_mm`
-(nivel del agua) y `rellenador` (si repone agua). **Las criaturas**: `ocs` (por criatura: energía,
-sal interna, cansancio, estrés, salud, de 0 a 1), `vivas`, `modos`, `ds` (tensión de cada una),
-`acts` (actividad de la última hora) y `rasgos` (velocidad, apetito, metabolismo); `D` es la tensión
-de la colonia y `viva` dice si queda alguna. `oc`, `modo`, `act` y `giros_h` son los de la primera,
-como antes. `inicio` trae `criaturas` (cuántas son) y cada línea `mov` trae `n`: por tick, `n` pares
-(x, y) seguidos en `xy` y `n` letras de modo en `m`. Un archivo sin `n` es de una sola criatura (la
-versión 1) y el visor lo lee igual. `inicio` trae también `relieve`: la altura del fondo en mm
+(nivel del agua) y `rellenador` (si repone agua). **Las criaturas** (versión 2): `ids` (el número
+de cada una, en orden), y en ese orden `ocs` (por criatura, una lista: energía, sal interna,
+cansancio, estrés, salud, de 0 a 1), `vivas`, `ds` (tensión de cada una), `acts` (actividad de la
+última hora) y `cuerpos` (masa relativa a una adulta: las crías son chicas); `D` es la tensión de la
+colonia y `viva` dice si queda alguna. Con reproducción, `pob` (`vivas`, `juveniles`, `machos`,
+`en_bolsas`, `efipios`), `nac` y `mue` (nacimientos y muertes hasta ahí). `oc`, `modo`, `act` y
+`giros_h` son los de la primera, como antes. `inicio` trae `criaturas` (las fundadoras),
+`reproduccion` y `fundadoras` (id, sexo, generación y genoma de cada una). Cada línea `mov` trae `n` e
+`ids`: por tick, `n` pares (x, y) seguidos en `xy` y `n` letras de modo en `m`, de las criaturas de
+`ids`; cuando nace o muere alguna empieza otro lote. Los nacimientos llegan como `ev` de tipo
+`nacimiento` con `datos` (id, padres, sexo, si es sexual, generación, genoma); un efipio puesto, como
+`ev` `efipio` (madre, padre, x, y), y los que esperan en el fondo, en la línea `efipios` (`lista` de
+id, x, y), que se manda cuando cambia. Un archivo sin `n` es de una sola criatura (la versión 1) y
+uno sin `ids` numera a las criaturas desde 1; el visor lee los dos. En el visor, un clon tiene el
+color de su madre (que deriva unos grados por generación), una cría de efipio mezcla el de los
+padres, las crías se ven chicas, un efipio puesto es una línea punteada con pulsos entre la madre y el
+macho, y los que esperan en el fondo son óvalos oscuros con borde cálido. El panel de signos trae la
+población de las últimas 48 h (crías, hembras y machos), y el de la criatura su sexo, su generación y,
+con muchas, una grilla de puntos en el color de cada una. `inicio` trae también `relieve`: la altura del fondo en mm
 sobre la media, un carácter por celda entre `min_mm` y `max_mm`, y la profundidad media
 `profundidad_mm`. El visor dibuja el fondo como un campo de alturas (exagerado: 1 mm son 0,4 celdas
 de alto), con curvas de nivel punteadas cada 2 mm (violeta en lo hondo, verde agua en las lomas), una
@@ -494,7 +570,29 @@ la lectura de caché cuenta al 10 %. Si se acaba, el agente ya no se despierta.
 
 ### Calibración con las estrategias de base
 
-Resultado de `python -m scavengers.evaluar --semillas 10 --dias 30`, con la química y la física
+Con la reproducción (Daphnia), `python -m scavengers.evaluar --semillas 10` (60 días, 4 fundadoras,
+3 despertares por día, 6 reglas). «Nacidas» y «de efipio» son por partida; «gen. máx» es la
+generación más alta que llegó a haber:
+
+| jugador | puntaje | tensión | % seguro | acciones | población media | variación | nacidas | de efipio | gen. máx | muertes antes de tiempo | ganó |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| nunca | −1,436 | 0,498 | 59 | 0 | 2,6 | 2,17 | 12 | 0,6 | 2,4 | 11,5 | 0/10 |
+| termostato | −0,230 | 0,047 | 69 | 1334 | 16,9 | 0,30 | 45 | 5,0 | 4,5 | 4,7 | 10/10 |
+| sobreactuar | −2,052 | 0,403 | 15 | 1620 | 4,5 | 1,79 | 32 | 12,6 | 2,8 | 32,7 | 0/10 |
+
+Con 30 días (`--dias 30`): nunca −1,188, termostato −0,166 (10/10, población media 15,3, 2,9
+generaciones, ninguna cría de efipio) y sobreactuar −1,415. Por eso la evaluación pasó a 60 días: en
+30 se ven 3 generaciones y, si el cuidador lo hace bien, el ciclo sexual casi no aparece.
+
+Lo que se ve: sin cuidado la colonia se extingue (en 9 de 10 semillas no queda ninguna a los 60 días,
+y casi todas mueren antes de tiempo). Con el termostato se queda cerca de 17, el límite que ponen la
+comida y el agua: el hacinamiento dispara machos y efipios (unos 50 por partida, que se juntan en el
+fondo), y cuando la población baja de 18 eclosionan algunos. Sobreactuar ensucia
+tanto el agua que la colonia se desploma y vuelve a nacer de los efipios, una y otra vez: muchas crías
+de efipio y muchas muertes. La población más grande ensucia más que la colonia fija de 4, y por eso el
+% seguro del termostato bajó de 88 a 69.
+
+Antes de la reproducción, `python -m scavengers.evaluar --semillas 10 --dias 30`, con la química y la física
 reales, la colonia de 4 y los valores por defecto (3 despertares por día, 6 reglas). Sobreactuar
 alimenta cada hora con una regla; el termostato deja reglas para la temperatura (>23 y <17,5 °C, con
 el margen del termómetro), los desechos, el amoníaco y el nitrato (cambio de agua) y el oxígeno
@@ -814,8 +912,7 @@ clave para `YOUTUBE_CLAVE` (o para OBS).
 
 Un JSONL por partida, escrito por `scavengers/emisor.py`: `inicio`, `mov` (posición por tick, en
 lotes), `est` (signos vitales cada 5 ticks), `campo` (la placa entera cada media hora, capa por capa, un carácter
-por celda; `inicio` dice el mínimo, el máximo y la unidad de cada capa), `ev`, `accion`, `despertar`, `pensando`, `lectura` (medir, leer u observar), `regla` y `fin`. Una partida de 30 días ocupa
-unos 20 MB con las 9 capas de la química real. El esquema de estado está en
+por celda; `inicio` dice el mínimo, el máximo y la unidad de cada capa), `ev`, `accion`, `despertar`, `pensando`, `lectura` (medir, leer u observar), `regla` y `fin`. Una partida de 60 días con la colonia que se reproduce ocupa unos 90 MB (unos 40 MB por mes de juego). El esquema de estado está en
 [Esquema de estado para el visor](#esquema-de-estado-para-el-visor). El mundo perpetuo manda las mismas líneas por `/vivo` (Server-Sent Events) y el último
 día de juego por `/historia`.
 

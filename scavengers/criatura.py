@@ -1,4 +1,11 @@
-"""La criatura: un gusano simple inspirado en C. elegans, sin conectoma.
+"""La criatura: una pulga de agua, Daphnia magna, con la conducta de un modelo simple.
+
+Es un crustáceo de unos milímetros que filtra algas del agua. Se reproduce por
+partenogénesis cíclica: con buenas condiciones, las hembras paren clones; con
+estrés, paren machos y ponen efipios (huevos de resistencia sexuales). Cada una
+lleva un genoma chico (tolerancia al calor y a la sal, metabolismo, tamaño,
+profundidad preferida y tono) que hereda su cría: copiado con mutación en los
+clones, mezclado entre madre y padre en los efipios. Crece, envejece y muere.
 
 Tiene un estado oculto (energía, sal interna, cansancio, estrés, salud) y una
 conducta observable de seis modos. Vive en el agua del terrario: siente la
@@ -19,7 +26,7 @@ from enum import Enum
 import numpy as np
 
 from . import quimica as q
-from .config import Config
+from .config import Config, completar_config
 from .mundo import Mundo
 
 
@@ -37,22 +44,96 @@ def _acotar(v: float) -> float:
 
 
 MODOS_QUIETOS = (Modo.PAUSA, Modo.DORMIR, Modo.DORMIR_ESTRES)
+
+# Genes: (media de la especie, desvío entre fundadoras, desvío de una mutación, mínimo, máximo).
+# - calor: °C que corre su umbral de estrés por calor (cuesta un poco de metabolismo);
+# - sal: g/kg que corre su punto isosmótico;
+# - metabolismo: factor de su gasto y de la velocidad de su desarrollo (vive más rápido);
+# - tamano: factor de su masa adulta (come más, pare más crías, nada más rápido);
+# - prof: mm que corre su profundidad preferida.
+# El tono (grados de color, solo para el visor) se hereda igual, con su propia deriva.
+GENES = {
+    "calor": (0.0, 0.5, 0.15, -3.0, 3.0),
+    "sal": (0.0, 0.8, 0.2, -4.0, 4.0),
+    "metabolismo": (1.0, 0.06, 0.02, 0.8, 1.25),
+    "tamano": (1.0, 0.06, 0.02, 0.8, 1.25),
+    "prof": (0.0, 2.0, 0.4, -5.0, 5.0),
+}
+DERIVA_TONO = 6.0   # grados por generación
+
+
+def genoma_fundador(cfg: Config, rng: np.random.Generator, indice: int, total: int) -> dict:
+    """El genoma de una de las fundadoras. Con una sola, la de la especie."""
+    if total <= 1:
+        g = {k: v[0] for k, v in GENES.items()}
+        g["tono"] = 200.0
+        return g
+    g = {k: float(np.clip(rng.normal(m, sd), lo, hi)) for k, (m, sd, _mu, lo, hi) in GENES.items()}
+    g["tono"] = float((360.0 * indice / total + rng.normal(0, 10)) % 360)
+    return g
+
+
+def mutar(genoma: dict, rng: np.random.Generator, escala: float) -> dict:
+    """Copia con mutación: cada gen se corre un poco, dentro de sus límites."""
+    g = {}
+    for k, (_m, _sd, mu, lo, hi) in GENES.items():
+        g[k] = float(np.clip(genoma[k] + rng.normal(0, mu * escala), lo, hi)) if escala > 0 else genoma[k]
+    g["tono"] = float((genoma["tono"] + (rng.normal(0, DERIVA_TONO * escala) if escala > 0 else 0.0)) % 360)
+    return g
+
+
+def mezclar(madre: dict, padre: dict, rng: np.random.Generator, escala: float) -> dict:
+    """Reproducción sexual: cada gen, un promedio de los dos con algo de azar, y mutación.
+    El tono es el promedio circular de los dos."""
+    g = {}
+    for k in GENES:
+        w = rng.uniform(0.3, 0.7)
+        g[k] = w * madre[k] + (1 - w) * padre[k]
+    a, b = math.radians(madre["tono"]), math.radians(padre["tono"])
+    g["tono"] = math.degrees(math.atan2(math.sin(a) + math.sin(b), math.cos(a) + math.cos(b))) % 360
+    return mutar(g, rng, escala)
 MODOS_DORMIDOS = (Modo.DORMIR, Modo.DORMIR_ESTRES)
 
 
 class Criatura:
-    def __init__(self, cfg: Config, rng: np.random.Generator, generacion: int = 1, indice: int = 0):
+    def __init__(self, cfg: Config, rng: np.random.Generator, generacion: int = 1, indice: int = 0,
+                 id: int | None = None, genoma: dict | None = None, sexo: str = "hembra",
+                 x: float | None = None, y: float | None = None, neonato: bool = False,
+                 padres: tuple = (), nacimiento: int = 0):
+        """Una fundadora (adulta, con genoma de fundadora) o, con ``neonato``, una cría
+        recién nacida en (x, y) con el genoma que heredó."""
         self.cfg = cfg
         self.rng = rng
-        self.generacion = generacion
-        self.indice = indice      # su lugar en la colonia (0 = la primera)
+        self.generacion = generacion   # linaje: las fundadoras son la 1, sus crías la 2...
+        self.indice = indice           # su lugar en la colonia al nacer (0 = la primera)
+        self.id = indice + 1 if id is None else id
+        self.sexo = sexo
+        self.padres = tuple(padres)
+        self.nacimiento = nacimiento
         n = cfg.lado
-        self.x = float(rng.uniform(0.25 * n, 0.75 * n))
-        self.y = float(rng.uniform(0.25 * n, 0.75 * n))
+        self.x = float(rng.uniform(0.25 * n, 0.75 * n)) if x is None else float(x)
+        self.y = float(rng.uniform(0.25 * n, 0.75 * n)) if y is None else float(y)
         self.rumbo = float(rng.uniform(0, 2 * math.pi))
+        self.genoma = genoma if genoma is not None else genoma_fundador(cfg, rng, indice, cfg.num_criaturas)
+        # Edad fisiológica en días equivalentes a 20 °C: la temperatura la acelera.
+        if neonato:
+            self.desarrollo = 0.0
+            self.ciclo = 0.0
+        else:
+            # Las fundadoras llegan adultas, con edades y puestas desfasadas.
+            self.desarrollo = cfg.madurez_dias + (float(rng.uniform(0, 4)) if cfg.reproduccion else 0.0)
+            self.ciclo = float(rng.uniform(0, cfg.intervalo_cria_dias)) if cfg.reproduccion else 0.0
+        self.vejez = self.desarrollo
+        self.vida_dias = float(np.clip(rng.normal(cfg.vida_media_dias, cfg.vida_sd_dias),
+                                       0.5 * cfg.vida_media_dias, 1.5 * cfg.vida_media_dias))
+        if sexo == "macho":
+            self.vida_dias *= 0.7      # los machos viven menos
+        self.bolsa: list[dict] = []    # crías en la cámara incubatriz: {genoma, sexo, generacion, padres}
+        self.bolsa_mg = 0.0            # nitrógeno de esas crías
+        self.cuerpo = self._cuerpo()
         # Estado oculto: el agente nunca lo ve.
-        self.energia = cfg.ideal_energia
-        self.sal = cfg.ideal_sal
+        self.energia = cfg.neonato_energia if neonato else cfg.ideal_energia
+        self.sal = self.ideal_sal
         self.cansancio = cfg.ideal_cansancio
         self.estres = cfg.ideal_estres
         self.salud = 1.0
@@ -67,23 +148,67 @@ class Criatura:
         self._recuerdo_sal: deque[float] = deque(maxlen=cfg.ventana_gradiente)
         self._recuerdo_planta: deque[float] = deque(maxlen=cfg.ventana_gradiente)
         self._recuerdo_prof: deque[float] = deque(maxlen=cfg.ventana_gradiente)
-        # Variación individual: misma especie, cada una un poco distinta.
-        sd = cfg.variacion_individual
-        if cfg.num_criaturas > 1 and sd > 0:
-            f = np.clip(rng.normal(1.0, sd, size=3), 1.0 - 2 * sd, 1.0 + 2 * sd)
-        else:
-            f = np.ones(3)
-        self.rasgos = {"velocidad": float(f[0]), "apetito": float(f[1]), "metabolismo": float(f[2])}
-        # Cada una prefiere una profundidad un poco distinta (±2 mm alrededor de la de la especie).
-        variacion_prof = float(np.clip(rng.normal(0.0, 0.002), -0.004, 0.004)) if cfg.num_criaturas > 1 else 0.0
-        self.prof_preferida = cfg.profundidad_preferida_m + variacion_prof
+        self.conducta: deque[dict] = deque(maxlen=cfg.historial_conducta_ticks)   # lo observable
+        self.ultimo_toque: str | None = None
+
+    # ------------------------------------------------------------------ genes y cuerpo
+    @property
+    def rasgos(self) -> dict[str, float]:
+        """Lo que los genes le dan: nadar más rápido si es más grande, gastar según su metabolismo."""
+        g = self.genoma
+        return {"velocidad": g["tamano"] ** 0.5, "apetito": 1.0, "metabolismo": g["metabolismo"]}
+
+    @property
+    def prof_preferida(self) -> float:
+        return self.cfg.profundidad_preferida_m + self.genoma["prof"] / 1000.0
+
+    @property
+    def ideal_sal(self) -> float:
+        """Su sal interna ideal: la isosmótica, corrida por su gen de tolerancia a la sal."""
+        return (self.cfg.sal_isosmotica + self.genoma["sal"]) / self.cfg.sal_escala
+
+    @property
+    def madurez(self) -> float:
+        """Días (a 20 °C) hasta ser adulta. Los machos, más chicos, maduran antes."""
+        return self.cfg.madurez_dias * (0.7 if self.sexo == "macho" else 1.0)
+
+    @property
+    def adulta(self) -> bool:
+        return self.desarrollo >= self.madurez
+
+    def _cuerpo(self) -> float:
+        """Masa relativa a una adulta de la especie: crece de cría a adulta, según su gen de tamaño."""
+        c = self.cfg
+        f = c.neonato_cuerpo + (1.0 - c.neonato_cuerpo) * min(1.0, self.desarrollo / self.madurez)
+        return f * self.genoma["tamano"] * (c.macho_cuerpo if self.sexo == "macho" else 1.0)
 
     def __setstate__(self, estado: dict) -> None:
+        """Retoma criaturas guardadas antes de los genes y la reproducción."""
+        cfg = completar_config(estado["cfg"])
         estado.setdefault("indice", 0)
-        estado.setdefault("rasgos", {"velocidad": 1.0, "apetito": 1.0, "metabolismo": 1.0})
-        estado.setdefault("prof_preferida", estado["cfg"].profundidad_preferida_m)
-        estado.setdefault("_recuerdo_prof", deque(maxlen=estado["cfg"].ventana_gradiente))
+        estado.setdefault("id", estado["indice"] + 1)
+        estado.setdefault("sexo", "hembra")
+        estado.setdefault("padres", ())
+        estado.setdefault("nacimiento", 0)
+        if "genoma" not in estado:
+            viejos = estado.pop("rasgos", {"velocidad": 1.0, "metabolismo": 1.0})
+            g = {k: v[0] for k, v in GENES.items()}
+            g["metabolismo"] = viejos.get("metabolismo", 1.0)
+            g["tamano"] = viejos.get("velocidad", 1.0) ** 2
+            g["tono"] = 200.0
+            estado["genoma"] = g
+        estado.pop("prof_preferida", None)
+        for k, v in (("desarrollo", getattr(cfg, "madurez_dias", 7.0)), ("ciclo", 0.0), ("vida_dias", 30.0),
+                     ("bolsa_mg", 0.0)):
+            estado.setdefault(k, v)
+        estado.setdefault("vejez", estado["desarrollo"])
+        estado.setdefault("bolsa", [])
+        estado.setdefault("_recuerdo_prof", deque(maxlen=cfg.ventana_gradiente))
+        estado.setdefault("conducta", deque(maxlen=cfg.historial_conducta_ticks))
+        estado.setdefault("ultimo_toque", None)
         self.__dict__.update(estado)
+        if "cuerpo" not in estado:
+            self.cuerpo = self._cuerpo()
 
     # ------------------------------------------------------------------ utilidades
     def celda(self) -> tuple[int, int]:
@@ -110,7 +235,7 @@ class Criatura:
             e.append("hambre")
         if self.energia > 0.95:
             e.append("empacho")
-        if abs(self.sal - self.cfg.ideal_sal) > 0.3:
+        if abs(self.sal - self.ideal_sal) > 0.3:
             e.append("sal")
         if self.cansancio > 0.9:
             e.append("agotamiento")
@@ -133,11 +258,11 @@ class Criatura:
         Una unidad de energía es lo que asimila de comer una celda entera de
         algas: la energía y el nitrógeno van juntos (la reserva es biomasa)."""
         c = self.cfg
-        return c.asimilacion * c.n_algas_por_cobertura * mundo.litros_celda_ref() * c.escala_cuerpo
+        return c.asimilacion * c.n_algas_por_cobertura * mundo.litros_celda_ref() * c.escala_cuerpo * self.cuerpo
 
     def nitrogeno_mg(self, mundo: Mundo) -> float:
-        """El nitrógeno de su reserva y su intestino (para la cuenta de conservación)."""
-        return self.energia * self.n_por_energia(mundo) + self.intestino if self.viva else 0.0
+        """El nitrógeno de su reserva, su intestino y las crías que lleva (para la cuenta de conservación)."""
+        return self.energia * self.n_por_energia(mundo) + self.intestino + self.bolsa_mg if self.viva else 0.0
 
     # ------------------------------------------------------------------ toque
     def tocar_suave(self) -> str:
@@ -213,7 +338,8 @@ class Criatura:
         # --- Elegir modo ------------------------------------------------------
         estimulo_malo = self._toque_pendiente
         self._toque_pendiente = False
-        if temp > 25.0 and rng.random() < 0.03:
+        t_calor = 25.0 + self.genoma["calor"]          # su umbral de calor, según su gen
+        if temp > t_calor and rng.random() < 0.03:
             estimulo_malo = True
         if (desecho_aca > 5.0 or nh3 > 0.1) and rng.random() < 0.2:
             estimulo_malo = True      # evita el amoníaco y la materia en descomposición
@@ -234,8 +360,8 @@ class Criatura:
             self.ticks_en_modo -= 1
         else:
             nec_comida = max(0.0, cfg.ideal_energia - self.energia)
-            nec_sal = abs(cfg.ideal_sal - self.sal)
-            busca_sal = 1.0 if self.sal < cfg.ideal_sal else -1.0  # el signo: buscar o evitar
+            nec_sal = abs(self.ideal_sal - self.sal)
+            busca_sal = 1.0 if self.sal < self.ideal_sal else -1.0  # el signo: buscar o evitar
             d_sal_deseada = busca_sal * d_sal
             p_girar = 0.01 + cfg.ganancia_quimiotaxis * (
                 nec_comida * max(0.0, -d_comida) + nec_sal * max(0.0, -d_sal_deseada))
@@ -276,7 +402,8 @@ class Criatura:
         # --- Moverse ------------------------------------------------------------
         se_mueve = self.modo in (Modo.AVANZAR, Modo.ESCAPAR, Modo.GIRAR)
         if self.modo in (Modo.AVANZAR, Modo.ESCAPAR):
-            vel = (cfg.velocidad_lenta if self.energia > 0.85 else cfg.velocidad) * self.rasgos["velocidad"]
+            vel = ((cfg.velocidad_lenta if self.energia > 0.85 else cfg.velocidad) * self.rasgos["velocidad"]
+                   * self.cuerpo ** 0.25)                  # las crías nadan más despacio
             if self.modo == Modo.ESCAPAR:
                 vel *= 1.5
             if o2 < cfg.o2_hipoxia:
@@ -288,15 +415,19 @@ class Criatura:
         # Metabolismo: Arrhenius con la temperatura de su celda, más el costo de
         # regular su sal interna cuando el agua no es isosmótica.
         duerme = self.modo in MODOS_DORMIDOS
-        iso = cfg.sal_isosmotica
+        # Por unidad de masa, un cuerpo chico gasta y come más (Kleiber: masa^-1/4). Aguantar
+        # más calor cuesta un poco de metabolismo.
+        iso = cfg.sal_isosmotica + self.genoma["sal"]
+        k = self.cuerpo
         gasto = ((0.0006 if se_mueve else 0.0002) * f_met * self.rasgos["metabolismo"]
+                 * (1.0 + 0.04 * max(0.0, self.genoma["calor"])) * k ** -0.25
                  * (1.0 + cfg.costo_osmotico * abs(sal_gkg - iso)))
         if not duerme and self.modo != Modo.ESCAPAR:
             # Con comida muy densa sigue comiendo aunque esté llena: así
             # sobrealimentar la empacha (energía > 0,85 la pone lenta).
             umbral = 0.9 + 0.4 * max(0.0, comida_aca - 0.6)
             apetito = _acotar((umbral - self.energia) / 0.3)
-            comido = cfg.tasa_comer * self.rasgos["apetito"] * comida_aca * apetito
+            comido = cfg.tasa_comer * self.rasgos["apetito"] * comida_aca * apetito * k ** 0.75
             if comido > 0:
                 # Pasta escala_cuerpo veces más algas que energía gana: deja surcos.
                 n_mg = mundo.criatura_come(fila, col, comido * cfg.escala_cuerpo)
@@ -323,7 +454,7 @@ class Criatura:
             self.cansancio -= 0.002
         self.cansancio += 0.0003 * self.estres
         self.estres *= 0.99 if duerme else 0.995
-        self.estres += 0.002 * max(0.0, temp - 25.0) + 0.002 * max(0.0, 15.0 - temp)
+        self.estres += 0.002 * max(0.0, temp - t_calor) + 0.002 * max(0.0, 15.0 - temp)
         if nh3 > 0.05:
             self.estres += 0.001 * (nh3 - 0.05) / 0.05
         if nitrito > 1.0:
@@ -339,12 +470,27 @@ class Criatura:
         if anterior != self.modo and anterior in MODOS_QUIETOS and self.modo == Modo.ESCAPAR:
             self.estres += 0.02  # despertar de golpe estresa
 
+        # --- Crecer y envejecer (días equivalentes a 20 °C: la temperatura los acelera) ---
+        if cfg.reproduccion:
+            dias = f_met * self.rasgos["metabolismo"] / 1440.0
+            self.desarrollo += dias
+            self.vejez += dias
+            if self.adulta and self.sexo == "hembra":
+                self.ciclo += dias
+            nuevo = self._cuerpo()
+            if nuevo != self.cuerpo:
+                # Crecer reparte la misma reserva en un cuerpo más grande: el nitrógeno se conserva.
+                self.energia *= self.cuerpo / nuevo
+                self.cuerpo = nuevo
+
         self.energia = _acotar(self.energia)
         self.sal = _acotar(self.sal)
         self.cansancio = _acotar(self.cansancio)
         self.estres = _acotar(self.estres)
 
         extremos = self.extremos(local)
+        if cfg.reproduccion and self.vejez > self.vida_dias:
+            extremos.append("vejez")       # senescencia: se apaga en un día o dos
         if extremos:
             self.salud -= 0.001 * len(extremos)
         elif self.modo == Modo.DORMIR:
@@ -353,9 +499,11 @@ class Criatura:
         if self.salud <= 0.0:
             self.viva = False
             self.causa_muerte = ", ".join(extremos)
-            # Su cuerpo se descompone: la reserva vuelve al agua como desechos.
-            mundo.criatura_deposita(fila, col, self.energia * self.n_por_energia(mundo) + self.intestino)
+            # Su cuerpo (y las crías que llevaba) se descompone: vuelve al fondo como restos.
+            mundo.criatura_deposita(fila, col, self.energia * self.n_por_energia(mundo) + self.intestino
+                                    + self.bolsa_mg)
             self.intestino = 0.0
+            self.bolsa, self.bolsa_mg = [], 0.0
 
         return {
             "modo": self.modo.value,

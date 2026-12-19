@@ -27,18 +27,38 @@
   // Cada criatura de la colonia tiene un tono propio: el color del modo se corre un poco hacia el suyo.
   const TONO_CRIATURA = ["#7fe0ff", "#ffcf70", "#c9a0ff", "#8ff0b0", "#ff9a8a", "#ff9ad8"];
   const TINTES = {};
-  function tintar(hex, c, total) {
-    if (!total || total < 2) return hex;
-    const clave = hex + c;
+  function mezclarHex(hex, tono, w) {
+    const clave = hex + tono + w;
     let t = TINTES[clave];
     if (!t) {
-      const a = parseInt(hex.slice(1), 16), b = parseInt(TONO_CRIATURA[c % TONO_CRIATURA.length].slice(1), 16);
-      const mezcla = (s) => Math.round(((a >> s) & 255) * 0.62 + ((b >> s) & 255) * 0.38);
+      const a = parseInt(hex.slice(1), 16), b = parseInt(tono.slice(1), 16);
+      const mezcla = (s) => Math.round(((a >> s) & 255) * (1 - w) + ((b >> s) & 255) * w);
       t = TINTES[clave] = "#" + [16, 8, 0].map((s) => mezcla(s).toString(16).padStart(2, "0")).join("");
     }
     return t;
   }
-  function colorCriatura(modo, c, total) { return tintar(COLOR_MODO[modo] || P.blanco, c, total); }
+  // De grados de color (el gen de tono) a un color claro.
+  const HSL = {};
+  function hexDeTono(grados) {
+    const g = Math.round(((grados % 360) + 360) % 360);
+    let h = HSL[g];
+    if (!h) {
+      const s = 0.75, l = 0.72, c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((g / 60) % 2) - 1)), m = l - c / 2;
+      const [r, gg, b] = g < 60 ? [c, x, 0] : g < 120 ? [x, c, 0] : g < 180 ? [0, c, x] : g < 240 ? [0, x, c] : g < 300 ? [x, 0, c] : [c, 0, x];
+      h = HSL[g] = "#" + [r, gg, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join("");
+    }
+    return h;
+  }
+  // El tono propio de una criatura: el heredado (gen de tono) o, en registros sin genes, uno por lugar.
+  function tonoCriatura(partida, id, k) {
+    const f = partida.ficha ? partida.ficha(id) : null;
+    if (f && f.tono !== null && f.tono !== undefined && (partida.inicio && partida.inicio.reproduccion || partida.criaturas > 1))
+      return hexDeTono(f.tono);
+    if (partida.criaturas < 2 && !(partida.inicio && partida.inicio.reproduccion)) return null;
+    return TONO_CRIATURA[(k === undefined ? id - 1 : k) % TONO_CRIATURA.length];
+  }
+  // El color del modo, corrido hacia el tono de la criatura.
+  function colorCriatura(modo, tono) { return tono ? mezclarHex(COLOR_MODO[modo] || P.blanco, tono, 0.45) : (COLOR_MODO[modo] || P.blanco); }
   const CODIGO_A_MODO = { a: "avanzar", g: "girar", e: "escapar", p: "pausa", d: "dormir", s: "dormir_estres" };
 
   const MUNDO = { x: 40, y: 128, ancho: 904, alto: 876 };   // la ventana del mundo en la pantalla
@@ -72,6 +92,38 @@
       return { x: rx * ct + ry * st + medio, y: -rx * st + ry * ct + medio };
     };
     return p;
+  }
+
+  // ---------------------------------------------------------------- nacimientos y apareos
+  // Un nacimiento: un anillo que se abre donde nace la cría, del tono que heredó (los clones,
+  // el de la madre; las crías de un efipio, la mezcla de los dos). Un efipio puesto: madre y
+  // macho unidos por una línea con pulsos que van y vienen.
+  function dibujarNacimientos(ctx, partida, tick, pr, tonos) {
+    const VIDA = 120;     // minutos de juego que se ve cada nacimiento o efipio
+    for (const e of partida.entre(partida.eventos, tick - VIDA, tick)) {
+      const d = e.datos;
+      if (!d) continue;
+      const f = 1 - (tick - e.tick) / VIDA;
+      if (e.tipo === "nacimiento") {
+        const fi = partida.ficha(d.id), tono = fi && fi.tono !== null ? hexDeTono(fi.tono) : P.blanco;
+        ctx.strokeStyle = rgba(tono, 0.8 * f); ctx.lineWidth = d.sexual ? 2 : 1.2;
+        circuloPiso(ctx, pr, d.x, d.y, 0.3 + 1.6 * (1 - f), 0.1, 24); ctx.stroke();
+      } else if (e.tipo === "efipio") {
+        const a = partida.pos(e.tick, d.madre) || d, b = partida.pos(e.tick, d.padre);
+        if (!b) continue;
+        const pa = pr(a.x, a.y, 0.8), pb = pr(b.x, b.y, 0.8);
+        ctx.strokeStyle = rgba("#ffd2a0", 0.85 * f); ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke(); ctx.setLineDash([]);
+        for (let i = 0; i < 2; i++) {
+          const u = ((tick - e.tick) / 12 + i / 2) % 1, w = i ? u : 1 - u;
+          ctx.fillStyle = rgba("#ffd2a0", 0.9 * f);
+          ctx.beginPath(); ctx.arc(pa.x + (pb.x - pa.x) * w, pa.y + (pb.y - pa.y) * w, 3.2, 0, 2 * Math.PI); ctx.fill();
+        }
+      } else if (e.tipo === "eclosion") {
+        ctx.strokeStyle = rgba("#c98a4a", 0.9 * f); ctx.lineWidth = 2;
+        circuloPiso(ctx, pr, d.x, d.y, 0.5 + 2.2 * (1 - f), 0.1, 24); ctx.stroke();
+      }
+    }
   }
 
   // ---------------------------------------------------------------- relieve
@@ -304,11 +356,13 @@
       for (let i = 0; i < nn; i++) {
         const f = hay[i];
         if (f <= 0) continue;
-        const x0 = i % n, y0 = Math.floor(i / n), k = 1 + Math.floor(3 * f), alto = 0.6 + 3.2 * f;
+        // Una pradera densa no tapa a las criaturas: hasta dos hebras, y una de cada tres celdas sin tallos.
+        if (AZAR[(i * 23 + 7) % AZAR.length] < 0.33) continue;
+        const x0 = i % n, y0 = Math.floor(i / n), k = 1 + Math.floor(1.6 * f), alto = 0.5 + 2.2 * f;
         for (let h = 0; h < k; h++) {
           const u = AZAR[(i * 7 + h * 13) % AZAR.length], w = AZAR[(i * 11 + h * 5 + 3) % AZAR.length];
           const bx = x0 + 0.2 + 0.6 * u, by = y0 + 0.2 + 0.6 * w, fase = 6.28 * u + ahora * (0.5 + 0.4 * w);
-          ctx.strokeStyle = rgba(C_PLANTA, (0.2 + 0.45 * f) * luz); ctx.lineWidth = 0.6 + 0.8 * f;
+          ctx.strokeStyle = rgba(C_PLANTA, (0.15 + 0.3 * f) * luz); ctx.lineWidth = 0.6 + 0.5 * f;
           ctx.beginPath();
           let q = pr(bx, by, 0);
           ctx.moveTo(q.x, q.y);
@@ -354,7 +408,7 @@
   }
 
   // Qué tan repartidos están los modos en la última hora (lo que el agente ve como resumen).
-  function mezclaModos(partida, tick, c = 0) {
+  function mezclaModos(partida, tick, c) {
     const cuenta = {}; let n = 0;
     for (let t = Math.floor(tick) - 60; t <= tick; t += 2) {
       const p = partida.pos(t, c);
@@ -371,11 +425,11 @@
   // Cada despertar es una observación con ruido: la nube se achica pero no del todo.
   // Una medición exacta (medir, que cuesta tokens) la colapsa en un punto.
   // Con una colonia, medir solo colapsa la nube de las criaturas que estaban en el sector medido.
-  function incertidumbre(partida, tick, c = 0) {
+  function incertidumbre(partida, tick, c) {
     const d = partida.ultimoAntes(partida.despertares, tick);
     const s = (partida.inicio && partida.inicio.lado_sector) || 8;
     const enSector = (l) => {
-      if (!l.sector || partida.criaturas < 2) return true;
+      if (!l.sector || (partida.criaturas < 2 && !(partida.inicio && partida.inicio.reproduccion))) return true;
       const p = partida.pos(l.tick, c);
       return p && Math.floor(p.x / s) === l.sector[0] && Math.floor(p.y / s) === l.sector[1];
     };
@@ -467,17 +521,20 @@
   // enjambre dice qué hace: avanzar = compacto y estirado hacia atrás; girar = remolino;
   // escapar = se desarma; pausa = quieto; dormir = respira lento; estrés = tiembla.
   const SIMBOLOS = 30;
-  function dibujarEnjambre(ctx, pr, x, y, modo, rumbo, ahora, tn, color, semilla = 0) {
+  function dibujarEnjambre(ctx, pr, x, y, modo, rumbo, ahora, tn, color, semilla = 0, cuerpo = 1) {
     color = color || COLOR_MODO[modo] || P.blanco;
     const conf = {
       avanzar: [0.55, 0.8, 0], girar: [0.7, 3.2, 0], escapar: [1.5, 1.6, 0.25], pausa: [0.45, 0.15, 0],
       dormir: [0.6, 0.12, 0], dormir_estres: [0.75, 0.5, 0.18], muerta: [1.2, 0.02, 0],
     }[modo] || [0.6, 0.8, 0];
     let [R, vel, temblor] = conf;
+    const tam = Math.sqrt(Math.max(0.05, cuerpo));     // las crías, chicas; crecen hasta adultas
+    R *= 0.35 + 0.65 * tam;
     if (modo === "dormir") R *= 1 + 0.18 * Math.sin(ahora * 1.1);
     const cola = modo === "avanzar" && rumbo !== null && rumbo !== undefined ? rumbo : null;
     const pts = [];
-    for (let i = 0; i < SIMBOLOS; i++) {
+    const simbolos = Math.max(8, Math.round(SIMBOLOS * (0.3 + 0.7 * tam)));
+    for (let i = 0; i < simbolos; i++) {
       const r = R * (0.25 + 0.75 * Math.sqrt(AZAR[(i * 17 + 3) % AZAR.length]));
       const fase = AZAR[(i * 29 + 7 + semilla * 101) % AZAR.length] * 6.283 + ahora * vel * (0.6 + AZAR[(i * 5) % AZAR.length]);
       const incl = (AZAR[(i * 11 + 1) % AZAR.length] - 0.5) * 1.6;
@@ -505,7 +562,7 @@
     ctx.restore();
     // Núcleo.
     if (modo !== "muerta") {
-      const c = pr(x, y, 0.7), r = 9 * k;
+      const c = pr(x, y, 0.7), r = 9 * k * (0.4 + 0.6 * tam);
       const gr = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r);
       gr.addColorStop(0, rgba(P.blanco, 0.9)); gr.addColorStop(0.4, rgba(color, 0.6)); gr.addColorStop(1, rgba(color, 0));
       ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, 2 * Math.PI); ctx.fill();
@@ -579,22 +636,30 @@
 
     // Partículas del mundo, estela y nube de probabilidad: todo en un solo lote de puntos.
     const part = particulasDe(partida, tick, vista);
-    const total = partida.criaturas;
-    const buf = bufferPara(part.max + total * (Math.max(70, Math.floor(MAX_NUBE / total)) + ESTELA));
+    const ids = partida.tieneMovimiento() ? partida.idsEn(tick) : [];
+    const total = Math.max(1, ids.length);
+    const estela = total > 6 ? 180 : ESTELA;
+    const nubePorCriatura = Math.max(total > 6 ? 25 : 70, Math.floor(MAX_NUBE / total));
+    const buf = bufferPara(part.max + total * (nubePorCriatura + estela / 3 + 2));
     let np = part.puntos(pr, buf, 0);
-    const elegida = Math.min(vista.elegida || 0, total - 1);
-    const vivaDe = (c) => !(est && (est.vivas ? est.vivas[c] === false : (c === 0 && est.viva === false)));
-    const viva = vivaDe(elegida);
-    const yo = partida.pos(tick, elegida);
-    const nubePorCriatura = Math.max(70, Math.floor(MAX_NUBE / total));
-    for (let cr = 0; cr < total && partida.tieneMovimiento(); cr++) {
+    const elegida = ids.includes(vista.elegida) ? vista.elegida : ids[0];
+    const kDe = (id) => (est && est.ids ? est.ids.indexOf(id) : ids.indexOf(id));
+    const vivaDe = (id) => {
+      const k = kDe(id);
+      return !(est && (est.vivas ? est.vivas[k] === false : (k === 0 && est.viva === false)));
+    };
+    const viva = elegida !== undefined && vivaDe(elegida);
+    const yo = elegida !== undefined ? partida.pos(tick, elegida) : null;
+    const tonos = new Map(ids.map((id, k) => [id, tonoCriatura(partida, id, k)]));
+    for (const cr of ids) {
       const suyo = partida.pos(tick, cr);
       if (!suyo) continue;
-      const desde = Math.max(partida.t0, Math.floor(tick) - ESTELA);
+      const tono = tonos.get(cr);
+      const desde = Math.max(partida.t0, Math.floor(tick) - estela);
       for (let t = Math.floor(tick) - ((Math.floor(tick) - desde) % 3); t >= desde; t -= 3) {
         const p = partida.pos(t, cr);
         if (!p || p.codigo === "x") continue;
-        const q = pr(p.x, p.y, 0.15), f = 1 - (tick - t) / ESTELA, c = hexRgb(colorCriatura(p.modo, cr, total)), o = 7 * np++;
+        const q = pr(p.x, p.y, 0.15), f = 1 - (tick - t) / estela, c = hexRgb(colorCriatura(p.modo, tono)), o = 7 * np++;
         buf[o] = q.x; buf[o + 1] = q.y; buf[o + 2] = 2.4; buf[o + 3] = c[0]; buf[o + 4] = c[1]; buf[o + 5] = c[2]; buf[o + 6] = 0.8 * f * f;
       }
       if (vivaDe(cr)) {
@@ -613,7 +678,7 @@
           const u = AZAR[(i * 31 + 5) % AZAR.length];
           let modo = "avanzar";
           for (const [hasta, m] of mezcla) if (u <= hasta) { modo = m; break; }
-          const c = hexRgb(colorCriatura(modo, cr, total)), o = 7 * np++;
+          const c = hexRgb(colorCriatura(modo, tono)), o = 7 * np++;
           buf[o] = q.x; buf[o + 1] = q.y; buf[o + 2] = 3;
           buf[o + 3] = c[0]; buf[o + 4] = c[1]; buf[o + 5] = c[2]; buf[o + 6] = 0.22 + 0.55 * (1 - acotar(sig / 6, 0, 1));
         }
@@ -641,11 +706,22 @@
     dibujarReglas(ctx, partida, tick, pr, campo, s, ahora);
     dibujarSenales(ctx, partida, tick, pr, s);
 
+    // Efipios: huevos de resistencia en el fondo, puntos oscuros con un borde tibio.
+    for (const [x, y] of partida.efipiosEn ? partida.efipiosEn(tick) : []) {
+      const q = pr(x, y, 0.05), r = 2.6 * Math.sqrt(pr.escala / 19);
+      ctx.fillStyle = "#120c08"; ctx.beginPath(); ctx.ellipse(q.x, q.y, r * 1.4, r, 0, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = rgba("#c98a4a", 0.55); ctx.lineWidth = 1; ctx.stroke();
+    }
+    dibujarNacimientos(ctx, partida, tick, pr, tonos);
+
     // Las criaturas: haz de tensión y enjambre de cada una (la elegida, con su número marcado).
-    for (let cr = 0; cr < total && partida.tieneMovimiento(); cr++) {
+    const varias = total > 1 || !!(partida.inicio && partida.inicio.reproduccion);
+    for (const cr of ids) {
       const p = partida.pos(tick, cr);
       if (!p) continue;
-      const d = est ? (est.ds ? est.ds[cr] : est.D) : 0;
+      const k = kDe(cr);
+      const d = est ? (est.ds ? est.ds[k] : est.D) : 0;
+      const cuerpo = est && est.cuerpos && est.cuerpos[k] !== undefined ? est.cuerpos[k] : 1;
       const tn = acotar((d || 0) / 0.3, 0, 1), vive = vivaDe(cr);
       const piso = pr(p.x, p.y, 0), techo = pr(p.x, p.y, 0.7 + tn * 9);
       const colorT = tn < 0.25 ? P.azul : tn < 0.6 ? P.ambar : P.rojo;
@@ -653,12 +729,12 @@
       gr.addColorStop(0, rgba(colorT, 0.6)); gr.addColorStop(1, rgba(colorT, 0));
       ctx.strokeStyle = gr; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(piso.x, piso.y); ctx.lineTo(techo.x, techo.y); ctx.stroke();
-      const modo = vive ? p.modo : "muerta";
-      dibujarEnjambre(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tn, colorCriatura(modo, cr, total), cr);
-      if (total > 1) {
-        const et = pr(p.x, p.y, 2.4), tono = TONO_CRIATURA[cr % TONO_CRIATURA.length];
-        if (cr === elegida) { ctx.strokeStyle = rgba(tono, 0.8); ctx.lineWidth = 1.2; circuloPiso(ctx, pr, p.x, p.y, 1.6, 0); ctx.stroke(); }
-        SCV.texto(ctx, String(cr + 1), et.x, et.y, { tam: cr === elegida ? 13 : 11, color: tono, alinear: "center",
+      const modo = vive ? p.modo : "muerta", tono = tonos.get(cr);
+      dibujarEnjambre(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tn, colorCriatura(modo, tono), cr, cuerpo);
+      if (varias && (total <= 8 || cr === elegida)) {
+        const et = pr(p.x, p.y, 1.2 + 1.2 * Math.sqrt(cuerpo)), color = tono || P.texto;
+        if (cr === elegida) { ctx.strokeStyle = rgba(color, 0.8); ctx.lineWidth = 1.2; circuloPiso(ctx, pr, p.x, p.y, 1.6, 0); ctx.stroke(); }
+        SCV.texto(ctx, String(cr), et.x, et.y, { tam: cr === elegida ? 13 : 11, color, alinear: "center",
           alfa: vive ? (cr === elegida ? 1 : 0.7) : 0.35 });
       }
     }
@@ -674,7 +750,7 @@
 
     if (viva && yo) {
       const inc = incertidumbre(partida, tick, elegida);
-      SCV.texto(ctx, `incertidumbre del agente${total > 1 ? ` sobre la ${elegida + 1}` : ""}  σ ${inc.sigma.toFixed(1).replace(".", ",")} celdas`,
+      SCV.texto(ctx, `incertidumbre del agente${varias ? ` sobre la ${elegida}` : ""}  σ ${inc.sigma.toFixed(1).replace(".", ",")} celdas`,
         MUNDO.x + MUNDO.ancho - 18, MUNDO.y + 30, { tam: 12, color: P.tenue, espacio: 1, alinear: "right" });
     }
     ctx.restore();
@@ -691,7 +767,8 @@
   // ---------------------------------------------------------------- lupa
   function celdaLupa(partida, tick, vista) {
     if (vista.lupa) return { x: vista.lupa.x, y: vista.lupa.y, fija: true };
-    const p = partida.pos(tick, Math.min(vista.elegida || 0, partida.criaturas - 1));
+    const ids = partida.idsEn(tick);
+    const p = partida.pos(tick, ids.includes(vista.elegida) ? vista.elegida : ids[0]);
     if (!p) return null;
     const n = partida.lado;
     return { x: Math.min(n - 1, Math.max(0, Math.floor(p.x))), y: Math.min(n - 1, Math.max(0, Math.floor(p.y))), fija: false };
@@ -701,7 +778,9 @@
   const LUPA = { x: MUNDO.x + 14, abajo: MUNDO.y + MUNDO.alto - 344, arriba: MUNDO.y + 50, ancho: 400, alto: 330 };
 
   function dibujarLupa(ctx, partida, tick, est, vista, celda, part, pr) {
-    const total = partida.criaturas, elegida = Math.min(vista.elegida || 0, total - 1);
+    const ids = partida.idsEn(tick), total = ids.length;
+    const varias = total > 1 || !!(partida.inicio && partida.inicio.reproduccion);
+    const elegida = ids.includes(vista.elegida) ? vista.elegida : ids[0];
     const yo = partida.pos(tick, elegida);
     let arriba = false;
     if (yo) { const q = pr(yo.x, yo.y, 0); arriba = q.y > MUNDO.y + MUNDO.alto / 2 && q.x < LUPA.x + LUPA.ancho + 40; }
@@ -715,7 +794,7 @@
     const agua = r ? Math.max(2, nivel - r.mm[celda.y * partida.lado + celda.x]) : null;
     SCV.texto(ctx, `LUPA · (${celda.x}, ${celda.y})${agua !== null ? ` · ${agua.toFixed(0)} mm` : ""}`,
       L.x + 14, L.y + 22, { tam: 12, color: P.texto, espacio: 2 });
-    SCV.texto(ctx, celda.fija ? "fija · Esc: soltar" : total > 1 ? `sigue a la criatura ${elegida + 1}` : "sigue a la criatura",
+    SCV.texto(ctx, celda.fija ? "fija · Esc: soltar" : varias ? `sigue a la criatura ${elegida}` : "sigue a la criatura",
       L.x + L.ancho - 14, L.y + 22, { tam: 10, color: P.muy, alinear: "right" });
 
     // Vecindario de 7×7 visto desde arriba, con los puntos de cada capa.
@@ -737,12 +816,12 @@
         });
       }
     ctx.strokeStyle = P.blanco; ctx.lineWidth = 1.5; ctx.strokeRect(mx + R * lado, my + R * lado, lado, lado);
-    for (let cr = 0; cr < total; cr++) {
+    ids.forEach((cr, k) => {
       const q = partida.pos(tick, cr);
-      if (!q || q.codigo === "x" || Math.abs(q.x - celda.x - 0.5) > R + 0.5 || Math.abs(q.y - celda.y - 0.5) > R + 0.5) continue;
-      ctx.fillStyle = colorCriatura(q.modo, cr, total);
+      if (!q || q.codigo === "x" || Math.abs(q.x - celda.x - 0.5) > R + 0.5 || Math.abs(q.y - celda.y - 0.5) > R + 0.5) return;
+      ctx.fillStyle = colorCriatura(q.modo, tonoCriatura(partida, cr, k));
       ctx.beginPath(); ctx.arc(mx + (q.x - celda.x + R) * lado, my + (q.y - celda.y + R) * lado, cr === elegida ? 3.5 : 2.5, 0, 2 * Math.PI); ctx.fill();
-    }
+    });
 
     // Valores exactos de la celda, capa por capa, y hacia dónde van (más apretado si son muchas).
     let y = L.y + 48;
@@ -873,7 +952,7 @@
   }
 
   Object.assign(SCV, { PALETA: P, ZONA_COLOR: ZONA, COLOR_MODO, MUNDO_3D: MUNDO, dibujarEscena, orbital, proyector,
-    Camara, CAMARA_INICIAL, incertidumbre, rgba, CODIGO_A_MODO, LUPA, TONO_CRIATURA, colorCriatura,
+    Camara, CAMARA_INICIAL, incertidumbre, rgba, CODIGO_A_MODO, LUPA, TONO_CRIATURA, colorCriatura, tonoCriatura, hexDeTono,
     proyectorConSuelo, EXAGERACION, curvasDeNivel });
   if (typeof module !== "undefined") module.exports = SCV;
 })(typeof globalThis !== "undefined" ? globalThis : this);
