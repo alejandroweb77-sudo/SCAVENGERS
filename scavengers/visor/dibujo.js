@@ -311,9 +311,16 @@
 
   function dibujarTension(ctx, partida, tick, vista) {
     const x = DER.x, ancho = DER.ancho, y0 = 726, alto = 118, VENT = 48 * 60;
-    titulo(ctx, "tensión · últimas 48 h", x, 706);
+    titulo(ctx, "tensión y signos vitales · 48 h", x, 706);
+    const VITALES = [["energia", C.claro, "energía"], ["sal", C.comida, "sal"], ["cansancio", C.violeta, "cansancio"], ["estres", C.rosa, "estrés"], ["salud", C.menta, "salud"]];
+    let lx = x + ancho;
+    for (const [, col, nombre] of [...VITALES].reverse()) {
+      fuente(ctx, 11); lx -= ctx.measureText(nombre).width;
+      texto(ctx, nombre, lx, 706, { tam: 11, color: C.tenue });
+      ctx.fillStyle = col; ctx.fillRect(lx - 12, 702, 8, 2); lx -= 24;
+    }
     const desde = tick - VENT, tpd = partida.ticksPorDia;
-    const X = (t) => x + ((t - desde) / VENT) * ancho;
+    const X = (t) => x + ((t - desde) / VENT) * ancho, X_ = X;
     const puntos = partida.entre(partida.est, desde, tick);
     let maxD = 0;
     for (const p of puntos) if (p.D > maxD) maxD = p.D;
@@ -346,6 +353,15 @@
       ctx.beginPath();
       puntos.forEach((p, i) => (i ? ctx.lineTo(X(p.tick), Y(p.D)) : ctx.moveTo(X(p.tick), Y(p.D))));
       ctx.strokeStyle = C.bien; ctx.lineWidth = 1.6; ctx.stroke();
+      // Signos vitales (estado oculto), cada uno de 0 a 1 sobre todo el alto.
+      for (const [k, col] of VITALES) {
+        ctx.beginPath();
+        puntos.forEach((p, i) => {
+          const X = X_(p.tick), Y = y0 + alto - acotar(p.oc[k], 0, 1) * alto;
+          if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+        });
+        ctx.strokeStyle = rgba(col, 0.55); ctx.lineWidth = 1; ctx.stroke();
+      }
       // Franja de zonas.
       for (let i = 0; i < puntos.length - 1; i++) {
         ctx.fillStyle = rgba(ZONA[peorZona(puntos[i])], 0.8);
@@ -447,19 +463,30 @@
     }
   }
 
+  // Leyenda: una muestra de puntos por capa (las que traiga el registro), la criatura, la nube y las reglas.
   function dibujarPie(ctx, partida, vista) {
     const y = 1030;
-    let x = MUNDO.x;
-    for (const m of ["avanzar", "girar", "escapar", "pausa", "dormir"]) {
-      SCV.orbital(ctx, m, x + 9, y - 5, 6, 0.6, 0);
-      texto(ctx, NOMBRE_MODO[m], x + 24, y, { tam: 13, color: C.tenue });
-      fuente(ctx, 13); x += 46 + ctx.measureText(NOMBRE_MODO[m]).width;
-    }
-    for (let i = 0; i < 14; i++) {
-      ctx.fillStyle = rgba(C.violeta, 0.5);
-      ctx.fillRect(x + 4 + 10 * AZAR_D(i * 3), y - 10 + 10 * AZAR_D(i * 3 + 1), 1.6, 1.6);
-    }
-    texto(ctx, "nube: dónde la imagina el agente", x + 22, y, { tam: 13, color: C.tenue });
+    let x = MUNDO.x - 20;
+    const muestra = (rgb, cx) => {
+      for (let i = 0; i < 9; i++) {
+        ctx.fillStyle = `rgba(${(rgb[0] * 255) | 0},${(rgb[1] * 255) | 0},${(rgb[2] * 255) | 0},0.9)`;
+        ctx.fillRect(cx + 12 * AZAR_D(i * 3 + 7), y - 11 + 10 * AZAR_D(i * 3 + 8), 1.8, 1.8);
+      }
+    };
+    partida.capas.forEach((c, l) => {
+      const e = SCV.estiloDe(c.nombre, l);
+      muestra(SCV.colorParticula(e, e.tipico), x);
+      texto(ctx, c.nombre, x + 18, y, { tam: 13, color: C.tenue });
+      fuente(ctx, 13); x += 36 + ctx.measureText(c.nombre).width;
+    });
+    ctx.strokeStyle = C.blanco; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x + 2, y - 5); ctx.lineTo(x + 10, y - 5); ctx.moveTo(x + 6, y - 9); ctx.lineTo(x + 6, y - 1); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + 13, y - 9, 2, 0, 2 * Math.PI); ctx.stroke();
+    texto(ctx, "criatura", x + 20, y, { tam: 13, color: C.tenue }); x += 98;
+    muestra([0.7, 0.65, 1], x);
+    texto(ctx, "nube del agente", x + 18, y, { tam: 13, color: C.tenue }); x += 150;
+    ctx.strokeStyle = C.regla; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 14, y - 5); ctx.stroke(); ctx.setLineDash([]);
+    texto(ctx, "regla", x + 20, y, { tam: 13, color: C.tenue });
     if (vista.ayuda) texto(ctx, vista.ayuda, MUNDO.x, 1062, { tam: 12, color: C.muy });
   }
 

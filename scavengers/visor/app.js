@@ -7,6 +7,9 @@
 //   &transmision               para transmitir: sin ayudas ni cursor, el sonido arranca solo
 //   &sonido=0                  sin sonido
 //   &giro=77                   segundos sin tocar la vista antes de que la cámara gire sola
+//   &particulas=30000          cuántos puntos dibuja el mundo (por defecto 30000 con WebGL, 6000 sin)
+//   &gl=0                      dibujar los puntos sin WebGL
+//   &lupa=0                    sin la lupa
 (function () {
   "use strict";
   const SCV = window.SCV;
@@ -27,6 +30,13 @@
   let conSonido = q.get("sonido") !== "0";
   let sonidoListo = false;
   const camara = new SCV.Camara(parseFloat(q.get("giro")) || 77);
+  let gl = null;
+  if (q.get("gl") !== "0") {
+    try { gl = new SCV.PuntosGL(SCV.MUNDO_3D.ancho, SCV.MUNDO_3D.alto); }
+    catch (e) { console.warn("Sin WebGL, los puntos van en 2D:", e.message); }
+  }
+  const particulas = new SCV.Particulas(parseInt(q.get("particulas"), 10) || (gl ? 30000 : 6000));
+  let lupa = null;   // celda fija de la lupa; null = sigue a la criatura
   let ultimaActualizacionSonido = 0;
 
   // ---------------------------------------------------------------- tamaño
@@ -156,10 +166,20 @@
   }, { passive: false });
   lienzo.addEventListener("dblclick", (e) => { if (enMundo(enLienzo(e))) camara.reiniciar(performance.now() / 1000); });
 
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape") lupa = null; });
+
   lienzo.addEventListener("click", (e) => {
     activarSonido();
     if (movido > 4) return;   // fue un arrastre de la cámara
     if (!partida) { entrada.click(); return; }
+    const p = enLienzo(e);
+    if (enMundo(p)) {
+      // Clic en una celda: la lupa la fija; clic en la misma o afuera de la placa: la suelta.
+      const c = SCV.proyector(camara.actual, partida.lado).invertir(p[0], p[1]);
+      const x = Math.floor(c.x), y = Math.floor(c.y), n = partida.lado;
+      lupa = x >= 0 && y >= 0 && x < n && y < n && !(lupa && lupa.x === x && lupa.y === y) ? { x, y } : null;
+      return;
+    }
     if (vivo) return;
     const caja = lienzo.getBoundingClientRect();
     const x = ((e.clientX - caja.left) / caja.width) * SCV.W, y = ((e.clientY - caja.top) / caja.height) * SCV.H;
@@ -196,6 +216,8 @@
           mensaje = `fin · puntaje ${partida.fin.puntaje.toFixed(3).replace(".", ",")} · ${partida.fin.sobrevivio ? "sobrevivió" : "murió"}`;
       }
       if (tickPrevio !== null) sonarEventos(tickPrevio, tick);
+      particulas.preparar(partida, tick);
+      particulas.paso(dt, ahoraMs / 1000);
       tickPrevio = tick;
       if (sonidoListo && ahoraMs - ultimaActualizacionSonido > 250) {
         sonido.actualizar(partida.estEn(tick));
@@ -206,13 +228,14 @@
     let ayuda = "";
     if (!TRANSMISION && partida) {
       const son = !conSonido ? "" : sonidoListo ? "m: silencio · " : "clic o una tecla: sonido · ";
-      const cam = "arrastrar: girar · rueda: acercar · doble clic: vista inicial";
+      const cam = "arrastrar: girar · rueda: acercar · doble clic: vista inicial · clic en una celda: lupa";
       ayuda = vivo ? `${cam} · ${son}f: pantalla completa`
         : `${pausa ? "❚❚" : "▶"} ×${velocidad} min/s · espacio: pausa · ← →: velocidad · ${cam} · ${son}clic en la tensión: saltar`;
     }
     SCV.dibujar(ctx, partida, tick, {
       ahora: ahoraMs / 1000, vivo, sonido: sonidoListo && !sonido.silencio, ayuda, mensaje,
       camara: camara.actualizar(ahoraMs / 1000),
+      particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0",
     });
     requestAnimationFrame(cuadro);
   }

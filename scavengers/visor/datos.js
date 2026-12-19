@@ -36,6 +36,13 @@
       this._cache = new Map();
     }
 
+    // Las capas por celda: [{nombre, min, max, unidad}]. Los registros viejos
+    // (comida, desechos y sal sueltos en cada campo) se leen igual.
+    get capas() {
+      if (this.inicio && this.inicio.capas) return this.inicio.capas;
+      return ["comida", "sal", "desechos"].map((nombre) => ({ nombre, min: 0, max: 1, unidad: "" }));
+    }
+
     get ticksPorDia() { return (this.inicio && this.inicio.ticks_por_dia) || 1440; }
     get lado() { return (this.inicio && this.inicio.lado) || 32; }
 
@@ -161,7 +168,9 @@
     _decodificado(c) {
       let d = this._cache.get(c.tick);
       if (!d) {
-        d = { tick: c.tick, comida: decodificar(c.comida), desechos: decodificar(c.desechos), sal: decodificar(c.sal) };
+        const fuente = c.capas || { comida: c.comida, desechos: c.desechos, sal: c.sal };
+        d = { tick: c.tick };
+        for (const k in fuente) if (typeof fuente[k] === "string") d[k] = decodificar(fuente[k]);
         this._cache.set(c.tick, d);
         if (this._cache.size > 6) this._cache.delete(this._cache.keys().next().value);
       }
@@ -178,6 +187,21 @@
       const q = this._decodificado(a[i]);
       const f = (tick - p.tick) / Math.max(1, q.tick - p.tick);
       return { tick, a: p, b: q, f };
+    }
+
+    // Una capa en una celda a lo largo del tiempo, sin decodificar todo: [{tick, v}] con v normalizado.
+    serieCelda(nombre, i, desde, hasta) {
+      const out = [];
+      for (const c of this.entre(this.campos, desde, hasta)) {
+        const texto = c.capas ? c.capas[nombre] : c[nombre];
+        if (typeof texto === "string") out.push({ tick: c.tick, v: VALOR[texto.charCodeAt(i)] });
+      }
+      return out;
+    }
+
+    reglasDetalleEn(tick) {
+      const i = despuesDe(this.reglas, tick);
+      return i > 0 ? this.reglas[i - 1].detalle || [] : [];
     }
 
     reglasEn(tick) {

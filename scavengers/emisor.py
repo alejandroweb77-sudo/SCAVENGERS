@@ -9,15 +9,11 @@ vivo. Tipos de línea (campo ``t``):
 - ``mov``: posiciones de la criatura, un punto por tick, en lotes.
 - ``est``: signos vitales cada pocos ticks (indicadores del ambiente, zonas,
   estado oculto de la criatura, tensión, luz, actividad).
-- ``campo``: la placa entera, cada media hora de juego y cuando una
-  intervención la cambia. Un campo por variable, cada celda en un carácter
-  (64 niveles, fila por fila). La línea ``inicio`` trae en ``escalas`` el
-  rango físico de cada campo: valor = min + nivel/63 × (max − min).
-  Campos (ver ``ESCALAS_CAMPO``): comida (cobertura de algas, 0–1), sal
-  (g/kg), desechos (N orgánico, mg N/L), temperatura (°C), oxigeno (mg/L),
-  amoniaco (NH3 libre, mg N/L), amonio (NH4⁺+NH3, mg N/L), nitrito y nitrato
-  (mg N/L) y ph. comida, sal y desechos conservan la escala 0–1 de la
-  versión 1 (sal/20, desechos/10).
+- ``campo``: la placa entera, capa por capa (comida, desechos, sal,
+  temperatura y cualquier otra variable por celda que tenga el mundo), cada
+  media hora de juego y cuando una intervención la cambia. Cada valor va
+  normalizado entre el mínimo y el máximo de su capa (los dice ``inicio``) en un
+  carácter (64 niveles).
 - ``ev``: eventos de la simulación (cambio de zona, perturbación, muerte...).
 - ``accion``: una intervención, del agente o de una de sus reglas.
 - ``pensando``: el agente empezó a pensar (solo en el mundo perpetuo, donde el
@@ -47,20 +43,54 @@ from .mundo import VARIABLES
 if TYPE_CHECKING:
     from .partida import Partida
 
-VERSION = 2
-# Rango físico de cada campo de la línea ``campo`` (mínimo, máximo).
-ESCALAS_CAMPO = {
-    "comida": (0.0, 1.0), "sal": (0.0, 20.0), "desechos": (0.0, 10.0), "temperatura": (10.0, 35.0),
-    "oxigeno": (0.0, 12.0), "amoniaco": (0.0, 0.5), "amonio": (0.0, 5.0), "nitrito": (0.0, 5.0),
-    "nitrato": (0.0, 50.0), "ph": (6.0, 10.0),
-}
-# De qué atributo del mundo sale cada campo.
-ATRIBUTO_CAMPO = {"temperatura": "temp", "amoniaco": "nh3"}
+VERSION = 1
 ALFABETO = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_"
 CODIGO_MODO = {"avanzar": "a", "girar": "g", "escapar": "e", "pausa": "p",
                "dormir": "d", "dormir_estres": "s"}
 QUIETOS = {m.value for m in MODOS_QUIETOS}
 LETRA_ZONA = {"seguro": "s", "riesgo": "r", "colapso": "c"}
+
+# Capas por celda que el visor conoce: rango y unidad. Cualquier otra grilla del
+# mundo (por ejemplo O2, NH3, NO2, NO3 o pH, cuando lleguen) entra sola, con un
+# rango sacado de sus valores al empezar, o del que dé ``Mundo.rangos_capas``.
+CAPAS_CONOCIDAS = {
+    "comida": (0.0, 1.0, ""), "desechos": (0.0, 1.0, ""), "sal": (0.0, 1.0, ""),
+    "temperatura": (10.0, 35.0, "°C"),
+}
+# Grillas del mundo que no cambian: no vale la pena mandarlas.
+CAPAS_FIJAS = {"fertilidad", "sal_base"}
+
+
+def capas_del_mundo(mundo) -> dict[str, np.ndarray]:
+    """Las variables por celda del mundo, por nombre.
+
+    Si el mundo tiene ``capas_visor()``, usa eso. Si no, toma toda grilla
+    ``lado × lado`` del mundo (salvo las fijas). La temperatura, si es una sola
+    para toda la placa, se manda como una grilla pareja.
+    """
+    if hasattr(mundo, "capas_visor"):
+        return dict(mundo.capas_visor())
+    n = mundo.cfg.lado
+    capas = {k: v for k, v in vars(mundo).items()
+             if not k.startswith("_") and k not in CAPAS_FIJAS
+             and isinstance(v, np.ndarray) and v.shape == (n, n)}
+    if "temperatura" not in capas:
+        capas["temperatura"] = np.full((n, n), float(mundo.temperatura))
+    return capas
+
+
+def rango_de(nombre: str, valores: np.ndarray, mundo=None) -> tuple[float, float, str]:
+    rangos = getattr(mundo, "rangos_capas", None) or {}
+    if nombre in rangos:
+        r = rangos[nombre]
+        return float(r[0]), float(r[1]), (r[2] if len(r) > 2 else "")
+    if nombre in CAPAS_CONOCIDAS:
+        return CAPAS_CONOCIDAS[nombre]
+    lo, hi = float(np.min(valores)), float(np.max(valores))
+    if lo >= 0 and hi <= 1:
+        return 0.0, 1.0, ""
+    margen = max(1e-6, 0.25 * (hi - lo) or 0.25 * abs(hi) or 1.0)
+    return lo - margen, hi + margen, ""
 _TABLA = np.array(list(ALFABETO))
 
 
@@ -117,6 +147,7 @@ class Emisor:
         self._campo_pendiente = False
         self._reglas_previas: list[str] | None = None
         self.linea_inicio: dict | None = None
+        self.rangos: dict[str, tuple[float, float, str]] = {}
 
     # ------------------------------------------------------------------ salida
     def escribir(self, linea: dict) -> None:
@@ -241,8 +272,12 @@ class Emisor:
         for v in (*VARIABLES, "luz"):
             z = getattr(cfg, f"zona_{v}")
             zonas[v] = {"seguro": list(z.seguro), "limite": list(z.limite)}
+        capas = capas_del_mundo(p.sim.mundo)
+        if not self.rangos:
+            self.rangos = {k: rango_de(k, v, p.sim.mundo) for k, v in capas.items()}
         self.linea_inicio = {
             "t": "inicio",
+            "capas": [{"nombre": k, "min": lo, "max": hi, "unidad": u} for k, (lo, hi, u) in self.rangos.items()],
             "version": VERSION,
             "tick": p.sim.tick,
             "nombre": self.nombre or f"semilla {p.sim.semilla}",
@@ -254,10 +289,6 @@ class Emisor:
             "amanecer": cfg.hora_amanecer,
             "anochecer": cfg.hora_anochecer,
             "zonas": zonas,
-            "escalas": {k: list(v) for k, v in ESCALAS_CAMPO.items()},
-            "unidades": {"comida": "cobertura", "sal": "g/kg", "temperatura": "°C", "desechos": "mg N/L",
-                         "oxigeno": "mg/L", "amoniaco": "mg N/L", "amonio": "mg N/L", "nitrito": "mg N/L",
-                         "nitrato": "mg N/L", "ph": ""},
             "ideales": {"energia": cfg.ideal_energia, "sal": cfg.ideal_sal,
                         "cansancio": cfg.ideal_cansancio, "estres": cfg.ideal_estres},
             "d_max": _r(p.contador.d_max, 4),
@@ -299,9 +330,9 @@ class Emisor:
             "luz": _r(sim.mundo.luz, 2),
             "modo_luz": sim.mundo.modo_luz,
             "ajuste_temp": _r(sim.mundo.temp_ajuste, 2),
-            "aireador": sim.mundo.aireador,
-            "nivel_mm": _r(sim.mundo.profundidad * 1000, 2),
-            "rellenador": sim.mundo.rellenador,
+            "aireador": getattr(sim.mundo, "aireador", False),
+            "nivel_mm": _r(getattr(sim.mundo, "profundidad", 0.0) * 1000, 2),
+            "rellenador": getattr(sim.mundo, "rellenador", True),
             "act": _r(actividad, 3),
             "giros_h": _r(giros, 1),
             "gen": sim.generaciones,
@@ -311,12 +342,13 @@ class Emisor:
         })
 
     def _campo(self, p: "Partida") -> None:
-        m = p.sim.mundo
-        linea = {"t": "campo", "tick": p.sim.tick}
-        for nombre, (lo, hi) in ESCALAS_CAMPO.items():
-            campo = getattr(m, ATRIBUTO_CAMPO.get(nombre, nombre))
-            linea[nombre] = codificar((campo - lo) / (hi - lo))
-        self.escribir(linea)
+        capas = {}
+        for nombre, valores in capas_del_mundo(p.sim.mundo).items():
+            if nombre not in self.rangos:     # una capa nueva a mitad de camino: se ignora
+                continue
+            lo, hi, _ = self.rangos[nombre]
+            capas[nombre] = codificar((np.asarray(valores, dtype=float) - lo) / (hi - lo))
+        self.escribir({"t": "campo", "tick": p.sim.tick, "capas": capas})
 
     def _accion(self, a: dict) -> dict:
         linea = {"t": "accion", "tick": a.get("tick"), "accion": a["accion"],
@@ -330,4 +362,7 @@ class Emisor:
         reglas = [r.describir() for r in p.reglas]
         if forzar or reglas != self._reglas_previas:
             self._reglas_previas = reglas
-            self.escribir({"t": "regla", "tick": p.sim.tick, "reglas": reglas})
+            detalle = [{"id": r.id, "variable": r.variable, "comparador": r.comparador, "umbral": r.umbral,
+                        "accion": r.accion, "args": json.loads(json.dumps(r.args, default=list))}
+                       for r in p.reglas]
+            self.escribir({"t": "regla", "tick": p.sim.tick, "reglas": reglas, "detalle": detalle})

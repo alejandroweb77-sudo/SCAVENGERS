@@ -165,6 +165,24 @@ class Mundo:
         k = self.cfg.lado // s
         return campo.reshape(k, s, k, s).mean(axis=(1, 3))
 
+    # Capas por celda para el visor (emisor.capas_del_mundo): nombre → (atributo, mín, máx, unidad).
+    # Los nombres son los que el visor ya sabe dibujar. sal y desechos van en rangos que dan
+    # los mismos valores de 0 a 1 que antes (sal/20, desechos/10).
+    CAPAS_VISOR = {
+        "comida": ("comida", 0.0, 1.0, ""), "desechos": ("desechos", 0.0, 10.0, "mg N/L"),
+        "sal": ("sal", 0.0, 20.0, "g/kg"), "temperatura": ("temp", 10.0, 35.0, "°C"),
+        "oxigeno": ("oxigeno", 0.0, 12.0, "mg/L"), "nh3": ("nh3", 0.0, 0.5, "mg N/L"),
+        "no2": ("nitrito", 0.0, 5.0, "mg N/L"), "no3": ("nitrato", 0.0, 50.0, "mg N/L"),
+        "ph": ("ph", 6.0, 10.0, ""),
+    }
+
+    def capas_visor(self) -> dict[str, np.ndarray]:
+        return {nombre: getattr(self, attr) for nombre, (attr, *_rest) in self.CAPAS_VISOR.items()}
+
+    @property
+    def rangos_capas(self) -> dict[str, tuple[float, float, str]]:
+        return {nombre: (lo, hi, u) for nombre, (_a, lo, hi, u) in self.CAPAS_VISOR.items()}
+
     def nitrogeno_total_mg(self) -> float:
         """Todo el nitrógeno del agua y las algas, en mg (sin la criatura)."""
         disuelto = (self.desechos + self.amonio + self.nitrito + self.nitrato).sum() * self.litros_celda()

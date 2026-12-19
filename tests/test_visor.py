@@ -91,6 +91,27 @@ def test_lecturas_del_agente(tmp_path):
     assert r["tokens"] >= 300 * r["despertares"]     # medir sigue cobrando sus tokens
 
 
+def test_capas_por_celda_de_la_quimica(tmp_path):
+    """El emisor manda las capas físicas del mundo, con su rango y su unidad."""
+    from scavengers.partida import Partida
+
+    p = Partida(0, crear("termostato"), dias=0.1, emisor=Emisor(tmp_path / "q.jsonl"))
+    o2_inicial = p.sim.mundo.oxigeno.copy()
+    p.jugar()
+    lineas = leer(tmp_path / "q.jsonl")
+    capas = {c["nombre"]: c for c in lineas[0]["capas"]}
+    assert set(capas) == {"comida", "sal", "desechos", "temperatura", "oxigeno", "nh3", "no2", "no3", "ph"}
+    assert "fertilidad" not in capas and capas["temperatura"]["unidad"] == "°C"
+    assert capas["sal"]["unidad"] == "g/kg" and capas["oxigeno"]["unidad"] == "mg/L"
+    campo = next(l for l in lineas if l["t"] == "campo")
+    c = capas["oxigeno"]
+    o2 = decodificar(campo["capas"]["oxigeno"], 32) * (c["max"] - c["min"]) + c["min"]
+    assert np.abs(o2 - o2_inicial).max() < (c["max"] - c["min"]) / 63
+    # Y las reglas van con su detalle, para dibujarlas como líneas.
+    regla = [l for l in lineas if l["t"] == "regla"][-1]
+    assert regla["detalle"] and {"id", "variable", "accion", "args"} <= set(regla["detalle"][0])
+
+
 def test_emisor_no_cambia_la_partida():
     sin = jugar(1, crear("termostato"), dias=2)
     con = jugar(1, crear("termostato"), dias=2, emisor=Emisor(enviar=lambda l: None))
@@ -190,10 +211,15 @@ def test_servidor(tmp_path, partida_visor):
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="hace falta Node para probar el dibujo")
 def test_visor_dibuja_sin_errores(partida_visor, tmp_path):
-    # Además de la partida, un día del mundo perpetuo (con 'pensando' y rotación de archivos).
+    # Además de la partida, un día del mundo perpetuo (con 'pensando' y rotación de archivos),
+    # y una partida con una capa extra por celda, como las de la química.
     m = MundoPerpetuo(semilla=1, carpeta=tmp_path)
     m.correr(dias=1.1, reloj=False)
-    for archivo in (partida_visor, tmp_path / "dia-00001.jsonl"):
+    from scavengers.partida import Partida
+    extra = Partida(1, crear("simulado"), dias=1, emisor=Emisor(tmp_path / "extra.jsonl"))
+    extra.sim.mundo.nh3 = np.linspace(0, 0.3, 32 * 32).reshape(32, 32)
+    extra.jugar()
+    for archivo in (partida_visor, tmp_path / "dia-00001.jsonl", tmp_path / "extra.jsonl"):
         r = subprocess.run(["node", str(RAIZ / "tests" / "visor_humo.js"), str(archivo)],
                            capture_output=True, text=True, timeout=120)
         assert r.returncode == 0, r.stderr
