@@ -545,7 +545,7 @@ class Controles:
         if sector == "criatura":
             return m.sector_de(self._sim.criatura.x, self._sim.criatura.y)
         if sector == "peor":
-            medias = m.medias_por_sector(m.desechos)
+            medias = m.medias_por_sector(m.desechos_totales())
             sy, sx = np.unravel_index(int(np.argmax(medias)), medias.shape)
             return int(sx), int(sy)
         return tuple(sector)

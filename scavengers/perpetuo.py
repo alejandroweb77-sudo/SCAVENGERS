@@ -27,7 +27,7 @@ from .config import TICKS_POR_HORA, TICKS_POR_DIA, Config
 from .emisor import Emisor
 from .jugadores import TODOS, crear
 from .partida import Partida, Presupuesto
-from .servidor import Difusor, crear_servidor, en_hilo
+from .servidor import Difusor, crear_servidor, en_hilo, imprimir_direcciones
 
 CAMPOS_ESTADO = ("sim", "reglas", "_proximo_id_regla", "bitacora", "despertador", "contador",
                  "rng_sensores", "despertares", "dolares", "_indicadores")
@@ -210,7 +210,8 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--retomar", action="store_true", help="sigue desde el último estado guardado en --carpeta")
     a.add_argument("--puerto", type=int, default=8765, help="puerto del visor (por defecto 8765)")
     a.add_argument("--host", default="127.0.0.1",
-                   help="dirección donde escucha el visor (por defecto solo esta máquina)")
+                   help="dónde escucha el visor (por defecto solo esta compu); 0.0.0.0 = toda la red "
+                        "local, para verlo desde el teléfono en el mismo Wi-Fi")
     a.add_argument("--sin-visor", action="store_true", help="no abre el servidor web")
     a.add_argument("--despertares-por-dia", type=int, default=3)
     a.add_argument("--max-reglas", type=int)
@@ -241,7 +242,7 @@ def main(argv: list[str] | None = None) -> int:
     if difusor is not None:
         servidor = crear_servidor(args.puerto, args.host, difusor=difusor)
         en_hilo(servidor)
-        print(f"Visor en vivo: http://{args.host}:{args.puerto}/?vivo  (Ctrl+C para parar)", flush=True)
+        imprimir_direcciones("Visor en vivo (Ctrl+C para parar):", args.host, args.puerto, "/?vivo")
 
     def parar(*_):
         mundo.detener.set()

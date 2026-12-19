@@ -139,15 +139,107 @@
     return "s";
   }
 
+  // ---------------------------------------------------------------- el hábitat que deja la criatura
+  // Tres etapas, cada una con su forma (no son partículas):
+  // - rastro: pellets frescos de heces, puntos chicos y cálidos;
+  // - sedimento: el pellet se pudre y abona el fondo, un halo que se agranda;
+  // - planta: lo que crece de ese abono, tallos que se mecen y rizomas que unen las matas.
+  const FORMAS = new Set(["rastro", "sedimento", "planta"]);
+  SCV.CAPAS_FORMA = FORMAS;
+  const C_RASTRO = "#ffcf8a", C_HALO = "#b0703c", C_PLANTA = "#7dffb0", C_RIZOMA = "#3fae86";
+
+  function rangoCapa(partida, nombre) {
+    const c = (partida.capas || []).find((k) => k.nombre === nombre);
+    return c ? [c.min, c.max] : null;
+  }
+
+  function dibujarHabitat(ctx, partida, campo, pr, ahora, noche) {
+    if (!campo) return;
+    const n = partida.lado, nn = n * n;
+    const rs = rangoCapa(partida, "sedimento"), rr = rangoCapa(partida, "rastro"), rp = rangoCapa(partida, "planta");
+    const real = (rango, nombre, i) => rango[0] + valorCampo(campo, nombre, i) * (rango[1] - rango[0]);
+    const luz = 1 - 0.35 * noche;
+    ctx.save();
+    // Halos: el fondo abonado alrededor de donde se pudrió un pellet.
+    if (rs) {
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < nn; i++) {
+        const v = real(rs, "sedimento", i);
+        if (v < 0.015) continue;
+        const f = acotar(v / 0.2, 0, 1), x = (i % n) + 0.5, y = Math.floor(i / n) + 0.5;
+        const r = 0.45 + 1.5 * Math.sqrt(f) + 0.06 * Math.sin(ahora * 0.8 + i);
+        circuloPiso(ctx, pr, x, y, r, 0.02, 18);
+        ctx.fillStyle = rgba(C_HALO, 0.025 + 0.07 * f); ctx.fill();
+        circuloPiso(ctx, pr, x, y, r * 1.15, 0.02, 18);
+        ctx.strokeStyle = rgba(C_HALO, (0.05 + 0.25 * f) * luz); ctx.lineWidth = 0.8; ctx.stroke();
+      }
+    }
+    // Rizomas: líneas por el fondo que unen celdas con planta.
+    if (rp) {
+      const hay = new Float32Array(nn);
+      for (let i = 0; i < nn; i++) hay[i] = acotar((real(rp, "planta", i) - 0.15) / 0.25, 0, 1);
+      ctx.lineWidth = 1;
+      for (let i = 0; i < nn; i++) {
+        if (hay[i] <= 0) continue;
+        const x = i % n, y = Math.floor(i / n), a = pr(x + 0.5, y + 0.5, 0.04);
+        for (const [dx, dy] of [[1, 0], [0, 1], [1, 1]]) {
+          if (x + dx >= n || y + dy >= n) continue;
+          const j = (y + dy) * n + x + dx;
+          if (hay[j] <= 0) continue;
+          const b = pr(x + dx + 0.5, y + dy + 0.5, 0.04);
+          ctx.strokeStyle = rgba(C_RIZOMA, (0.12 + 0.35 * Math.min(hay[i], hay[j])) * luz);
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        }
+      }
+      // Tallos: de una a cuatro hebras por celda, más altas cuanto más planta hay.
+      for (let i = 0; i < nn; i++) {
+        const f = hay[i];
+        if (f <= 0) continue;
+        const x0 = i % n, y0 = Math.floor(i / n), k = 1 + Math.floor(3 * f), alto = 0.8 + 4.2 * f;
+        for (let h = 0; h < k; h++) {
+          const u = AZAR[(i * 7 + h * 13) % AZAR.length], w = AZAR[(i * 11 + h * 5 + 3) % AZAR.length];
+          const bx = x0 + 0.2 + 0.6 * u, by = y0 + 0.2 + 0.6 * w, fase = 6.28 * u + ahora * (0.5 + 0.4 * w);
+          ctx.strokeStyle = rgba(C_PLANTA, (0.25 + 0.55 * f) * luz); ctx.lineWidth = 0.6 + 0.9 * f;
+          ctx.beginPath();
+          let q = pr(bx, by, 0);
+          ctx.moveTo(q.x, q.y);
+          for (let s = 1; s <= 5; s++) {
+            const z = (alto * s) / 5, d = 0.18 * (s / 5) * Math.sin(fase + s * 0.7);
+            q = pr(bx + d, by + d * 0.6, z); ctx.lineTo(q.x, q.y);
+          }
+          ctx.stroke();
+          if (f > 0.45) {   // la punta: un símbolo chico, una horquilla
+            const t = pr(bx, by, alto), l = 2 + 3 * f;
+            ctx.beginPath(); ctx.moveTo(t.x - l, t.y - l); ctx.lineTo(t.x, t.y); ctx.lineTo(t.x + l, t.y - l); ctx.stroke();
+          }
+        }
+      }
+    }
+    // Pellets frescos: puntos cálidos.
+    if (rr) {
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < nn; i++) {
+        const v = real(rr, "rastro", i);
+        if (v < 0.04) continue;
+        const f = acotar(v / 1.5, 0, 1), u = AZAR[(i * 17) % AZAR.length], w = AZAR[(i * 19 + 1) % AZAR.length];
+        const q = pr((i % n) + 0.25 + 0.5 * u, Math.floor(i / n) + 0.25 + 0.5 * w, 0.06), r = 1.2 + 2.6 * f;
+        ctx.fillStyle = rgba(C_RASTRO, 0.35 + 0.6 * f);
+        ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 6.2832); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   function cuadrilatero(ctx, pr, x0, y0, x1, y1, z) {
     const a = pr(x0, y0, z), b = pr(x1, y0, z), c = pr(x1, y1, z), d = pr(x0, y1, z);
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath();
   }
 
-  function circuloPiso(ctx, pr, x, y, r, z) {
+  function circuloPiso(ctx, pr, x, y, r, z, lados) {
+    const k = lados || 40;
     ctx.beginPath();
-    for (let i = 0; i <= 40; i++) {
-      const a = (i / 40) * 2 * Math.PI, q = pr(x + r * Math.cos(a), y + r * Math.sin(a), z || 0);
+    for (let i = 0; i <= k; i++) {
+      const a = (i / k) * 2 * Math.PI, q = pr(x + r * Math.cos(a), y + r * Math.sin(a), z || 0);
       if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
     }
   }
@@ -187,7 +279,7 @@
   function particulasDe(partida, tick, vista) {
     if (vista.particulas) return vista.particulas;
     let p = locales.get(partida);
-    if (!p) { p = new SCV.Particulas(4000); locales.set(partida, p); }
+    if (!p) { p = new SCV.Particulas(1200); locales.set(partida, p); }
     p.preparar(partida, tick);
     for (let i = 0; i < 40; i++) p.paso(0.1, (vista.ahora || 0) + i * 0.1);   // llegar a un estado parejo
     return p;
@@ -332,10 +424,10 @@
         const z = campo ? zonaSector(campo, n, s, sx, sy) : "s";
         const pulso = z === "s" ? 1 : 0.75 + 0.25 * Math.sin(ahora * 1.6 + sx + sy);
         cuadrilatero(ctx, pr, sx * s + 0.25, sy * s + 0.25, (sx + 1) * s - 0.25, (sy + 1) * s - 0.25, 0);
-        ctx.fillStyle = rgba(ZONA[z], ({ s: 0.045, r: 0.12, c: 0.2 })[z] * pulso); ctx.fill();
+        ctx.fillStyle = rgba(ZONA[z], ({ s: 0.018, r: 0.07, c: 0.13 })[z] * pulso); ctx.fill();
       }
-    ctx.fillStyle = "#2a2838";
-    for (let y = 0; y <= n; y += 2) for (let x = 0; x <= n; x += 2) { const q = pr(x, y, 0); ctx.fillRect(q.x - 0.6, q.y - 0.6, 1.2, 1.2); }
+    ctx.fillStyle = "#1c1a28";
+    for (let y = 0; y <= n; y += 4) for (let x = 0; x <= n; x += 2) { const q = pr(x, y, 0); ctx.fillRect(q.x - 0.6, q.y - 0.6, 1.2, 1.2); }
     cuadrilatero(ctx, pr, 0, 0, n, n, 0); ctx.strokeStyle = "#34314a"; ctx.lineWidth = 1; ctx.stroke();
     const ejeA = pr(n / 2, n / 2, 0), ejeB = pr(n / 2, n / 2, 9.5);
     ctx.setLineDash([2, 6]); ctx.strokeStyle = rgba(P.violeta, 0.22);
@@ -346,6 +438,7 @@
       const noche = 1 - acotar(est.luz, 0, 1);
       if (noche > 0) { cuadrilatero(ctx, pr, 0, 0, n, n, 0); ctx.fillStyle = `rgba(3,2,18,${(0.45 * noche).toFixed(3)})`; ctx.fill(); }
     }
+    dibujarHabitat(ctx, partida, campo, pr, ahora, est ? 1 - acotar(est.luz, 0, 1) : 0);
 
     // Partículas del mundo, estela y nube de probabilidad: todo en un solo lote de puntos.
     const part = particulasDe(partida, tick, vista);
@@ -451,7 +544,7 @@
   }
 
   // La lupa va en la esquina izquierda (arriba o abajo) más lejos de la criatura.
-  const LUPA = { x: MUNDO.x + 14, abajo: MUNDO.y + MUNDO.alto - 300, arriba: MUNDO.y + 50, ancho: 400, alto: 286 };
+  const LUPA = { x: MUNDO.x + 14, abajo: MUNDO.y + MUNDO.alto - 344, arriba: MUNDO.y + 50, ancho: 400, alto: 330 };
 
   function dibujarLupa(ctx, partida, tick, est, vista, celda, part, pr) {
     const yo = partida.pos(tick);
@@ -491,8 +584,9 @@
       ctx.beginPath(); ctx.arc(mx + (yo.x - celda.x + R) * lado, my + (yo.y - celda.y + R) * lado, 3, 0, 2 * Math.PI); ctx.fill();
     }
 
-    // Valores exactos de la celda, capa por capa, y hacia dónde van.
+    // Valores exactos de la celda, capa por capa, y hacia dónde van (más apretado si son muchas).
     let y = L.y + 48;
+    const paso = Math.min(26, (L.alto - 48 - 100) / Math.max(1, capas.length));
     const vx = mx + (2 * R + 1) * lado + 16, ancho = L.x + L.ancho - 14 - vx;
     capas.forEach((c, l) => {
       if (!campo) return;
@@ -500,13 +594,17 @@
       const e = SCV.estiloDe(c.nombre, l), col = SCV.colorParticula(e, v);
       const hex = "#" + col.map((u) => ((u * 255) | 0).toString(16).padStart(2, "0")).join("");
       const tend = campo.a ? Math.sign((campo.b[c.nombre] || campo.a[c.nombre])[i] - campo.a[c.nombre][i]) : 0;
-      SCV.texto(ctx, c.nombre, vx, y, { tam: 11, color: P.tenue, espacio: 1 });
+      SCV.texto(ctx, c.nombre, vx, y, { tam: paso >= 20 ? 11 : 10, color: P.tenue, espacio: 1 });
       const dec = Math.abs(c.max - c.min) > 5 ? 1 : 3;
       SCV.texto(ctx, `${real.toFixed(dec).replace(".", ",")}${c.unidad ? " " + c.unidad : ""} ${tend > 0 ? "↑" : tend < 0 ? "↓" : "→"}`,
-        vx + ancho, y, { tam: 12, color: P.texto, alinear: "right" });
-      ctx.fillStyle = "#16151f"; ctx.fillRect(vx, y + 5, ancho, 3);
-      ctx.fillStyle = hex; ctx.fillRect(vx, y + 5, ancho * acotar(v, 0, 1), 3);
-      y += 26;
+        vx + ancho, y, { tam: paso >= 20 ? 12 : 10, color: P.texto, alinear: "right" });
+      if (paso >= 20) {
+        ctx.fillStyle = "#16151f"; ctx.fillRect(vx, y + 5, ancho, 3);
+        ctx.fillStyle = hex; ctx.fillRect(vx, y + 5, ancho * acotar(v, 0, 1), 3);
+      } else {
+        ctx.fillStyle = hex; ctx.fillRect(vx - 7, y - 6, 3, 3);
+      }
+      y += paso;
     });
 
     // La celda en las últimas 24 h (cada capa entre su mínimo y su máximo).

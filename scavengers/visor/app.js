@@ -7,7 +7,7 @@
 //   &transmision               para transmitir: sin ayudas ni cursor, el sonido arranca solo
 //   &sonido=0                  sin sonido
 //   &giro=77                   segundos sin tocar la vista antes de que la cámara gire sola
-//   &particulas=30000          cuántos puntos dibuja el mundo (por defecto 30000 con WebGL, 6000 sin)
+//   &particulas=5000           cuántos puntos dibuja el mundo (por defecto 5000 con WebGL, 1500 sin)
 //   &gl=0                      dibujar los puntos sin WebGL
 //   &lupa=0                    sin la lupa
 (function () {
@@ -35,7 +35,7 @@
     try { gl = new SCV.PuntosGL(SCV.MUNDO_3D.ancho, SCV.MUNDO_3D.alto); }
     catch (e) { console.warn("Sin WebGL, los puntos van en 2D:", e.message); }
   }
-  const particulas = new SCV.Particulas(parseInt(q.get("particulas"), 10) || (gl ? 30000 : 6000));
+  const particulas = new SCV.Particulas(parseInt(q.get("particulas"), 10) || (gl ? 5000 : 1500));
   let lupa = null;   // celda fija de la lupa; null = sigue a la criatura
   let ultimaActualizacionSonido = 0;
 
@@ -143,20 +143,48 @@
   };
   const enMundo = ([x, y]) => { const m = SCV.MUNDO_3D; return x >= m.x && x <= m.x + m.ancho && y >= m.y && y <= m.y + m.alto; };
   let arrastre = null, movido = 0;
+  // Punteros activos: un dedo (o el mouse) gira; dos dedos pellizcan para acercar.
+  const punteros = new Map();
+  let pellizco = null, ultimoToque = 0, ultimoToquePos = null;
+  const distancia = () => { const [a, b] = [...punteros.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
   lienzo.addEventListener("pointerdown", (e) => {
     const p = enLienzo(e);
-    movido = 0;
-    if (!enMundo(p)) return;
-    arrastre = p; lienzo.setPointerCapture(e.pointerId);
+    punteros.set(e.pointerId, p);
+    try { lienzo.setPointerCapture(e.pointerId); } catch (_) { /* nada */ }
+    if (punteros.size === 1) { movido = 0; arrastre = enMundo(p) ? p : null; }
+    else { arrastre = null; pellizco = distancia(); movido += 99; }
   });
   lienzo.addEventListener("pointermove", (e) => {
-    if (!arrastre) return;
+    if (!punteros.has(e.pointerId)) return;
     const p = enLienzo(e);
+    punteros.set(e.pointerId, p);
+    if (punteros.size >= 2) {
+      const d = distancia();
+      if (pellizco && d > 0) camara.acercar(d / pellizco, performance.now() / 1000);
+      pellizco = d;
+      return;
+    }
+    if (!arrastre) return;
     camara.girar(p[0] - arrastre[0], p[1] - arrastre[1], performance.now() / 1000);
     movido += Math.abs(p[0] - arrastre[0]) + Math.abs(p[1] - arrastre[1]);
     arrastre = p;
   });
-  const soltar = () => { arrastre = null; };
+  const soltar = (e) => {
+    punteros.delete(e.pointerId);
+    if (punteros.size < 2) pellizco = null;
+    arrastre = punteros.size === 1 ? [...punteros.values()][0] : null;
+    if (e.type !== "pointerup") return;
+    activarSonido();   // en el iPhone el audio se destraba al levantar el dedo
+    if (e.pointerType === "touch" && movido < 8 && punteros.size === 0) {
+      // Doble toque: vuelve a la vista inicial (Safari no manda dblclick con el dedo).
+      const ahora = performance.now(), p = enLienzo(e);
+      if (ahora - ultimoToque < 320 && ultimoToquePos && Math.hypot(p[0] - ultimoToquePos[0], p[1] - ultimoToquePos[1]) < 60
+          && enMundo(p)) {
+        camara.reiniciar(ahora / 1000); ultimoToque = 0; return;
+      }
+      ultimoToque = ahora; ultimoToquePos = p;
+    }
+  };
   lienzo.addEventListener("pointerup", soltar);
   lienzo.addEventListener("pointercancel", soltar);
   lienzo.addEventListener("wheel", (e) => {
@@ -164,6 +192,8 @@
     e.preventDefault();
     camara.acercar(Math.exp(-e.deltaY * 0.0015), performance.now() / 1000);
   }, { passive: false });
+  // Safari del iPhone: que el gesto de pellizcar no agrande la página.
+  for (const tipo of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(tipo, (e) => e.preventDefault());
   lienzo.addEventListener("dblclick", (e) => { if (enMundo(enLienzo(e))) camara.reiniciar(performance.now() / 1000); });
 
   window.addEventListener("keydown", (e) => { if (e.key === "Escape") lupa = null; });
@@ -224,11 +254,14 @@
         ultimaActualizacionSonido = ahoraMs;
       }
     }
+    if (!sonidoListo && sonido.ctx && sonido.ctx.state === "running") sonidoListo = true;   // iPhone: se destrabó
     if (mensajeHasta && ahoraMs > mensajeHasta) { mensaje = ""; mensajeHasta = 0; }
     let ayuda = "";
     if (!TRANSMISION && partida) {
-      const son = !conSonido ? "" : sonidoListo ? "m: silencio · " : "clic o una tecla: sonido · ";
-      const cam = "arrastrar: girar · rueda: acercar · doble clic: vista inicial · clic en una celda: lupa";
+      const tactil = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+      const son = !conSonido ? "" : sonidoListo ? (tactil ? "" : "m: silencio · ") : tactil ? "tocá para el sonido · " : "clic o una tecla: sonido · ";
+      const cam = tactil ? "un dedo: girar · dos dedos: acercar · doble toque: vista inicial · toque en una celda: lupa"
+        : "arrastrar: girar · rueda: acercar · doble clic: vista inicial · clic en una celda: lupa";
       ayuda = vivo ? `${cam} · ${son}f: pantalla completa`
         : `${pausa ? "❚❚" : "▶"} ×${velocidad} min/s · espacio: pausa · ← →: velocidad · ${cam} · ${son}clic en la tensión: saltar`;
     }

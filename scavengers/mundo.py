@@ -93,6 +93,11 @@ class Mundo:
         self.comida = capacidad * (0.3 + 0.4 * rng.random((n, n)))
         self.sal = c.zona_sal.seguro[0] + (c.zona_sal.seguro[1] - c.zona_sal.seguro[0]) * ruido_suave(rng, n)
         self.desechos = np.full((n, n), c.desechos_inicial)
+        # Rastro, sedimento y plantas: en mg N/L a la profundidad de referencia (no se
+        # concentran al evaporarse: están en el fondo).
+        self.rastro = np.zeros((n, n))          # pellets frescos de la criatura
+        self.sedimento = np.zeros((n, n))       # amonio en el agua de poro del sedimento
+        self.planta = np.full((n, n), c.planta_semillas)
         self.amonio = np.full((n, n), c.amonio_inicial)
         self.nitrito = np.full((n, n), c.nitrito_inicial)
         self.nitrato = np.full((n, n), c.nitrato_inicial)
@@ -174,6 +179,9 @@ class Mundo:
         "oxigeno": ("oxigeno", 0.0, 12.0, "mg/L"), "nh3": ("nh3", 0.0, 0.5, "mg N/L"),
         "no2": ("nitrito", 0.0, 5.0, "mg N/L"), "no3": ("nitrato", 0.0, 50.0, "mg N/L"),
         "ph": ("ph", 6.0, 10.0, ""),
+        # El rastro de la criatura y lo que crece de él: el visor los dibuja como formas.
+        "rastro": ("rastro", 0.0, 3.0, "mg N/L"), "sedimento": ("sedimento", 0.0, 2.0, "mg N/L"),
+        "planta": ("planta", 0.0, 1.0, "mg N/L"),
     }
 
     def capas_visor(self) -> dict[str, np.ndarray]:
@@ -183,11 +191,16 @@ class Mundo:
     def rangos_capas(self) -> dict[str, tuple[float, float, str]]:
         return {nombre: (lo, hi, u) for nombre, (_a, lo, hi, u) in self.CAPAS_VISOR.items()}
 
+    def desechos_totales(self) -> np.ndarray:
+        """Materia orgánica (mg N/L): restos en el agua más los pellets de la criatura."""
+        return self.desechos + self.rastro * (self.litros_celda_ref() / self.litros_celda())
+
     def nitrogeno_total_mg(self) -> float:
         """Todo el nitrógeno del agua y las algas, en mg (sin la criatura)."""
         disuelto = (self.desechos + self.amonio + self.nitrito + self.nitrato).sum() * self.litros_celda()
         algas = self.comida.sum() * self.cfg.n_algas_por_cobertura * self.litros_celda_ref()
-        return float(disuelto + algas)
+        fondo = (self.rastro + self.sedimento + self.planta).sum() * self.litros_celda_ref()
+        return float(disuelto + algas + fondo)
 
     # ------------------------------------------------------------------ dinámica
     def paso(self, tick: int) -> list[str]:
@@ -243,7 +256,8 @@ class Mundo:
     def _biologia(self, dt: float) -> None:
         """Algas, desechos y bacterias. Estequiometría de Redfield (C:N = 106:16)."""
         c = self.cfg
-        n_a = c.n_algas_por_cobertura
+        # mg N/L en el agua por cada unidad de cobertura de algas (con el nivel actual).
+        n_a = c.n_algas_por_cobertura * self.litros_celda_ref() / self.litros_celda()
         f_t = q.arrhenius(self.temp, c.ea_bacterias_ev)
         f_o2 = self.oxigeno / (c.ks_o2_mg + self.oxigeno)
         a = self.comida
@@ -251,7 +265,9 @@ class Mundo:
 
         # --- Crecimiento de algas: luz, temperatura, nitrógeno y espacio ----
         din = self.amonio + self.nitrato
-        mu = (c.comida_crecimiento / SEGUNDOS_POR_TICK * self.luz * q.arrhenius(self.temp, c.ea_algas_ev)
+        f_t_alg = q.arrhenius(self.temp, c.ea_algas_ev)
+        sombra = 1.0 - c.planta_sombra * np.minimum(1.0, self.planta / c.planta_maximo)
+        mu = (c.comida_crecimiento / SEGUNDOS_POR_TICK * self.luz * sombra * f_t_alg
               * din / (c.comida_ks_n + din) * np.maximum(0.0, 1.0 - a / cap))
         crece = np.minimum(mu * a * dt, 0.9 * din / n_a)          # cobertura nueva
         n_toma = crece * n_a                                     # mg N/L tomados del agua
@@ -282,7 +298,7 @@ class Mundo:
                 + c.comida_muerte_calor / SEGUNDOS_POR_TICK * np.maximum(0.0, self.temp - 25.0))
         muerta = a * np.minimum(1.0, tasa * dt)
         a += crece - muerta
-        self.desechos += muerta * n_a * self.litros_celda_ref() / self.litros_celda()
+        self.desechos += muerta * n_a
         # Rebrote desde los bordes si casi no queda (esporas): toma nitrógeno del agua.
         if self.luz > 0:
             borde = np.zeros_like(a, dtype=bool)
@@ -305,6 +321,8 @@ class Mundo:
         self.oxigeno -= mmol_n * q.CN_REDFIELD * q.MASA_O2
         self.alcalinidad += mmol_n
 
+        self._fondo(dt, f_t, f_o2, f_t_alg)
+
         # --- Nitrificación en dos pasos (4,57 g de O2 por g de N en total) ------
         # NH4⁺ + 1,5 O2 → NO2⁻ + 2 H⁺ + H2O ;  NO2⁻ + 0,5 O2 → NO3⁻
         # Se frena con pH bajo (las bacterias nitrificantes casi paran por debajo de 6,5).
@@ -317,6 +335,53 @@ class Mundo:
         self.oxigeno -= (1.5 * n1 + 0.5 * n2) / q.MASA_N * q.MASA_O2
         self.alcalinidad -= 2.0 * n1 / q.MASA_N
         np.maximum(self.oxigeno, 0.0, out=self.oxigeno)
+
+    def _fondo(self, dt: float, f_t, f_o2, f_t_alg) -> None:
+        """El rastro de la criatura se pudre en el sedimento y de ahí crecen plantas.
+
+        pellets → amonio (parte al agua, parte al agua de poro del sedimento) →
+        plantas enraizadas que lo toman y quedan como estructura. Lo que el
+        sedimento no da a las plantas vuelve al agua despacio."""
+        c = self.cfg
+        al_agua = self.litros_celda_ref() / self.litros_celda()   # de unidades del fondo a concentración
+        # Pellets: se pudren gastando O2 (Redfield), como los desechos.
+        pudre = np.minimum(c.rastro_descomposicion_dia / DIA_S * f_t * f_o2 * self.rastro * dt, self.rastro)
+        self.rastro -= pudre
+        self.sedimento += c.rastro_a_sedimento * pudre
+        agua = (1.0 - c.rastro_a_sedimento) * pudre * al_agua
+        self.amonio += agua
+        mmol = pudre * al_agua / q.MASA_N
+        self.dic += mmol * q.CN_REDFIELD
+        self.oxigeno -= mmol * q.CN_REDFIELD * q.MASA_O2
+        self.alcalinidad += agua / q.MASA_N
+        # El sedimento devuelve amonio al agua.
+        libera = c.sedimento_liberacion_dia / DIA_S * f_t * self.sedimento * dt
+        self.sedimento -= libera
+        self.amonio += libera * al_agua
+        self.alcalinidad += libera * al_agua / q.MASA_N
+        # Plantas: echan raíz donde el sedimento está abonado y crecen con luz. Toman el
+        # nitrógeno primero del sedimento (raíces) y el resto del agua (hojas), como las
+        # plantas acuáticas enraizadas. Mueren muy despacio.
+        p = self.planta
+        mu = (c.planta_crecimiento_dia / DIA_S * self.luz * f_t_alg
+              * self.sedimento**2 / (c.planta_ks_n**2 + self.sedimento**2)   # echar raíz pide un fondo abonado
+              * np.maximum(0.0, 1.0 - p / c.planta_maximo))
+        pide = mu * p * dt
+        de_sed = np.minimum(pide, 0.9 * self.sedimento)
+        self.sedimento -= de_sed
+        falta = (pide - de_sed) * al_agua                     # lo que falta, en concentración del agua
+        de_nh4 = np.minimum(falta, 0.9 * self.amonio)
+        de_no3 = np.minimum(falta - de_nh4, 0.9 * self.nitrato)
+        self.amonio -= de_nh4
+        self.nitrato -= de_no3
+        crece = de_sed + (de_nh4 + de_no3) / al_agua
+        mmol = crece * al_agua / q.MASA_N
+        self.dic -= mmol * q.CN_REDFIELD                      # fotosíntesis: 1 O2 por C, 2 más por N de nitrato
+        self.oxigeno += (mmol * q.CN_REDFIELD + 2.0 * de_no3 / q.MASA_N) * q.MASA_O2
+        self.alcalinidad += (de_no3 - de_nh4) / q.MASA_N
+        muere = c.planta_mortalidad_dia / DIA_S * np.maximum(p - c.planta_semillas, 0.0) * dt
+        self.planta = p + crece - muere
+        self.desechos += muere * al_agua
 
     def _gases(self, dt: float) -> None:
         """Intercambio de O2 y CO2 con el aire por la superficie."""
@@ -361,16 +426,21 @@ class Mundo:
             setattr(self, nombre, np.maximum(campo, 0.0))
         self.comida = np.clip(d(self.comida, c.difusion_algas, dt), 0.0, 1.0)
         self.desechos = np.maximum(d(self.desechos, c.difusion_algas, dt), 0.0)
+        self.sedimento = np.maximum(d(self.sedimento, c.difusion_sedimento, dt), 0.0)
+        self.planta = np.maximum(d(self.planta, c.difusion_planta, dt), 0.0)
 
     # ------------------------------------------------------------------ la criatura en el agua
-    def criatura_come(self, fila: int, col: int, cobertura: float, asimilacion: float) -> float:
-        """La criatura come ``cobertura`` de algas. Las heces van a desechos; devuelve
-        el nitrógeno asimilado (mg) que queda en su reserva."""
+    def criatura_come(self, fila: int, col: int, cobertura: float) -> float:
+        """La criatura pasta ``cobertura`` de algas de su celda. Devuelve el nitrógeno
+        comido (mg); ella lo reparte entre su reserva y el intestino."""
         cobertura = min(cobertura, float(self.comida[fila, col]))
         self.comida[fila, col] -= cobertura
-        n_mg = cobertura * self.cfg.n_algas_por_cobertura * self.litros_celda_ref()
-        self.desechos[fila, col] += (1.0 - asimilacion) * n_mg / self.litros_celda()
-        return asimilacion * n_mg
+        return cobertura * self.cfg.n_algas_por_cobertura * self.litros_celda_ref()
+
+    def criatura_deposita(self, fila: int, col: int, n_mg: float) -> None:
+        """Un pellet de heces (o su cuerpo, si muere) cae al fondo en su celda."""
+        self.rastro[fila, col] += n_mg / self.litros_celda_ref()
+        self._indicadores_al_dia = False
 
     def criatura_libera(self, fila: int, col: int, n_mg: float, respira: bool = True) -> None:
         """La criatura quema reserva: el nitrógeno sale como amonio y, si ``respira``,
@@ -386,9 +456,6 @@ class Mundo:
         if respira:
             self.dic[ys, xs] += mmol_n * q.CN_REDFIELD
             self.oxigeno[ys, xs] = np.maximum(0.0, self.oxigeno[ys, xs] - mmol_n * q.CN_REDFIELD * q.MASA_O2)
-
-    def criatura_deja_desechos(self, fila: int, col: int, n_mg: float) -> None:
-        self.desechos[fila, col] += n_mg / self.litros_celda()
 
     # ------------------------------------------------------------------ efectos pendientes
     def _aplicar_pendiente(self, ef: EfectoPendiente) -> None:
@@ -439,7 +506,7 @@ class Mundo:
             "comida": comida,
             "sal": float(self.sal.mean()),
             "temperatura": temperatura,
-            "desechos": float(self.medias_por_sector(self.desechos).max()),
+            "desechos": float(self.medias_por_sector(self.desechos_totales()).max()),
             "oxigeno": float(self.medias_por_sector(self.oxigeno).min()),
             "amoniaco": float(self.medias_por_sector(self.nh3).max()),
             "nitrito": float(self.medias_por_sector(self.nitrito).max()),
@@ -473,7 +540,7 @@ class Mundo:
             raise ValueError(f"sector fuera de la placa: ({sx}, {sy})")
         ys, xs = self.rebanada_sector(sx, sy)
         return {"comida": float(self.comida[ys, xs].mean()), "sal": float(self.sal[ys, xs].mean()),
-                "temperatura": float(self.temp[ys, xs].mean()), "desechos": float(self.desechos[ys, xs].mean()),
+                "temperatura": float(self.temp[ys, xs].mean()), "desechos": float(self.desechos_totales()[ys, xs].mean()),
                 "oxigeno": float(self.oxigeno[ys, xs].mean()), "amoniaco": float(self.nh3[ys, xs].mean()),
                 "nitrito": float(self.nitrito[ys, xs].mean()), "nitrato": float(self.nitrato[ys, xs].mean()),
                 "ph": float(self.ph[ys, xs].mean())}
@@ -575,9 +642,10 @@ class Mundo:
         if not (0 <= sx < k and 0 <= sy < k):
             raise ValueError(f"sector fuera de la placa: ({sx}, {sy})")
         ys, xs = self.rebanada_sector(sx, sy)
-        sacado = float(self.desechos[ys, xs].sum() * 0.8)
+        sacado = float(self.desechos_totales()[ys, xs].sum() * 0.8)
         self.balance["n_sale_mg"] += sacado * self.litros_celda()
         self.desechos[ys, xs] *= 0.2
+        self.rastro[ys, xs] *= 0.2
         self._renovar((ys, xs), 0.2, self.cfg.sal_agua_nueva)
         # Tamaño: igual que antes, con los desechos en la escala de 0 a 1 (mg N/L / 10).
         return {"accion": "limpiar", "tamano": min(1.0, sacado / 100.0), "listo_en_ticks": 0}

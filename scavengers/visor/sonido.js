@@ -23,7 +23,15 @@
       if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume(); return this.ctx.state !== "suspended"; }
       const AC = g.AudioContext || g.webkitAudioContext;
       if (!AC) return false;
+      // iPhone: que suene aunque esté la llave de silencio (Safari 16.4+).
+      try { if (g.navigator && g.navigator.audioSession) g.navigator.audioSession.type = "playback"; } catch (_) { /* nada */ }
       const ctx = (this.ctx = new AC());
+      // iPhone: Safari solo destraba el audio si suena algo dentro del toque. Un instante de silencio alcanza.
+      try {
+        const vacio = ctx.createBufferSource();
+        vacio.buffer = ctx.createBuffer(1, 1, 22050); vacio.connect(ctx.destination); vacio.start(0);
+        if (ctx.state === "suspended") ctx.resume();
+      } catch (_) { /* nada */ }
       const t = ctx.currentTime;
 
       this.maestro = ctx.createGain(); this.maestro.gain.setValueAtTime(0, t);

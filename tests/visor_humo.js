@@ -43,10 +43,10 @@ for (const t of ticks) {
 const part = new SCV.Particulas(3000);
 part.preparar(p, p.ultimoTick);
 for (let i = 0; i < 30; i++) part.paso(0.1, i * 0.1);
-if (!(part.activas > 300)) throw new Error("muy pocas partículas: " + part.activas);
+if (!(part.activas > 100)) throw new Error("muy pocas partículas: " + part.activas);
 const buf = new Float32Array(7 * 3000);
 const np = part.puntos(SCV.proyector(null, p.lado), buf, 0);
-if (np < 300 || !buf.slice(0, 7 * np).every(Number.isFinite)) throw new Error("puntos raros");
+if (np < 100 || !buf.slice(0, 7 * np).every(Number.isFinite)) throw new Error("puntos raros");
 SCV.dibujar(ctx, p, p.ultimoTick, { ahora: 2, particulas: part, lupa: { x: 3, y: 4 } });
 // Inversa de la cámara: de la pantalla a la celda.
 const pr = SCV.proyector({ theta: 1.1, phi: 0.7, zoom: 1.3 }, p.lado), q = pr(10.5, 20.5, 0), c = pr.invertir(q.x, q.y);

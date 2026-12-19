@@ -73,7 +73,9 @@
     preparar(partida, tick) {
       const campo = partida.campoEn(tick);
       if (!campo) { this.listo = false; return; }
-      const capas = partida.capas.filter((c) => (campo.a ? campo.a[c.nombre] : campo[c.nombre]));
+      // Rastro, sedimento y plantas no son partículas: escena.js los dibuja como formas.
+      const formas = SCV.CAPAS_FORMA || new Set();
+      const capas = partida.capas.filter((c) => !formas.has(c.nombre) && (campo.a ? campo.a[c.nombre] : campo[c.nombre]));
       const nombres = capas.map((c) => c.nombre);
       if (nombres.join() !== this.nombres.join()) {
         this.nombres = nombres; this.info = capas;
@@ -115,7 +117,8 @@
         }
       }
       this.suma = suma;
-      this.activas = Math.round(this.max * acotar(suma / Math.max(1e-9, ref), 0.12, 1));
+      // Pocas: el espacio se lee casi vacío y oscuro; se encienden donde hay mucho o algo cambia.
+      this.activas = Math.round(this.max * acotar(0.6 * suma / Math.max(1e-9, ref), 0.05, 1));
       this.listo = true;
     }
 

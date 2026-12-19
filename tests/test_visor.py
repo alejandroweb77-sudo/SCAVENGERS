@@ -100,7 +100,8 @@ def test_capas_por_celda_de_la_quimica(tmp_path):
     p.jugar()
     lineas = leer(tmp_path / "q.jsonl")
     capas = {c["nombre"]: c for c in lineas[0]["capas"]}
-    assert set(capas) == {"comida", "sal", "desechos", "temperatura", "oxigeno", "nh3", "no2", "no3", "ph"}
+    assert set(capas) == {"comida", "sal", "desechos", "temperatura", "oxigeno", "nh3", "no2", "no3", "ph",
+                           "rastro", "sedimento", "planta"}
     assert "fertilidad" not in capas and capas["temperatura"]["unidad"] == "°C"
     assert capas["sal"]["unidad"] == "g/kg" and capas["oxigeno"]["unidad"] == "mg/L"
     campo = next(l for l in lineas if l["t"] == "campo")

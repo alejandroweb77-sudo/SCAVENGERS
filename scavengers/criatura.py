@@ -55,6 +55,7 @@ class Criatura:
         self.cansancio = cfg.ideal_cansancio
         self.estres = cfg.ideal_estres
         self.salud = 1.0
+        self.intestino = 0.0      # mg N de heces que todavía no dejó
         self.viva = True
         self.causa_muerte: str | None = None
         # Conducta.
@@ -63,6 +64,7 @@ class Criatura:
         self._toque_pendiente = False
         self._recuerdo_comida: deque[float] = deque(maxlen=cfg.ventana_gradiente)
         self._recuerdo_sal: deque[float] = deque(maxlen=cfg.ventana_gradiente)
+        self._recuerdo_planta: deque[float] = deque(maxlen=cfg.ventana_gradiente)
 
     # ------------------------------------------------------------------ utilidades
     def celda(self) -> tuple[int, int]:
@@ -111,11 +113,12 @@ class Criatura:
 
         Una unidad de energía es lo que asimila de comer una celda entera de
         algas: la energía y el nitrógeno van juntos (la reserva es biomasa)."""
-        return self.cfg.asimilacion * self.cfg.n_algas_por_cobertura * mundo.litros_celda_ref()
+        c = self.cfg
+        return c.asimilacion * c.n_algas_por_cobertura * mundo.litros_celda_ref() * c.escala_cuerpo
 
     def nitrogeno_mg(self, mundo: Mundo) -> float:
-        """El nitrógeno de su reserva (para la cuenta de conservación)."""
-        return self.energia * self.n_por_energia(mundo) if self.viva else 0.0
+        """El nitrógeno de su reserva y su intestino (para la cuenta de conservación)."""
+        return self.energia * self.n_por_energia(mundo) + self.intestino if self.viva else 0.0
 
     # ------------------------------------------------------------------ toque
     def tocar_suave(self) -> str:
@@ -159,6 +162,12 @@ class Criatura:
         d_sal = sal_aca - self._recuerdo_sal[0] if self._recuerdo_sal else 0.0
         self._recuerdo_comida.append(comida_aca)
         self._recuerdo_sal.append(sal_aca)
+        # Refugio: entre plantas se esconde para dormir (tigmotaxis). Mira el cambio relativo.
+        planta_aca = float(mundo.planta[fila, col])
+        antes_pl = self._recuerdo_planta[0] if self._recuerdo_planta else planta_aca
+        d_planta = (planta_aca - antes_pl) / max(antes_pl, cfg.planta_semillas)
+        self._recuerdo_planta.append(planta_aca)
+        refugio = planta_aca > cfg.refugio_umbral
 
         # --- Elegir modo ------------------------------------------------------
         estimulo_malo = self._toque_pendiente
@@ -189,9 +198,13 @@ class Criatura:
             d_sal_deseada = busca_sal * d_sal
             p_girar = 0.01 + cfg.ganancia_quimiotaxis * (
                 nec_comida * max(0.0, -d_comida) + nec_sal * max(0.0, -d_sal_deseada))
+            saciada = _acotar((self.energia - 0.35) / 0.3)   # con hambre, comer va primero
+            if de_noche or self.cansancio > 0.4:
+                # Cansada, busca refugio: gira si se aleja de las plantas.
+                p_girar += cfg.ganancia_refugio * self.cansancio * saciada * max(0.0, -d_planta)
             if self.estres > 0.6:
                 self.modo = Modo.DORMIR_ESTRES
-            elif self.cansancio > 0.7 or (de_noche and self.cansancio > 0.4):
+            elif self.cansancio > 0.7 or (de_noche and self.cansancio > (0.4 if refugio or saciada < 0.5 else 0.55)):
                 self.modo = Modo.DORMIR
             elif self.energia < 0.08:
                 self.modo, self.ticks_en_modo = Modo.PAUSA, 30   # agotada por hambre
@@ -228,16 +241,24 @@ class Criatura:
             apetito = _acotar((umbral - self.energia) / 0.3)
             comido = cfg.tasa_comer * comida_aca * apetito
             if comido > 0:
-                mundo.criatura_come(fila, col, comido, cfg.asimilacion)
-                self.energia += comido
+                # Pasta escala_cuerpo veces más algas que energía gana: deja surcos.
+                n_mg = mundo.criatura_come(fila, col, comido * cfg.escala_cuerpo)
+                self.energia += n_mg * cfg.asimilacion / self.n_por_energia(mundo)
+                self.intestino += n_mg * (1.0 - cfg.asimilacion)
         quema = min(gasto, max(self.energia, 0.0))
         self.energia -= quema
         # Quemar reserva respira O2 y suelta CO2 y amonio (excreción amoniotélica).
         mundo.criatura_libera(fila, col, quema * self.n_por_energia(mundo))
         if self.energia > 1.0:
             # Lo que no le entra sale como heces (no se pierde nitrógeno).
-            mundo.criatura_deja_desechos(fila, col, (self.energia - 1.0) * self.n_por_energia(mundo))
+            self.intestino += (self.energia - 1.0) * self.n_por_energia(mundo)
             self.energia = 1.0
+        recien_despierta = anterior in MODOS_DORMIDOS and not duerme
+        if (self.intestino >= cfg.heces_por_deposito_mg and recien_despierta) or \
+                self.intestino >= 4 * cfg.heces_por_deposito_mg:
+            # Defeca al despertar (donde durmió) o cuando ya no aguanta.
+            mundo.criatura_deposita(fila, col, self.intestino)   # un pellet: el rastro
+            self.intestino = 0.0
         self.sal += 0.002 * (sal_aca - self.sal)
         if se_mueve:
             self.cansancio += 0.0008
@@ -274,7 +295,8 @@ class Criatura:
             self.viva = False
             self.causa_muerte = ", ".join(extremos)
             # Su cuerpo se descompone: la reserva vuelve al agua como desechos.
-            mundo.criatura_deja_desechos(fila, col, self.energia * self.n_por_energia(mundo))
+            mundo.criatura_deposita(fila, col, self.energia * self.n_por_energia(mundo) + self.intestino)
+            self.intestino = 0.0
 
         return {
             "modo": self.modo.value,

@@ -87,6 +87,23 @@ class Config:
     comida_muerte_calor: float = 0.0015   # por tick y por °C sobre 25 (límite térmico de estas algas)
     ea_algas_ev: float = 0.32             # fotosíntesis: E ≈ 0,32 eV (Allen y otros 2005)
 
+    # --- Rastro de la criatura y plantas que crecen de él ---------------------
+    # Las heces son pellets que se hunden: se pudren en el sedimento, no en el agua.
+    # Parte de lo que liberan queda en el agua de poro del sedimento, donde lo toman
+    # las raíces de plantas acuáticas (como Ruppia maritima, que vive en agua salobre).
+    heces_por_deposito_mg: float = 0.001  # mg N que junta en el intestino antes de dejar un pellet
+    rastro_descomposicion_dia: float = 0.35   # pellets → amonio, a 20 °C
+    rastro_a_sedimento: float = 0.8       # lo que queda en el sedimento al pudrirse (el resto, al agua)
+    sedimento_liberacion_dia: float = 0.02    # el sedimento devuelve amonio al agua despacio
+    difusion_sedimento: float = 7.0e-10   # agua de poro con tortuosidad (≈ D/3): los halos se agrandan de a poco
+    planta_crecimiento_dia: float = 0.6   # plantas acuáticas de crecimiento rápido (hasta ~0,6/día), a 20 °C
+    planta_ks_n: float = 0.05             # mg N/L en el sedimento: la mitad de la respuesta (curva de Hill, n = 2)
+    planta_maximo: float = 4.0            # mg N/L de biomasa como máximo en una celda
+    planta_mortalidad_dia: float = 0.03   # recambio lento: lo que muere pasa a desechos
+    planta_semillas: float = 0.08         # banco de semillas en todo el fondo (mg N/L)
+    difusion_planta: float = 3.0e-10       # rizomas que avanzan muy despacio
+    planta_sombra: float = 0.6            # cuánto le quita la luz a las algas una planta llena
+
     # --- Ciclo del nitrógeno -------------------------------------------------
     amonificacion_dia: float = 0.5    # desechos → amonio, a 20 °C
     nitrificacion1_dia: float = 1.0   # NH4⁺ → NO2⁻ (bacterias oxidantes de amonio)
@@ -139,7 +156,11 @@ class Config:
     ganancia_quimiotaxis: float = 25.0  # cuánto pesa el gradiente en la prob. de girar
     ventana_gradiente: int = 8          # ticks hacia atrás para medir la tasa de cambio
     respawn_ticks: int = TICKS_POR_DIA  # mundo perpetuo: otra criatura a las 24 h
+    ganancia_refugio: float = 3.0    # cuánto la guían las plantas cuando busca dónde dormir
+    refugio_umbral: float = 0.15     # mg N/L de planta que ya le sirven de refugio para dormir
     asimilacion: float = 0.8         # lo que aprovecha de lo que come; el resto son heces
+    escala_cuerpo: float = 4.0       # cuántas celdas de algas son una unidad de energía: un animal de
+                                     # ~0,3 g, que pasta surcos visibles y deja su rastro
     ea_criatura_ev: float = 0.65     # su metabolismo sigue a Arrhenius (Gillooly y otros 2001)
     costo_osmotico: float = 0.03     # gasto extra por cada g/kg de distancia a su sal isosmótica
     o2_hipoxia: float = 3.0          # mg/L: con menos le cuesta moverse y se estresa

@@ -465,8 +465,9 @@
 
   // Leyenda: una muestra de puntos por capa (las que traiga el registro), la criatura, la nube y las reglas.
   function dibujarPie(ctx, partida, vista) {
-    const y = 1030;
+    let y = 1022;
     let x = MUNDO.x - 20;
+    const formas = SCV.CAPAS_FORMA || new Set();
     const muestra = (rgb, cx) => {
       for (let i = 0; i < 9; i++) {
         ctx.fillStyle = `rgba(${(rgb[0] * 255) | 0},${(rgb[1] * 255) | 0},${(rgb[2] * 255) | 0},0.9)`;
@@ -474,19 +475,31 @@
       }
     };
     partida.capas.forEach((c, l) => {
+      if (formas.has(c.nombre)) return;
       const e = SCV.estiloDe(c.nombre, l);
       muestra(SCV.colorParticula(e, e.tipico), x);
-      texto(ctx, c.nombre, x + 18, y, { tam: 13, color: C.tenue });
-      fuente(ctx, 13); x += 36 + ctx.measureText(c.nombre).width;
+      texto(ctx, c.nombre, x + 18, y, { tam: 12, color: C.tenue });
+      fuente(ctx, 12); x += 30 + ctx.measureText(c.nombre).width;
     });
+    // Segunda línea: el rastro y lo que crece de él, la criatura, la nube y las reglas.
+    y += 22; x = MUNDO.x - 20;
+    if (partida.capas.some((c) => formas.has(c.nombre))) {
+      ctx.fillStyle = "#ffcf8a"; ctx.beginPath(); ctx.arc(x + 5, y - 5, 2.5, 0, 2 * Math.PI); ctx.fill();
+      texto(ctx, "pellet", x + 14, y, { tam: 12, color: C.tenue }); x += 62;
+      ctx.strokeStyle = "rgba(176,112,60,0.8)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(x + 7, y - 5, 7, 4, 0, 0, 2 * Math.PI); ctx.stroke();
+      texto(ctx, "se pudre", x + 20, y, { tam: 12, color: C.tenue }); x += 84;
+      ctx.strokeStyle = "#7dffb0"; ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(x + 5, y - 12); ctx.moveTo(x + 9, y); ctx.lineTo(x + 8, y - 9); ctx.stroke();
+      texto(ctx, "planta", x + 16, y, { tam: 12, color: C.tenue }); x += 74;
+    }
     ctx.strokeStyle = C.blanco; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(x + 2, y - 5); ctx.lineTo(x + 10, y - 5); ctx.moveTo(x + 6, y - 9); ctx.lineTo(x + 6, y - 1); ctx.stroke();
     ctx.beginPath(); ctx.arc(x + 13, y - 9, 2, 0, 2 * Math.PI); ctx.stroke();
-    texto(ctx, "criatura", x + 20, y, { tam: 13, color: C.tenue }); x += 98;
+    texto(ctx, "criatura", x + 20, y, { tam: 12, color: C.tenue }); x += 90;
     muestra([0.7, 0.65, 1], x);
-    texto(ctx, "nube del agente", x + 18, y, { tam: 13, color: C.tenue }); x += 150;
+    texto(ctx, "nube del agente", x + 18, y, { tam: 12, color: C.tenue }); x += 136;
     ctx.strokeStyle = C.regla; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 14, y - 5); ctx.stroke(); ctx.setLineDash([]);
-    texto(ctx, "regla", x + 20, y, { tam: 13, color: C.tenue });
+    texto(ctx, "regla", x + 20, y, { tam: 12, color: C.tenue });
     if (vista.ayuda) texto(ctx, vista.ayuda, MUNDO.x, 1062, { tam: 12, color: C.muy });
   }
 

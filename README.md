@@ -273,6 +273,29 @@ de la criatura también: lo que come de algas es su reserva (80 % asimilado, el 
 lo que quema respira oxígeno según el equivalente oxicalórico (13,6 J por mg de O2, Gnaiger 1983) y
 suelta CO2 y amonio. La difusión conserva el calor y cada soluto exactamente.
 
+### El rastro de la criatura le da forma al lugar
+
+La criatura no pasa sin dejar huella. Su historia se vuelve el paisaje:
+
+1. **Pasta:** come algas de la celda donde está y deja surcos (es un animal de unos 0,3 g: pasta
+   cuatro celdas de algas por cada unidad de energía que gana, `escala_cuerpo`).
+2. **Pellets:** lo que no asimila (20 %) se junta en el intestino y lo deja como un pellet al
+   despertar, donde durmió, o antes si ya no aguanta. Son los puntos cálidos del visor.
+3. **Se pudren en el fondo:** las bacterias los vuelven amonio, gastando oxígeno. El 80 % queda en el
+   agua de poro del sedimento y el resto pasa al agua. Ese sedimento abonado se difunde muy despacio:
+   es el halo que se agranda alrededor de cada pellet.
+4. **Crecen plantas:** plantas acuáticas enraizadas (como *Ruppia maritima*, que vive en agua salobre)
+   echan raíz donde el fondo está abonado (curva de Hill: con poco abono casi no crecen), toman
+   nitrógeno del sedimento y del agua y quedan como estructura: tallos que se mecen y rizomas que unen
+   las matas. Mueren despacio (3 % por día) y vuelven a ser desechos.
+5. **Se refuerza:** cansada y sin hambre, la criatura busca refugio entre las plantas para dormir, y
+   al despertar deja ahí sus pellets. Así sus dormideros se vuelven praderas, sus caminos dejan
+   rastros de plantas y cada semilla y cada agente terminan con un lugar distinto.
+
+Todo eso conserva el nitrógeno: está en la cuenta de `sim.nitrogeno_total_mg()` (algas, desechos,
+pellets, sedimento, plantas, agua y la reserva y el intestino de la criatura). Los parámetros están
+en `config.py`, sección «Rastro de la criatura».
+
 **Qué tiene de cuántico.** A la escala de la criatura la mecánica cuántica no se ve: actúa en las
 moléculas, y ya está adentro de las constantes de arriba. Donde sí aparece, con honestidad, es en la
 medición: medir tiene un costo, tiene incertidumbre real y perturba lo que mide.
@@ -307,9 +330,14 @@ medir): en `capas`, un texto por variable con un carácter por celda, 64 niveles
 | `no2` | nitrito | mg N/L | 0 a 5 |
 | `no3` | nitrato | mg N/L | 0 a 50 |
 | `ph` | pH | | 6 a 10 |
+| `rastro` | pellets frescos de la criatura | mg N/L | 0 a 3 |
+| `sedimento` | abono en el agua de poro del fondo (los halos) | mg N/L | 0 a 2 |
+| `planta` | plantas que crecen del abono (con 0,08 de semillas en todo el fondo) | mg N/L | 0 a 1 |
 
 Valor = mínimo + nivel/63 × (máximo − mínimo), con nivel la posición del carácter en
 `ALFABETO` (`0-9A-Za-z-_`). `comida`, `sal` y `desechos` dan los mismos niveles de 0 a 1 que antes.
+`rastro`, `sedimento` y `planta` no van como partículas: el visor los dibuja como formas (pellets,
+halos y tallos con rizomas).
 
 **Global** (línea `est`, cada 5 ticks): `ind` trae el indicador de zona de las 9 variables en
 unidades físicas (`comida`, `sal`, `temperatura`, `desechos`, `oxigeno`, `amoniaco`, `nitrito`,
@@ -400,11 +428,13 @@ termómetro), los desechos, el amoníaco y el nitrato (cambio de agua) y el oxí
 
 | jugador | puntaje | tensión | % seguro | acciones | despertares | vivas | ganó |
 |---|---|---|---|---|---|---|---|
-| nunca | −0,684 | 0,390 | 59 | 0 | 83 | 1/10 | 0/10 |
-| termostato | −0,055 | 0,040 | 92 | 30 | 76 | 10/10 | 10/10 |
-| sobreactuar | −0,849 | 0,384 | 26 | 810 | 90 | 1/10 | 0/10 |
+| nunca | −0,692 | 0,398 | 59 | 0 | 89 | 1/10 | 0/10 |
+| termostato | −0,070 | 0,055 | 92 | 30 | 89 | 10/10 | 10/10 |
+| sobreactuar | −0,794 | 0,352 | 22 | 810 | 90 | 1/10 | 0/10 |
 
-Antes de la química real era nunca −0,673, termostato −0,054 y sobreactuar −0,746. Los λ no
+Antes de la química real era nunca −0,673, termostato −0,054 y sobreactuar −0,746. Con el rastro
+(la criatura pasta más y busca refugio para dormir), la tensión del termostato sube un poco, de
+0,040 a 0,055. Los λ no
 cambiaron (siguen haciendo su trabajo):
 
 - **λ_acc = 0,01:** las acciones del termostato le cuestan entre el 10 y el 20 % de su puntaje; las de sobreactuar (unos 8 por día) cuestan más que toda su tensión. En un mundo en calma, sobreactuar pierde contra no hacer nada (−0,14 contra −0,04).
@@ -580,7 +610,8 @@ Se abre el navegador en http://127.0.0.1:8765. La semilla 1 trae una ola de calo
 Teclas: **espacio** pausa, **← →** velocidad, **m** sonido, **f** pantalla completa, **Inicio**
 vuelve a empezar; un clic en la línea de tensión salta a ese momento. Con el mouse sobre el mundo:
 arrastrar gira la cámara, la rueda acerca y el doble clic vuelve a la vista isométrica. El navegador pide un clic o una
-tecla antes de dejar sonar nada.
+tecla antes de dejar sonar nada. El espacio es oscuro y casi vacío: pocas partículas para el agua y,
+sobre el fondo, el rastro de la criatura (pellets, halos donde se pudren y plantas que crecen de ellos).
 
 Con tu clave, una partida de Haiku también se puede guardar para el visor (`--jugadores haiku ... --visor partidas/visor`).
 
@@ -605,6 +636,34 @@ mundo sigue. Si la criatura muere, a las 24 h de juego aparece otra.
 - Escribe un archivo del visor por día de juego (`mundo/dia-00012.jsonl`, unos 300 KB cada uno), que
   se puede repetir con `python -m scavengers.ver`.
 - `--nombre "Terrario uno"` pone el nombre en pantalla.
+
+### Mirarlo desde el iPhone (misma red Wi-Fi)
+
+`ver` y `perpetuo` aceptan `--host 0.0.0.0`: así escuchan en la red local y escriben la dirección
+para abrir desde el teléfono:
+
+```bash
+python3 -m scavengers.perpetuo --host 0.0.0.0
+```
+
+```
+Visor en vivo (Ctrl+C para parar):
+  http://127.0.0.1:8765/?vivo   ← en esta compu
+  http://192.168.1.23:8765/?vivo   ← desde el teléfono (mismo Wi-Fi)
+```
+
+1. Conectá el iPhone al mismo Wi-Fi que la compu.
+2. Abrí en Safari la segunda dirección (la de `192.168…`).
+3. Si no carga: en la Mac, Configuración del Sistema → Red → Firewall, permití conexiones entrantes
+   para `python3` (o aceptá el aviso que aparece la primera vez).
+4. Gestos: **un dedo** gira la cámara, **dos dedos** acercan o alejan, **doble toque** vuelve a la
+   vista inicial y **un toque en una celda** fija la lupa.
+5. **Sonido:** tocá la pantalla una vez (Safari no deja sonar nada sin un toque). En iOS 16.4 o más
+   nuevo suena aunque la llave de silencio esté puesta; en versiones anteriores hay que sacarla.
+6. Para verlo sin barras: en Safari, Compartir → Agregar a pantalla de inicio, y abrilo desde ahí.
+
+Queda abierto para cualquiera en esa red mientras corre: usalo en una red de confianza. Ponelo de
+costado: el visor es 16:9.
 
 ### Transmitir en YouTube
 

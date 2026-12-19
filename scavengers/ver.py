@@ -14,13 +14,16 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from .servidor import crear_servidor
+from .servidor import crear_servidor, imprimir_direcciones
 
 
 def main(argv: list[str] | None = None) -> int:
     a = argparse.ArgumentParser(prog="python -m scavengers.ver", description="Repite una partida en el visor web.")
     a.add_argument("archivo", help="un .visor.jsonl (de evaluar --visor) o un dia-NNNNN.jsonl del mundo perpetuo")
     a.add_argument("--puerto", type=int, default=8765)
+    a.add_argument("--host", default="127.0.0.1",
+                   help="dónde escucha (por defecto solo esta compu); 0.0.0.0 = toda la red local, "
+                        "para verlo desde el teléfono en el mismo Wi-Fi")
     a.add_argument("--velocidad", type=float, default=10, help="minutos de juego por segundo (por defecto 10)")
     a.add_argument("--no-abrir", action="store_true", help="no abre el navegador")
     args = a.parse_args(argv)
@@ -29,9 +32,9 @@ def main(argv: list[str] | None = None) -> int:
     if not ruta.is_file():
         print(f"No encuentro {ruta}", file=sys.stderr)
         return 1
-    servidor = crear_servidor(args.puerto, partida=ruta)
-    url = f"http://127.0.0.1:{args.puerto}/?velocidad={args.velocidad:g}"
-    print(f"Repitiendo {ruta.name} en {url}  (Ctrl+C para parar)", flush=True)
+    servidor = crear_servidor(args.puerto, args.host, partida=ruta)
+    url = imprimir_direcciones(f"Repitiendo {ruta.name} (Ctrl+C para parar):", args.host, args.puerto,
+                               f"/?velocidad={args.velocidad:g}")
     if not args.no_abrir:
         webbrowser.open(url)
     try:

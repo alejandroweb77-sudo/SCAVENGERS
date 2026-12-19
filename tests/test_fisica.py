@@ -105,6 +105,16 @@ def test_el_nitrogeno_se_conserva_en_un_mundo_cerrado():
     assert sim.nitrogeno_total_mg() == pytest.approx(inicio, rel=1e-9)
 
 
+def test_el_nitrogeno_se_conserva_con_perturbaciones_y_rastro():
+    """Ola de calor, muerte, plaga, contaminación y fallas del rellenador (semilla 1)."""
+    sim = Simulacion(1)
+    inicio = sim.nitrogeno_total_mg()
+    sim.correr_dias(30)
+    b = sim.mundo.balance
+    assert sim.mundo.planta.max() > sim.cfg.planta_semillas
+    assert sim.nitrogeno_total_mg() == pytest.approx(inicio + b["n_entra_mg"] - b["n_sale_mg"], rel=1e-9)
+
+
 def test_las_intervenciones_llevan_la_cuenta_del_nitrogeno():
     sim = Simulacion(4, CALMA)
     inicio = sim.nitrogeno_total_mg()
@@ -221,3 +231,26 @@ def test_leer_con_el_kit_no_toca_nada():
     assert np.array_equal(m.sal, copia)
     v = m.valores_sector(2, 2)
     assert abs(r["temperatura"] - v["temperatura"]) <= 0.5 + 0.05
+
+
+# ---------------------------------------------------------------- el rastro de la criatura
+def test_el_rastro_se_pudre_en_un_halo_y_hace_crecer_plantas():
+    sim = Simulacion(0, CALMA)
+    m = sim.mundo
+    sim.criatura.viva = False                  # solo el pellet, sin la criatura
+    total = m.nitrogeno_total_mg()
+    m.criatura_deposita(8, 8, 0.01)            # una pila de pellets en (8, 8)
+    semillas = sim.cfg.planta_semillas
+    sim.correr_dias(1)
+    assert 0 < m.rastro[8, 8] < 0.01 / m.litros_celda_ref()       # se está pudriendo
+    assert m.sedimento[8, 8] > m.sedimento[8, 10] > m.sedimento[8, 14]   # un halo alrededor
+    sim.correr_dias(10)
+    assert m.planta[8, 8] > 1.4 * semillas                       # crecieron plantas ahí
+    assert m.planta[24, 24] < 1.3 * semillas                     # y no lejos
+    assert m.nitrogeno_total_mg() == pytest.approx(total + 0.01, rel=1e-9)
+
+
+def test_la_criatura_deja_pellets_al_despertar():
+    sim = Simulacion(2, CALMA)
+    sim.correr_dias(2)
+    assert (sim.mundo.rastro > 0).sum() >= 3

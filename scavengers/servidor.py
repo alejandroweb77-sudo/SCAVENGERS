@@ -10,6 +10,8 @@ Sirve:
 
 Escucha en 127.0.0.1 por defecto: solo lo ve esa máquina. Para la
 transmisión alcanza, porque el navegador que se transmite corre en la misma.
+Con ``--host 0.0.0.0`` escucha en la red local, para mirarlo desde un
+teléfono conectado al mismo Wi-Fi; ``direcciones`` dice qué dirección abrir.
 """
 
 from __future__ import annotations
@@ -25,6 +27,48 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 CARPETA_VISOR = Path(__file__).parent / "visor"
+
+
+def ip_local() -> str | None:
+    """La dirección de esta máquina en la red local (sin mandar nada: un socket UDP
+    solo elige por qué interfaz saldría)."""
+    import socket
+    for destino in ("10.255.255.255", "192.168.255.255", "8.8.8.8"):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect((destino, 1))
+                ip = s.getsockname()[0]
+                if ip and not ip.startswith("127."):
+                    return ip
+        except OSError:
+            continue
+    return None
+
+
+def direcciones(host: str, puerto: int, ruta: str = "/") -> list[tuple[str, str]]:
+    """Las direcciones para abrir el visor: [(dónde, url)]."""
+    if host in ("0.0.0.0", "", "::"):
+        salida = [("en esta compu", f"http://127.0.0.1:{puerto}{ruta}")]
+        ip = ip_local()
+        if ip:
+            salida.append(("desde el teléfono (mismo Wi-Fi)", f"http://{ip}:{puerto}{ruta}"))
+        else:
+            salida.append(("desde el teléfono (mismo Wi-Fi)",
+                           f"http://<la IP de esta compu>:{puerto}{ruta}  (no pude averiguarla)"))
+        return salida
+    return [("", f"http://{host}:{puerto}{ruta}")]
+
+
+def imprimir_direcciones(titulo: str, host: str, puerto: int, ruta: str = "/") -> str:
+    """Imprime dónde abrir el visor y devuelve la dirección local."""
+    lista = direcciones(host, puerto, ruta)
+    print(titulo, flush=True)
+    for donde, url in lista:
+        print(f"  {url}" + (f"   ← {donde}" if donde else ""), flush=True)
+    if host in ("0.0.0.0", "", "::"):
+        print("  Si el teléfono no la abre: en la Mac, Configuración del Sistema → Red → Firewall, "
+              "permití conexiones entrantes para python3.", flush=True)
+    return lista[0][1]
 LATIDO_SEGUNDOS = 15
 
 
