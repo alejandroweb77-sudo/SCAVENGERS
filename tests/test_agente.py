@@ -179,3 +179,17 @@ def test_con_2_despertares_las_reglas_sostienen_la_ola_de_calor():
     assert r["sobrevivio"]
     assert r["despertares"] <= 12
     assert r["acciones_de_reglas"] > 0
+
+
+def test_las_instrucciones_premian_la_calma_sin_dar_la_receta():
+    from scavengers.agente import INSTRUCCIONES
+    texto = INSTRUCCIONES.lower()
+    assert "calma" in texto and "paciencia" in texto and "regla" in texto
+    assert "hasta 3" not in texto
+    assert "24" not in texto  # no le dicta umbrales de reglas
+
+
+def test_sobreactuar_alimenta_con_una_regla_aunque_tenga_pocos_despertares():
+    r = jugar(0, crear("sobreactuar"), dias=2, config=CALMA)
+    assert r["despertares"] <= 6
+    assert r["acciones_de_reglas"] >= 40   # cada hora, sin despertar

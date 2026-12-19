@@ -25,7 +25,11 @@ if TYPE_CHECKING:
 
 VARIABLES_SENSOR = ("comida", "sal", "temperatura", "desechos")
 ACCIONES_REGLA = ("ajustar_temperatura", "ajustar_sal", "limpiar", "poner_comida", "luz")
-MAX_REGLAS = 3
+# Reglas automáticas por agente. El diseño decía 3; con 3 despertares por día
+# hacen falta más para cubrir lo rutinario sin intervenir a mano: una por
+# cada lado de la temperatura (calor y frío), dos para la sal (alta y baja),
+# una para los desechos y una para la comida. Configurable con max_reglas.
+MAX_REGLAS = 6
 LARGO_BITACORA = 2000
 COSTO_MEDIR = 300
 
@@ -97,7 +101,14 @@ class Regla:
 
     def describir(self) -> str:
         args = ", ".join(f"{k}={v}" for k, v in self.args.items())
-        return f"#{self.id}: si {self.variable} {self.comparador} {self.umbral:g} → {self.accion}({args})"
+        texto = f"#{self.id}: si {self.variable} {self.comparador} {self.umbral:g} → {self.accion}({args})"
+        if self.espera_ticks != TICKS_POR_HORA:
+            texto += f", cada {self.espera_ticks / TICKS_POR_HORA:g} h como mucho"
+        return texto
+
+    def estado(self) -> str:
+        """Descripción más cuántas veces disparó: lo que ve el agente al despertarse."""
+        return f"{self.describir()} [disparó {self.disparos} {'vez' if self.disparos == 1 else 'veces'}]"
 
 
 # ---------------------------------------------------------------------- lo que ve el agente
@@ -121,6 +132,7 @@ class Observacion:
     pendientes: list[str]
     reglas: list[str]
     bitacora: str
+    max_reglas: int
     tokens_restantes: int
     despertares_restantes_hoy: int | None = None
 
@@ -151,7 +163,8 @@ class Observacion:
             f"Criatura (últimas {_num(c.get('ventana_horas', 2), 0)} h): {cri} · "
             f"está en la celda {self.celda_criatura} (sector {self.sector_criatura})",
             "Efectos pendientes: " + ("; ".join(self.pendientes) if self.pendientes else "ninguno"),
-            "Reglas activas: " + ("; ".join(self.reglas) if self.reglas else "ninguna"),
+            f"Reglas activas ({len(self.reglas)} de {self.max_reglas}): "
+            + ("; ".join(self.reglas) if self.reglas else "ninguna"),
             f'Tu nota: "{self.bitacora}"',
             f"Tokens restantes: {self.tokens_restantes}"
             + (f" · despertares que te quedan hoy: {self.despertares_restantes_hoy}"
@@ -193,8 +206,13 @@ class Partida:
         registro: str | Path | None = None,
         extra=None,
         despertares_por_dia: int | None = None,
+        max_reglas: int = MAX_REGLAS,
     ):
-        """``despertares_por_dia`` pisa el tope diario del despertador (16 por defecto)."""
+        """``despertares_por_dia`` pisa el tope diario del despertador (3 por defecto).
+        ``max_reglas``: cuántas reglas automáticas puede tener el agente a la vez (6 por defecto)."""
+        if max_reglas < 0:
+            raise ValueError("max_reglas no puede ser negativo")
+        self.max_reglas = int(max_reglas)
         self.sim = Simulacion(semilla, config, extra=extra)
         self.jugador = jugador
         self.total_ticks = int(dias * TICKS_POR_DIA)
@@ -252,8 +270,9 @@ class Partida:
             sector_criatura=sim.mundo.sector_de(sim.criatura.x, sim.criatura.y),
             celda_criatura=(int(sim.criatura.x), int(sim.criatura.y)),
             pendientes=pendientes,
-            reglas=[r.describir() for r in self.reglas],
+            reglas=[r.estado() for r in self.reglas],
             bitacora=self.bitacora,
+            max_reglas=self.max_reglas,
             tokens_restantes=self.presupuesto.restantes,
             despertares_restantes_hoy=self.despertador.restantes_hoy(sim.tick),
         )
@@ -439,9 +458,9 @@ class Controles:
     # --- reglas y memoria --------------------------------------------------------
     def crear_regla(self, variable: str, comparador: str, umbral: float, accion: str,
                     args: dict | None = None, espera_horas: float = 1.0) -> dict:
-        """Deja un termostato que actúa sin despertar al agente. Hasta 3."""
-        if len(self._p.reglas) >= MAX_REGLAS:
-            return {"ok": False, "error": f"ya hay {MAX_REGLAS} reglas; borrá una primero"}
+        """Deja un termostato que actúa sin despertar al agente (hasta ``max_reglas``)."""
+        if len(self._p.reglas) >= self._p.max_reglas:
+            return {"ok": False, "error": f"ya hay {self._p.max_reglas} reglas; borrá una primero"}
         r = Regla(self._p._proximo_id_regla, variable, comparador, float(umbral), accion,
                   dict(args or {}), int(espera_horas * TICKS_POR_HORA))
         self._p._proximo_id_regla += 1

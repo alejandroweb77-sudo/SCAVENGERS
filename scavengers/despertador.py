@@ -10,7 +10,7 @@ La simulación corre sin LLM. El agente se despierta si:
 - llega la hora que el agente pidió con ``esperar(hasta)``.
 
 Topes: como máximo un despertar por hora de juego (los motivos se juntan en
-un mensaje) y un máximo por día (16 por defecto; ``maximo_por_dia``). Todos los
+un mensaje) y un máximo por día (3 por defecto; ``maximo_por_dia``). Todos los
 despertares cuentan para el tope, también el chequeo periódico. Cuando se
 agota, los eventos no se pierden ni los atiende nadie más que las reglas
 automáticas del agente: quedan esperando y llegan juntos en el primer
@@ -37,7 +37,7 @@ QUIETOS = {m.value for m in MODOS_QUIETOS} | {None}
 class ConfigDespertador:
     periodo: int = 12 * TICKS_POR_HORA
     minimo_entre: int = TICKS_POR_HORA
-    maximo_por_dia: int = 16
+    maximo_por_dia: int = 3
     factor_giros: float = 2.0
     minimo_giros_hora: int = 4      # para no despertar por 1 giro contra un promedio bajísimo
     horas_quieta: float = 3.0

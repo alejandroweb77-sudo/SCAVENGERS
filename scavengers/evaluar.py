@@ -22,17 +22,19 @@ from .partida import jugar
 
 
 def _una(args: tuple) -> dict:
-    semilla, nombre, dias, perturbaciones, carpeta, despertares_por_dia, opciones = args
+    semilla, nombre, dias, perturbaciones, carpeta, despertares_por_dia, max_reglas, opciones = args
     registro = Path(carpeta) / f"{nombre}_semilla{semilla}.jsonl" if carpeta else None
     return jugar(semilla, crear(nombre, **opciones), dias=dias, config=Config(perturbaciones=perturbaciones),
-                 registro=registro, despertares_por_dia=despertares_por_dia)
+                 registro=registro, despertares_por_dia=despertares_por_dia,
+                 **({} if max_reglas is None else {"max_reglas": max_reglas}))
 
 
 def evaluar(jugadores: list[str], semillas: list[int], dias: float = 30, perturbaciones: bool = True,
             carpeta: str | None = None, procesos: int | None = None,
-            despertares_por_dia: int | None = None, **opciones) -> list[dict]:
+            despertares_por_dia: int | None = None, max_reglas: int | None = None,
+            **opciones) -> list[dict]:
     """``opciones`` (tope_usd, esfuerzo) van a los agentes LLM."""
-    trabajos = [(s, j, dias, perturbaciones, carpeta, despertares_por_dia, opciones)
+    trabajos = [(s, j, dias, perturbaciones, carpeta, despertares_por_dia, max_reglas, opciones)
                 for s in semillas for j in jugadores]
     if carpeta:
         Path(carpeta).mkdir(parents=True, exist_ok=True)
@@ -90,8 +92,10 @@ def main(argv: list[str] | None = None) -> int:
                         "'simulado' es el agente sin API")
     p.add_argument("--tope-usd", type=float, help="gasto máximo por partida de cada agente LLM (por defecto 0,50)")
     p.add_argument("--despertares-por-dia", type=int, metavar="N",
-                   help="tope de despertares por día de juego, para todos los jugadores (por defecto 16). "
+                   help="tope de despertares por día de juego, para todos los jugadores (por defecto 3). "
                         "Lo que pasa después del tope llega en el primer despertar del día siguiente")
+    p.add_argument("--max-reglas", type=int, metavar="N",
+                   help="reglas automáticas que puede tener cada jugador a la vez (por defecto 6)")
     p.add_argument("--esfuerzo", choices=["low", "medium", "high"], help="esfuerzo del agente LLM (por defecto low)")
     p.add_argument("--semillas", default="10", help='"10" = 0 a 9; "3-7"; "1,4,9" (por defecto 10)')
     p.add_argument("--dias", type=float, default=30, help="días de juego por partida (por defecto 30)")
@@ -112,7 +116,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Ojo: 'haiku' llama a la API de Anthropic. Tope: US$ {tope:.2f} por partida, "
               f"{len(semillas)} partidas → como mucho US$ {tope * len(semillas):.2f}.\n", flush=True)
     rs = evaluar(a.jugadores, semillas, a.dias, not a.sin_perturbaciones, a.registro, a.procesos,
-                 despertares_por_dia=a.despertares_por_dia, tope_usd=a.tope_usd, esfuerzo=a.esfuerzo)
+                 despertares_por_dia=a.despertares_por_dia, max_reglas=a.max_reglas,
+                 tope_usd=a.tope_usd, esfuerzo=a.esfuerzo)
     if a.detalle:
         for r in rs:
             print(f"semilla {r['semilla']:>3}  {r['jugador']:<12} puntaje {r['puntaje']:+.3f}  "

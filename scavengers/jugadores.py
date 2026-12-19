@@ -3,7 +3,7 @@
 - ``nunca``: nunca hace nada.
 - ``termostato``: deja reglas simples para la temperatura y los desechos, y
   al despertarse corrige comida y sal si las ve fuera de zona.
-- ``sobreactuar``: alimenta a la criatura cada hora.
+- ``sobreactuar``: alimenta a la criatura cada hora (con una regla).
 
 Sirven para calibrar el puntaje: el termostato tiene que ganarles a los otros
 dos. Un agente LLM (etapa 3) va a ser otra subclase de ``Jugador``, con las
@@ -52,9 +52,15 @@ class Termostato(Jugador):
 
 
 class Sobreactuar(Jugador):
+    """Alimenta cada hora. Como los despertares por día son pocos, lo hace con
+    una regla que dispara siempre (la comida nunca pasa de 2) y siembra donde
+    está la criatura; además siembra a mano en cada despertar."""
+
     nombre = "sobreactuar"
 
     def despertar(self, obs: Observacion, ctl: Controles) -> None:
+        if not obs.reglas:
+            ctl.crear_regla("comida", "<", 2.0, "poner_comida", {"donde": "criatura", "cantidad": 0.3})
         x, y = obs.celda_criatura
         ctl.poner_comida(x, y, 0.3)
         ctl.esperar(horas=1)

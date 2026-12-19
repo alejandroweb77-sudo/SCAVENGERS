@@ -124,20 +124,38 @@ def test_sin_tokens_no_se_despierta():
 
 
 # ---------------------------------------------------------------- reglas
-def test_reglas_hasta_tres_y_actuan_sin_despertar():
+@pytest.mark.parametrize("tope", [6, 3])
+def test_tope_de_reglas_y_actuan_sin_despertar(tope):
     respuestas = []
 
     def reglas(obs, ctl):
         if obs.tick == 0:
-            for _ in range(4):
-                respuestas.append(ctl.crear_regla("temperatura", ">", 0, "ajustar_temperatura", {"delta": 0.5}))
-    p = Partida(0, Espia(reglas), dias=0.5, config=CALMA)
+            for _ in range(tope + 1):
+                respuestas.append(ctl.crear_regla("temperatura", ">", 0, "ajustar_temperatura", {"delta": 0.1}))
+    p = Partida(0, Espia(reglas), dias=0.5, config=CALMA, max_reglas=tope)
     r = p.jugar()
-    assert [x["ok"] for x in respuestas] == [True, True, True, False]
+    assert [x["ok"] for x in respuestas] == [True] * tope + [False]
     assert r["acciones_de_reglas"] > 0
     assert all(str(a["origen"]).startswith("regla") for a in p.sim.acciones)
     # Cada regla espera 1 h entre disparos: 12 h → como mucho 12 disparos por regla.
     assert all(x.disparos <= 12 for x in p.reglas)
+
+
+def test_por_defecto_6_reglas_y_3_despertares_por_dia():
+    p = Partida(0, Nunca(), dias=1, config=CALMA)
+    assert p.max_reglas == 6
+    assert p.despertador.cfg.maximo_por_dia == 3
+
+
+def test_el_agente_ve_cuantas_reglas_usa_y_cuanto_dispararon():
+    def una_regla(obs, ctl):
+        if obs.tick == 0:
+            ctl.crear_regla("temperatura", ">", 0, "ajustar_temperatura", {"delta": 0.1})
+    espia = Espia(una_regla)
+    Partida(0, espia, dias=1, config=CALMA).jugar()
+    assert "Reglas activas (0 de 6): ninguna" in espia.visto[0].texto()
+    ultimo = espia.visto[-1].texto()
+    assert "Reglas activas (1 de 6)" in ultimo and "disparó" in ultimo
 
 
 def test_regla_invalida():

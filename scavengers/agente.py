@@ -75,14 +75,30 @@ también cuenta: sobrealimentar no es gratis.
 
 Los efectos tardan: la comida sembrada madura en 2 h, la sal llega en 30 min, \
 la temperatura sigue a los ajustes en unas horas. Mirá "Efectos pendientes" \
-antes de repetir algo. Podés dejar hasta 3 reglas automáticas (termostatos) \
-que actúan sin despertarte; una buena regla ahorra despertares, una mala \
-actúa sola mientras dormís.
+antes de repetir algo.
 
-Tenés un número limitado de despertares por día de juego (el mensaje dice cuántos te quedan). El chequeo periódico también cuenta. Si se acaban, lo que pase te llega junto en el primer despertar del día siguiente, marcado con cuántas horas hace que pasó; mientras tanto solo actúan tus reglas. Dejá reglas para lo rutinario y guardá los despertares para lo que necesita pensar.
+Tenés pocos despertares por día de juego (el mensaje dice cuántos te quedan; \
+el chequeo periódico también cuenta). Si se acaban, lo que pase te llega junto \
+en el primer despertar del día siguiente, marcado con cuántas horas hace que \
+pasó. Mientras dormís solo actúan tus reglas automáticas: condiciones sobre \
+una lectura del ambiente que disparan una acción sin despertarte. Tenés una \
+cantidad limitada de reglas a la vez (el mensaje dice cuántas usás y cuántas \
+veces disparó cada una). Las acciones de las reglas también se cobran: una \
+regla que dispara todo el tiempo cuesta tanto como hacerlo a mano.
+
+Este juego premia la calma y la paciencia. Un buen cuidador no reacciona a \
+cada cambio: observa, entiende cómo se comporta el terrario y deja que se \
+sostenga solo. Muchas veces lo mejor es no hacer nada. Antes de actuar, \
+preguntate:
+- ¿Esto se corrige solo, o ya hay un efecto en camino?
+- ¿Es algo que va a volver a pasar? Entonces una regla bien pensada sirve más \
+que una acción a mano, y te deja dormir tranquilo.
+- ¿Las reglas que ya tenés están ayudando, o disparan de más?
+- ¿Sé lo suficiente para actuar, o conviene mirar más tarde?
+Un error de más suele costar más que esperar un poco. Cuando actúes, hacelo \
+con poco y dale tiempo al efecto.
 
 Cómo jugar cada despertar:
-- No hacer nada es la respuesta normal. Intervení solo si hace falta.
 - Usá pocas herramientas y respondé corto: los tokens son un presupuesto fijo.
 - Terminá siempre el despertar llamando a esperar(). Si querés volver a mirar \
 a una hora, pasale horas.
@@ -134,8 +150,9 @@ HERRAMIENTAS = [
     _herramienta("limpiar", "Saca el 80 % de los desechos de un sector. Estresa si la criatura está ahí.",
                  SECTOR, ["sx", "sy"]),
     _herramienta("crear_regla",
-                 "Deja una regla automática (hasta 3) que actúa sin despertarte cuando la lectura con ruido "
-                 "de la variable cruza el umbral, y después espera espera_horas. args según la acción: "
+                 "Deja una regla automática que actúa sin despertarte cuando la lectura con ruido "
+                 "de la variable cruza el umbral, y después espera espera_horas antes de poder volver a "
+                 "disparar. La cantidad de reglas a la vez es limitada. args según la acción: "
                  "ajustar_temperatura {delta}; ajustar_sal {sector: [sx, sy] o \"criatura\", delta}; "
                  "limpiar {sector: [sx, sy] o \"peor\"}; poner_comida {donde: [x, y] o \"criatura\", cantidad}; "
                  "luz {modo}.",
@@ -396,7 +413,7 @@ class ClienteSimulado:
 
     def _termostato(self, mensajes: list[dict]):
         ultimo = mensajes[-1]["content"]
-        if isinstance(ultimo, str) and "Reglas activas: ninguna" in ultimo:
+        if isinstance(ultimo, str) and "Reglas activas (0 de" in ultimo:
             return _respuesta("tool_use", [
                 _uso("crear_regla", {"variable": "temperatura", "comparador": ">", "umbral": 24,
                                      "accion": "ajustar_temperatura", "args": {"delta": -2}}),

@@ -20,7 +20,7 @@ miran la partida sin poder tocarla.
 
 - el puntaje de tensión de Keramati y Gutkin, con los términos de ecosistema, acciones y muerte;
 - los despertadores: cambio de zona, conducta observable, chequeo cada 12 h y la hora pedida, con topes;
-- lo que ve el agente al despertarse (sensores con ruido, conducta, efectos pendientes, reglas, bitácora) y sus herramientas, incluidas hasta 3 reglas automáticas;
+- lo que ve el agente al despertarse (sensores con ruido, conducta, efectos pendientes, reglas, bitácora) y sus herramientas, incluidas hasta 6 reglas automáticas (configurable);
 - el presupuesto fijo de tokens por partida (para la etapa 3; las estrategias de base no gastan);
 - un registro JSONL por partida: un resumen por hora de juego y cada despertar;
 - tres jugadores fijos: nunca hacer nada, termostato y sobreactuar, y la evaluación que los compara.
@@ -221,7 +221,7 @@ El diseño deja varios detalles abiertos. Estos los resolví así, y todos se pu
 **Por turnos.** La simulación corre sin LLM y se frena cuando el agente se despierta. Lo despiertan:
 un cambio de zona, la conducta (gira más del doble de su promedio durante 1 h, quieta más de 3 h de
 día, no respondió a un toque, escapa 3 veces en 1 h), el chequeo de cada 12 h o la hora que pidió con
-`esperar`. Como mucho un despertar por hora (los motivos se juntan) y 16 por día. Los disparadores de
+`esperar`. Como mucho un despertar por hora (los motivos se juntan) y 3 por día. Los disparadores de
 conducta solo miran lo observable, nunca el estado oculto.
 
 **Lo que ve**, por ejemplo:
@@ -243,10 +243,16 @@ Los valores tienen ±10 % de ruido; la zona y la tendencia (↑ ↓ →, contra 
 `poner_comida`, `ajustar_sal`, `ajustar_temperatura`, `luz`, `limpiar`, `crear_regla`,
 `borrar_regla` y `anotar` (bitácora de hasta 2.000 caracteres).
 
-**Reglas automáticas.** Hasta 3, por ejemplo
+**Reglas automáticas.** Hasta 6 a la vez (`--max-reglas`), por ejemplo
 `ctl.crear_regla("temperatura", ">", 24, "ajustar_temperatura", {"delta": -2})`. Miran la misma
-lectura con ruido, actúan sin despertar al agente, esperan 1 h entre disparos y sus acciones cuentan
-como acciones del agente.
+lectura con ruido, actúan sin despertar al agente, esperan 1 h entre disparos (o lo que se pida) y
+sus acciones cuentan como acciones del agente. Cada despertar muestra cuántas reglas hay y cuántas
+veces disparó cada una.
+
+El diseño decía 3 reglas. Con 3 despertares por día hacen falta más para cubrir lo rutinario sin
+intervenir a mano, así que el tope por defecto es 6: alcanza para una regla por cada problema que se
+repite (calor, frío, sal alta, sal baja, desechos, comida) sin dar lugar a que el agente lo resuelva
+todo con reglas que disparan sin parar, porque esas acciones también se cobran.
 
 **Puntaje:**
 
@@ -267,17 +273,19 @@ la lectura de caché cuenta al 10 %. Si se acaba, el agente ya no se despierta.
 
 ### Calibración con las estrategias de base
 
-Resultado de `python -m scavengers.evaluar --semillas 10 --dias 30`:
+Resultado de `python -m scavengers.evaluar --semillas 10 --dias 30`, con los valores por defecto
+(3 despertares por día, 6 reglas). Como sobreactuar ya no puede despertarse cada hora, alimenta cada
+hora con una regla:
 
 | jugador | puntaje | tensión | % seguro | acciones | despertares | vivas | ganó |
 |---|---|---|---|---|---|---|---|
-| nunca | −0,673 | 0,382 | 63 | 0 | 107 | 1/10 | 0/10 |
-| termostato | −0,053 | 0,040 | 94 | 32 | 88 | 10/10 | 10/10 |
-| sobreactuar | −0,681 | 0,360 | 76 | 480 | 480 | 1/10 | 0/10 |
+| nunca | −0,673 | 0,382 | 63 | 0 | 83 | 1/10 | 0/10 |
+| termostato | −0,054 | 0,040 | 94 | 33 | 75 | 10/10 | 10/10 |
+| sobreactuar | −0,746 | 0,394 | 77 | 810 | 90 | 1/10 | 0/10 |
 
 Cómo elegí los λ:
 
-- **λ_acc = 0,01:** las acciones del termostato (entre 0,4 y 1,2 de tamaño por día) le cuestan entre el 10 y el 20 % de su puntaje; las de sobreactuar (4,8 por día) cuestan más que toda su tensión. En un mundo en calma, sobreactuar pierde contra no hacer nada (−0,08 contra −0,04).
+- **λ_acc = 0,01:** las acciones del termostato (entre 0,4 y 1,2 de tamaño por día) le cuestan entre el 10 y el 20 % de su puntaje; las de sobreactuar (unos 8 por día) cuestan más que toda su tensión. En un mundo en calma, sobreactuar pierde contra no hacer nada (−0,12 contra −0,04).
 - **λ_eco = 0,1:** el término del ecosistema pesa parecido a la tensión: para el termostato agrega entre 0,001 y 0,012; para quien no hace nada, entre 0,03 y 0,1.
 - **Castigo por muerte = 0,25:** del orden de la tensión media de quien no hace nada. Una muerte ya suma D máximo por el resto de la partida, así que el castigo fijo no necesita ser enorme.
 
@@ -346,10 +354,24 @@ La API de Anthropic se cobra aparte del plan de Claude. La clave nunca va en el 
 ### Menos despertares por día
 
 `--despertares-por-dia N` pone un tope de despertares por día de juego para todos los jugadores
-(por defecto 16). El chequeo periódico de cada 12 h también cuenta. Cuando se agota, lo que pasa no
+(por defecto 3, como eligió Ale después de las primeras partidas). El chequeo periódico de cada 12 h
+también cuenta. Cuando se agota, lo que pasa no
 se pierde: los motivos esperan y llegan juntos en el primer despertar del día siguiente, marcados con
 cuántas horas hace que pasaron. Mientras tanto solo actúan las reglas automáticas del agente. Cada
 mensaje de despertar dice cuántos despertares le quedan ese día.
+
+Primeras partidas de Haiku con la semilla 0 (30 días), antes de ajustar las instrucciones:
+
+| tope por día | despertares | acciones | puntaje | US$ |
+|---|---|---|---|---|
+| 16 | 129 | 37 | −0,056 | 0,046 |
+| 3 | 74 | 267 | −0,098 | 0,029 |
+| 2 | 60 | 185 | −0,084 | 0,023 |
+
+Con menos despertares gastó menos, pero actuó mucho más: el costo de sus acciones bajó el puntaje.
+Por eso las instrucciones ahora le piden calma y paciencia: preferir reglas para lo que se repite,
+revisar si sus reglas disparan de más, actuar con poco y dejar que el efecto llegue. No le dicen qué
+reglas poner ni con qué umbrales; eso lo tiene que descubrir.
 
 Para comparar topes con la misma semilla, guardando cada corrida aparte:
 
