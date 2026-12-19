@@ -26,6 +26,7 @@
 #   FPS         cuadros por segundo (por defecto 30)
 #   VIDEO_KBPS  por defecto 6000 en 1080 y 4000 en 720 (mínimos de YouTube: 5000 y 3000)
 #   NAVEGADOR   ruta de Chromium o Chrome, si no lo encuentra solo
+#   NAVEGADOR_EXTRA  opciones de más para Chromium (en el contenedor: --no-sandbox)
 set -euo pipefail
 
 URL_VISOR="${URL_VISOR:-http://127.0.0.1:8765/?vivo&transmision&gl=0&rotar=20}"
@@ -67,7 +68,8 @@ limpiar() {
   for pid in "${PIDS[@]}"; do kill "$pid" 2>/dev/null || true; done
   rm -rf "$PERFIL"
 }
-trap limpiar EXIT INT TERM
+trap limpiar EXIT
+trap 'exit 0' INT TERM   # al parar (systemd o docker), salir del bucle y limpiar
 
 # 1. Pantalla virtual de 1920×1080 (si quedó un candado de una corrida anterior, se borra).
 pgrep -f "Xvfb $PANTALLA" >/dev/null || rm -f "/tmp/.X${PANTALLA#:}-lock"
@@ -91,7 +93,7 @@ fi
 # 3. El visor en Chromium, a pantalla completa, con sonido sin tener que hacer clic.
 "$NAVEGADOR" --kiosk --no-first-run --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
   --disable-dev-shm-usage --hide-scrollbars --autoplay-policy=no-user-gesture-required \
-  --disable-gpu --no-default-browser-check --disable-features=Translate,MediaRouter \
+  --disable-gpu --no-default-browser-check --disable-features=Translate,MediaRouter ${NAVEGADOR_EXTRA:-} \
   --window-position=0,0 --window-size=1920,1080 --user-data-dir="$PERFIL" "$URL_VISOR" >/dev/null 2>&1 &
 PIDS+=($!)
 sleep 8
@@ -120,5 +122,5 @@ echo "Transmitiendo $URL_VISOR a YouTube en ${SALIDA}p${FPS} a ${VIDEO_KBPS} kbp
 while true; do
   ffmpeg -hide_banner -loglevel warning "${ENTRADA[@]}" "${CODIFICAR[@]}" -f flv "$RTMP/$YOUTUBE_CLAVE" || true
   echo "$(date '+%F %T') ffmpeg se cortó; reintento en 10 s" >&2
-  sleep 10
+  sleep 10 & wait $!   # así una orden de parar no espera los 10 s
 done

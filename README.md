@@ -1033,6 +1033,30 @@ sirve igual que un servidor. Hace falta un procesador de 4 núcleos para 1080p (
    instalador además hace que no se duerma nunca, ni con la tapa cerrada.
 6. Desde la Mac podés manejarla con `ssh tu-usuario@IP-de-la-compu` (la IP la muestra `ip -br a`).
 
+**D. Oracle Cloud gratis (Always Free).** Una máquina ARM con 2 núcleos y 12 GB, gratis, que
+alcanza para 720p. Incluye 10 TB por mes de tráfico de salida (la transmisión en 720p usa unos
+1,3 TB). Oracle solo ofrece Ubuntu y Oracle Linux, así que el instalador arma un contenedor Docker
+con Debian 13 adentro; el resto es igual. Datos leídos el 19/12/2026 en la documentación de Oracle.
+
+1. Creá la cuenta en [oracle.com/cloud/free](https://www.oracle.com/cloud/free/). Pide una tarjeta de
+   crédito para verificar (Oracle dice que no la cobra). La **región de origen** que elijas queda
+   fija y las máquinas gratis solo se pueden crear ahí: elegí la más cercana.
+2. Menú → Compute → Instances → **Create instance**.
+   - Image: **Canonical Ubuntu 24.04**.
+   - Shape: Change shape → Ampere → **VM.Standard.A1.Flex**, 2 OCPU y 12 GB. Tiene que decir
+     "Always Free-eligible".
+   - Networking: dejá que cree la red nueva, con IP pública.
+   - SSH keys: **Generate a key pair** y bajá la clave privada (`ssh-key-….key`).
+   - Create. Si dice "Out of capacity", probá otro "availability domain" o más tarde.
+3. Cuando quede en verde, copiá la "Public IP address". Desde la Mac:
+   `chmod 600 ~/Downloads/ssh-key-*.key && ssh -i ~/Downloads/ssh-key-*.key ubuntu@IP-PÚBLICA`
+4. Ahí, la misma línea de instalación de arriba. No hay que abrir puertos: la transmisión solo sale.
+5. `sudo nano /etc/scavengers/youtube.env`, completá `YOUTUBE_CLAVE=` y `sudo systemctl restart scavengers-docker`.
+   Para ver cómo va: `journalctl -u scavengers-docker -f`.
+
+Oracle recupera las máquinas gratis que pasan 7 días casi sin usar procesador, red ni memoria; esta
+transmisión las usa todo el tiempo, así que no debería pasar.
+
 **B. OBS en tu Mac.** Sin servidor, pero la Mac tiene que quedar prendida y sin dormir.
 
 1. `python -m scavengers.perpetuo --retomar`

@@ -1,0 +1,7 @@
+.git
+.venv
+mundo
+**/__pycache__
+*.pickle
+*.mp4
+*.egg-info
