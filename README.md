@@ -1,6 +1,8 @@
 # SCAVENGERS
 
-Un terrario simulado con una criatura adentro, pensado como banco de pruebas para agentes de IA.
+Terrario simulado con química y física reales (relieve, ciclo del nitrógeno, oxígeno, pH) y tres mundos: colonia fija, pulgas de agua (Daphnia) que se reproducen y cianobacterias. Banco de pruebas para agentes de IA, con visor web en vivo y música generativa.
+
+Lo que hay hoy en el código: un terrario con una sola criatura, como banco de pruebas para agentes de IA.
 El agente cuida el ambiente y la criatura, pero no ve lo que siente la criatura: lo tiene que deducir
 de cómo se mueve. Gana quien la mantiene bien con pocas intervenciones y pocos tokens. Las personas
 miran la partida sin poder tocarla.
