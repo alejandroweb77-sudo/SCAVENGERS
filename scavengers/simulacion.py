@@ -138,8 +138,8 @@ class Simulacion:
     def tocar_suave(self) -> dict:
         respuesta = self.criatura.tocar_suave()
         self.ultimo_toque = respuesta
-        return {**self._registrar({"accion": "tocar_suave", "tamano": 0.2, "listo_en_ticks": 1}),
-                "respuesta": respuesta}
+        return self._registrar({"accion": "tocar_suave", "tamano": 0.2, "listo_en_ticks": 1,
+                                "respuesta": respuesta})
 
     # ------------------------------------------------------------------ lo que se ve
     def estado_oculto(self) -> dict:

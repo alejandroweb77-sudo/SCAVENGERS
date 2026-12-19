@@ -1,0 +1,108 @@
+"""Juega partidas de evaluación y arma la tabla de resultados.
+
+    python -m scavengers.evaluar --semillas 10 --dias 30
+
+Corre en paralelo (un proceso por núcleo). Cada jugador juega las mismas
+semillas, con las mismas perturbaciones.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+from statistics import mean
+
+from .config import Config
+from .jugadores import JUGADORES, crear
+from .partida import jugar
+
+
+def _una(args: tuple) -> dict:
+    semilla, nombre, dias, perturbaciones, carpeta = args
+    registro = Path(carpeta) / f"{nombre}_semilla{semilla}.jsonl" if carpeta else None
+    return jugar(semilla, crear(nombre), dias=dias, config=Config(perturbaciones=perturbaciones),
+                 registro=registro)
+
+
+def evaluar(jugadores: list[str], semillas: list[int], dias: float = 30, perturbaciones: bool = True,
+            carpeta: str | None = None, procesos: int | None = None) -> list[dict]:
+    trabajos = [(s, j, dias, perturbaciones, carpeta) for s in semillas for j in jugadores]
+    if carpeta:
+        Path(carpeta).mkdir(parents=True, exist_ok=True)
+    if procesos == 1:
+        return [_una(t) for t in trabajos]
+    with ProcessPoolExecutor(max_workers=procesos) as ex:
+        return list(ex.map(_una, trabajos))
+
+
+def tabla(resultados: list[dict]) -> str:
+    jugadores = list(dict.fromkeys(r["jugador"] for r in resultados))
+    semillas = sorted({r["semilla"] for r in resultados})
+    por = {(r["jugador"], r["semilla"]): r for r in resultados}
+    ganadas = {j: 0 for j in jugadores}
+    for s in semillas:
+        mejor = max(jugadores, key=lambda j: por[(j, s)]["puntaje"])
+        ganadas[mejor] += 1
+    cols = ["jugador", "puntaje", "tensión", "% seguro", "acciones", "despertares", "tokens", "US$", "vivas",
+            "ganó"]
+    filas = []
+    for j in jugadores:
+        rs = [por[(j, s)] for s in semillas]
+        filas.append([
+            j,
+            f"{mean(r['puntaje'] for r in rs):+.3f}",
+            f"{mean(r['tension_media'] for r in rs):.3f}",
+            f"{mean(r['pct_seguro'] for r in rs):.0f}",
+            f"{mean(r['acciones'] for r in rs):.0f}",
+            f"{mean(r['despertares'] for r in rs):.0f}",
+            f"{mean(r['tokens'] for r in rs):.0f}",
+            f"{mean(r['dolares'] for r in rs):.2f}",
+            f"{sum(r['sobrevivio'] for r in rs)}/{len(rs)}",
+            f"{ganadas[j]}/{len(semillas)}",
+        ])
+    anchos = [max(len(str(x)) for x in col) for col in zip(cols, *filas)]
+    linea = lambda f: "  ".join(str(x).ljust(a) for x, a in zip(f, anchos))
+    return "\n".join([linea(cols), linea(["-" * a for a in anchos])] + [linea(f) for f in filas])
+
+
+def _semillas(texto: str) -> list[int]:
+    """"10" = semillas 0 a 9; "3-7" = 3 a 7; "1,4,9" = esas."""
+    if "," in texto:
+        return [int(x) for x in texto.split(",")]
+    if "-" in texto:
+        a, b = texto.split("-")
+        return list(range(int(a), int(b) + 1))
+    return list(range(int(texto)))
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="python -m scavengers.evaluar",
+                                description="Partidas de evaluación: mismas semillas para todos los jugadores.")
+    p.add_argument("--jugadores", nargs="+", default=list(JUGADORES), choices=list(JUGADORES))
+    p.add_argument("--semillas", default="10", help='"10" = 0 a 9; "3-7"; "1,4,9" (por defecto 10)')
+    p.add_argument("--dias", type=float, default=30, help="días de juego por partida (por defecto 30)")
+    p.add_argument("--sin-perturbaciones", action="store_true", help="mundo en calma, para calibrar")
+    p.add_argument("--registro", metavar="CARPETA", help="guarda un JSONL por partida en esa carpeta")
+    p.add_argument("--procesos", type=int, default=os.cpu_count(), help="procesos en paralelo")
+    p.add_argument("--detalle", action="store_true", help="una línea por partida, además de la tabla")
+    a = p.parse_args(argv)
+
+    semillas = _semillas(a.semillas)
+    print(f"{len(a.jugadores)} jugadores × {len(semillas)} semillas × {a.dias:g} días"
+          f"{' sin perturbaciones' if a.sin_perturbaciones else ''}...\n", flush=True)
+    rs = evaluar(a.jugadores, semillas, a.dias, not a.sin_perturbaciones, a.registro, a.procesos)
+    if a.detalle:
+        for r in rs:
+            print(f"semilla {r['semilla']:>3}  {r['jugador']:<12} puntaje {r['puntaje']:+.3f}  "
+                  f"tensión {r['tension_media']:.3f}  eco {r['termino_eco']:.2f}  "
+                  f"acciones {r['acciones']:>4}  {'viva' if r['sobrevivio'] else 'murió'}")
+        print()
+    print(tabla(rs))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

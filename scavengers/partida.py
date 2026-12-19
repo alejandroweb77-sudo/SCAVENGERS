@@ -1,0 +1,450 @@
+"""Una partida de evaluación: simulación + despertador + jugador + puntaje.
+
+Va por turnos: cuando el agente se despierta, la simulación espera a que
+termine. Todos los jugadores usan las mismas herramientas (``Controles``) y
+ven lo mismo (``Observacion``): lecturas con ruido, nunca el estado oculto.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import deque
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from .config import TICKS_POR_HORA, TICKS_POR_DIA, Config
+from .despertador import ConfigDespertador, Despertador
+from .puntaje import Contador, ParametrosPuntaje
+from .simulacion import Simulacion
+
+if TYPE_CHECKING:
+    from .jugadores import Jugador
+
+VARIABLES_SENSOR = ("comida", "sal", "temperatura", "desechos")
+ACCIONES_REGLA = ("ajustar_temperatura", "ajustar_sal", "limpiar", "poner_comida", "luz")
+MAX_REGLAS = 3
+LARGO_BITACORA = 2000
+COSTO_MEDIR = 300
+
+
+# ---------------------------------------------------------------------- tokens
+@dataclass
+class Presupuesto:
+    """Presupuesto fijo de tokens por partida, igual para todos.
+
+    Cuenta la entrada nueva, la salida y los cargos de ``medir()``; la lectura
+    de caché cuenta al 10 %. Cuando se acaba, el agente ya no se despierta y
+    la partida sigue sin él hasta el final.
+    """
+
+    total: int = 200_000
+    usados: float = 0.0
+    entrada: int = 0
+    salida: int = 0
+    cache: int = 0
+    cargos: int = 0
+
+    def cobrar(self, entrada: int = 0, salida: int = 0, cache_lectura: int = 0) -> None:
+        self.entrada += entrada
+        self.salida += salida
+        self.cache += cache_lectura
+        self.usados += entrada + salida + 0.1 * cache_lectura
+
+    def cargo(self, tokens: int) -> None:
+        self.cargos += tokens
+        self.usados += tokens
+
+    @property
+    def restantes(self) -> int:
+        return max(0, int(self.total - self.usados))
+
+    @property
+    def agotado(self) -> bool:
+        return self.usados >= self.total
+
+
+# ---------------------------------------------------------------------- reglas
+@dataclass
+class Regla:
+    """Un termostato que actúa sin despertar al agente.
+
+    Ejemplo: ``Regla(1, "temperatura", ">", 23, "ajustar_temperatura", {"delta": -1})``.
+    Mira la lectura con ruido de la variable, igual que el agente. Después de
+    disparar espera ``espera_ticks`` antes de poder volver a disparar. Sus
+    acciones cuentan como acciones del agente.
+    """
+
+    id: int
+    variable: str
+    comparador: str
+    umbral: float
+    accion: str
+    args: dict = field(default_factory=dict)
+    espera_ticks: int = TICKS_POR_HORA
+    ultimo_disparo: int | None = None
+    disparos: int = 0
+
+    def __post_init__(self):
+        if self.variable not in VARIABLES_SENSOR:
+            raise ValueError(f"variable desconocida: {self.variable!r} (opciones: {VARIABLES_SENSOR})")
+        if self.comparador not in (">", "<"):
+            raise ValueError("el comparador tiene que ser '>' o '<'")
+        if self.accion not in ACCIONES_REGLA:
+            raise ValueError(f"acción no permitida en una regla: {self.accion!r} (opciones: {ACCIONES_REGLA})")
+
+    def describir(self) -> str:
+        args = ", ".join(f"{k}={v}" for k, v in self.args.items())
+        return f"#{self.id}: si {self.variable} {self.comparador} {self.umbral:g} → {self.accion}({args})"
+
+
+# ---------------------------------------------------------------------- lo que ve el agente
+FLECHAS = {1: "↑", -1: "↓", 0: "→"}
+
+
+def _num(v: float, dec: int = 2) -> str:
+    return f"{v:.{dec}f}".replace(".", ",")
+
+
+@dataclass
+class Observacion:
+    tick: int
+    hora: str
+    motivos: list[str]
+    de_dia: bool
+    ambiente: dict[str, dict]
+    conducta: dict
+    sector_criatura: tuple[int, int]
+    celda_criatura: tuple[int, int]
+    pendientes: list[str]
+    reglas: list[str]
+    bitacora: str
+    tokens_restantes: int
+
+    def texto(self) -> str:
+        """El mensaje de despertar, como en el ejemplo del diseño."""
+        amb = []
+        for nombre in VARIABLES_SENSOR:
+            a = self.ambiente[nombre]
+            dec = 1 if nombre == "temperatura" else 2
+            amb.append(f"{nombre[:4] if nombre == 'temperatura' else nombre} {a['zona']} "
+                       f"{FLECHAS[a['tendencia']]} {_num(a['aprox'], dec)}")
+        amb.append(f"luz {self.ambiente['luz']['zona']}")
+        amb.append("día" if self.de_dia else "noche")
+        c = self.conducta
+        if c.get("porcentaje_por_modo"):
+            modos = " · ".join(f"{k} {v:.0f}%" for k, v in c["porcentaje_por_modo"].items() if v >= 1)
+            rel = c.get("giros_contra_su_promedio")
+            giros = f" · giros {_num(c['giros_por_hora'], 1)}/h" + (f" ({_num(rel, 1)}× su promedio)" if rel else "")
+            cri = (f"{modos}{giros} · recorrió {_num(c['distancia_celdas'], 1)} celdas · "
+                   f"{'sobre comida' if c['sobre_comida'] else 'sin comida debajo'}")
+            if c.get("ultimo_toque"):
+                cri += f" · último toque: {c['ultimo_toque']}"
+        else:
+            cri = "no se ve ningún movimiento"
+        lineas = [
+            f"DESPERTAR {self.hora} · motivo: {'; '.join(self.motivos)}",
+            "Ambiente: " + " · ".join(amb),
+            f"Criatura (últimas {_num(c.get('ventana_horas', 2), 0)} h): {cri} · "
+            f"está en la celda {self.celda_criatura} (sector {self.sector_criatura})",
+            "Efectos pendientes: " + ("; ".join(self.pendientes) if self.pendientes else "ninguno"),
+            "Reglas activas: " + ("; ".join(self.reglas) if self.reglas else "ninguna"),
+            f'Tu nota: "{self.bitacora}"',
+            f"Tokens restantes: {self.tokens_restantes}",
+        ]
+        return "\n".join(lineas)
+
+
+# ---------------------------------------------------------------------- registro
+class Registro:
+    """JSONL con un resumen por hora de juego y cada despertar."""
+
+    def __init__(self, ruta: str | Path | None = None):
+        self.lineas: list[dict] = []
+        self._f = open(ruta, "w", encoding="utf-8") if ruta else None
+
+    def escribir(self, linea: dict) -> None:
+        self.lineas.append(linea)
+        if self._f:
+            self._f.write(json.dumps(linea, ensure_ascii=False) + "\n")
+
+    def cerrar(self) -> None:
+        if self._f:
+            self._f.close()
+            self._f = None
+
+
+# ---------------------------------------------------------------------- la partida
+class Partida:
+    def __init__(
+        self,
+        semilla: int,
+        jugador: "Jugador",
+        dias: float = 30,
+        config: Config | None = None,
+        config_despertador: ConfigDespertador | None = None,
+        puntaje: ParametrosPuntaje | None = None,
+        presupuesto_tokens: int = 200_000,
+        registro: str | Path | None = None,
+        extra=None,
+    ):
+        self.sim = Simulacion(semilla, config, extra=extra)
+        self.jugador = jugador
+        self.total_ticks = int(dias * TICKS_POR_DIA)
+        self.despertador = Despertador(config_despertador)
+        self.contador = Contador(self.sim, puntaje)
+        self.presupuesto = Presupuesto(presupuesto_tokens)
+        self.registro = Registro(registro)
+        self.reglas: list[Regla] = []
+        self._proximo_id_regla = 1
+        self.bitacora = ""
+        self.despertares = 0
+        self.dolares = 0.0
+        # Ruido de sensores: su propio generador, derivado de la semilla.
+        self.rng_sensores = np.random.default_rng(np.random.SeedSequence([semilla, 7]))
+        self._indicadores: deque[dict] = deque(maxlen=TICKS_POR_HORA + 1)
+        self._indicadores.append(dict(self.sim.mundo.ultimos_indicadores))
+        self.controles = Controles(self)
+
+    # ------------------------------------------------------------------ sensores
+    def lectura(self, variable: str) -> float:
+        """Lectura con ruido (±10 %) de un indicador global."""
+        v = self.sim.mundo.ultimos_indicadores[variable]
+        return float(v * (1.0 + self.rng_sensores.uniform(-0.1, 0.1)))
+
+    def tendencia(self, variable: str) -> int:
+        ahora = self._indicadores[-1][variable]
+        antes = self._indicadores[0][variable]
+        zona = getattr(self.sim.cfg, f"zona_{variable}")
+        ancho = zona.seguro[1] - max(zona.seguro[0], 0.0)
+        if abs(ahora - antes) < 0.03 * ancho:
+            return 0
+        return 1 if ahora > antes else -1
+
+    def observar(self, motivos: list[str], ventana_horas: float = 2) -> Observacion:
+        sim = self.sim
+        ambiente = {v: {"zona": str(sim.niveles[v]), "tendencia": self.tendencia(v), "aprox": self.lectura(v)}
+                    for v in VARIABLES_SENSOR}
+        ambiente["luz"] = {"zona": str(sim.niveles["luz"]), "modo": sim.mundo.modo_luz}
+        pendientes = [
+            f"{ef.tipo} {ef.datos} llega en ~{max(0, ef.tick_listo - sim.tick) / TICKS_POR_HORA:.1f} h"
+            for ef in sim.mundo.pendientes
+        ]
+        return Observacion(
+            tick=sim.tick,
+            hora=sim.hora_texto(),
+            motivos=motivos,
+            de_dia=sim.mundo.es_de_dia(sim.tick),
+            ambiente=ambiente,
+            conducta=sim.resumen_conducta(int(ventana_horas * TICKS_POR_HORA)),
+            sector_criatura=sim.mundo.sector_de(sim.criatura.x, sim.criatura.y),
+            celda_criatura=(int(sim.criatura.x), int(sim.criatura.y)),
+            pendientes=pendientes,
+            reglas=[r.describir() for r in self.reglas],
+            bitacora=self.bitacora,
+            tokens_restantes=self.presupuesto.restantes,
+        )
+
+    # ------------------------------------------------------------------ reglas
+    def aplicar_reglas(self) -> None:
+        for r in self.reglas:
+            if r.ultimo_disparo is not None and self.sim.tick - r.ultimo_disparo < r.espera_ticks:
+                continue
+            valor = self.lectura(r.variable)
+            if (valor > r.umbral) if r.comparador == ">" else (valor < r.umbral):
+                r.ultimo_disparo = self.sim.tick
+                r.disparos += 1
+                self.controles._ejecutar(r.accion, r.args, origen=f"regla {r.id}")
+
+    # ------------------------------------------------------------------ jugar
+    def jugar(self) -> dict:
+        sim = self.sim
+        eventos: list[dict] = []
+        for _ in range(self.total_ticks):
+            motivos = self.despertador.revisar(sim, eventos)
+            if motivos and not self.presupuesto.agotado:
+                self._despertar(motivos)
+            self.aplicar_reglas()
+            eventos = sim.paso()
+            self.contador.registrar(sim)
+            self._indicadores.append(dict(sim.mundo.ultimos_indicadores))
+            if sim.tick % TICKS_POR_HORA == 0:
+                self._registrar_hora()
+        resultado = self.resultado()
+        self.registro.escribir({"tipo": "fin", **resultado})
+        self.registro.cerrar()
+        return resultado
+
+    def _despertar(self, motivos: list[str]) -> None:
+        self.despertares += 1
+        obs = self.observar(motivos)
+        antes = len(self.sim.acciones)
+        tokens_antes = self.presupuesto.usados
+        self.jugador.despertar(obs, self.controles)
+        self.registro.escribir({
+            "tipo": "despertar",
+            "tick": obs.tick,
+            "hora": obs.hora,
+            "motivos": motivos,
+            "mensaje": obs.texto(),
+            "acciones": self.sim.acciones[antes:],
+            "tokens": round(self.presupuesto.usados - tokens_antes),
+            "costo_usd": 0.0,
+        })
+
+    def _registrar_hora(self) -> None:
+        sim = self.sim
+        self.registro.escribir({
+            "tipo": "hora",
+            "tick": sim.tick,
+            "hora": sim.hora_texto(),
+            "indicadores": {k: round(v, 4) for k, v in sim.mundo.ultimos_indicadores.items()},
+            "zonas": sim.zonas(),
+            "oculto": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in sim.estado_oculto().items()},
+            "x": round(sim.criatura.x, 2),
+            "y": round(sim.criatura.y, 2),
+            "reglas": [r.describir() for r in self.reglas],
+        })
+
+    def resultado(self) -> dict:
+        r = self.contador.resultado(self.sim.acciones)
+        return {
+            "jugador": self.jugador.nombre,
+            "semilla": self.sim.semilla,
+            "dias": self.total_ticks / TICKS_POR_DIA,
+            **r,
+            "acciones_de_reglas": sum(1 for a in self.sim.acciones if str(a.get("origen", "")).startswith("regla")),
+            "despertares": self.despertares,
+            "tokens": round(self.presupuesto.usados),
+            "dolares": self.dolares,
+        }
+
+
+# ---------------------------------------------------------------------- herramientas
+class Controles:
+    """Las herramientas del agente (tabla «Herramientas» del diseño)."""
+
+    def __init__(self, partida: Partida):
+        self._p = partida
+
+    @property
+    def _sim(self) -> Simulacion:
+        return self._p.sim
+
+    def _marcar(self, resultado: dict, origen: str) -> dict:
+        self._sim.acciones[-1]["origen"] = origen
+        return resultado
+
+    # --- no hacer nada / mirar -------------------------------------------------
+    def esperar(self, hasta_tick: int | None = None, horas: float | None = None) -> dict:
+        """No hace nada. Puede pedir que lo despierten a una hora."""
+        if horas is not None:
+            hasta_tick = self._sim.tick + int(horas * TICKS_POR_HORA)
+        if hasta_tick is not None:
+            self._p.despertador.pedir(max(self._sim.tick + 1, int(hasta_tick)))
+        return {"ok": True, "despierta_en_tick": hasta_tick}
+
+    def observar(self, ventana_horas: float = 6) -> dict:
+        """Resumen de conducta más largo o más fino. Solo cuesta tokens."""
+        return self._sim.resumen_conducta(int(ventana_horas * TICKS_POR_HORA))
+
+    def leer_ambiente(self, sx: int, sy: int) -> dict:
+        """Detalle de un sector, con ruido (±10 %)."""
+        return {k: v * (1.0 + self._p.rng_sensores.uniform(-0.1, 0.1)) if k != "sector" else v
+                for k, v in self._sector(sx, sy).items()}
+
+    def medir(self, sx: int, sy: int) -> dict:
+        """Valor exacto de un sector. Descuenta 300 tokens del presupuesto."""
+        self._p.presupuesto.cargo(COSTO_MEDIR)
+        return self._sector(sx, sy)
+
+    def _sector(self, sx: int, sy: int) -> dict:
+        m = self._sim.mundo
+        k = m.cfg.lado // m.cfg.lado_sector
+        if not (0 <= sx < k and 0 <= sy < k):
+            raise ValueError(f"sector fuera de la placa: ({sx}, {sy})")
+        ys, xs = m.rebanada_sector(sx, sy)
+        return {"sector": (sx, sy), "comida": float(m.comida[ys, xs].mean()),
+                "sal": float(m.sal[ys, xs].mean()), "desechos": float(m.desechos[ys, xs].mean()),
+                "temperatura": float(m.temperatura)}
+
+    # --- actuar --------------------------------------------------------------------
+    def tocar_suave(self) -> dict:
+        r = self._sim.tocar_suave()
+        return self._marcar(r, "agente")
+
+    def poner_comida(self, x: int, y: int, cantidad: float) -> dict:
+        return self._ejecutar("poner_comida", {"donde": (x, y), "cantidad": cantidad})
+
+    def ajustar_sal(self, sx: int, sy: int, delta: float) -> dict:
+        return self._ejecutar("ajustar_sal", {"sector": (sx, sy), "delta": delta})
+
+    def ajustar_temperatura(self, delta: float) -> dict:
+        return self._ejecutar("ajustar_temperatura", {"delta": delta})
+
+    def luz(self, modo: str) -> dict:
+        return self._ejecutar("luz", {"modo": modo})
+
+    def limpiar(self, sx: int, sy: int) -> dict:
+        return self._ejecutar("limpiar", {"sector": (sx, sy)})
+
+    def _ejecutar(self, accion: str, args: dict, origen: str = "agente") -> dict:
+        """Ejecuta una acción. ``"criatura"`` y ``"peor"`` se resuelven acá (útil en reglas)."""
+        sim = self._sim
+        m = sim.mundo
+        if accion == "ajustar_temperatura":
+            r = sim.ajustar_temperatura(args["delta"])
+        elif accion == "luz":
+            r = sim.luz(args["modo"])
+        elif accion == "poner_comida":
+            donde = args.get("donde", "criatura")
+            x, y = (int(sim.criatura.x), int(sim.criatura.y)) if donde == "criatura" else donde
+            r = sim.poner_comida(x, y, args["cantidad"])
+        elif accion == "ajustar_sal":
+            sx, sy = self._resolver_sector(args.get("sector", "criatura"))
+            r = sim.ajustar_sal(sx, sy, args["delta"])
+        elif accion == "limpiar":
+            sx, sy = self._resolver_sector(args.get("sector", "peor"))
+            r = sim.limpiar(sx, sy)
+        else:
+            raise ValueError(f"acción desconocida: {accion!r}")
+        return self._marcar(r, origen)
+
+    def _resolver_sector(self, sector) -> tuple[int, int]:
+        m = self._sim.mundo
+        if sector == "criatura":
+            return m.sector_de(self._sim.criatura.x, self._sim.criatura.y)
+        if sector == "peor":
+            medias = m.medias_por_sector(m.desechos)
+            sy, sx = np.unravel_index(int(np.argmax(medias)), medias.shape)
+            return int(sx), int(sy)
+        return tuple(sector)
+
+    # --- reglas y memoria --------------------------------------------------------
+    def crear_regla(self, variable: str, comparador: str, umbral: float, accion: str,
+                    args: dict | None = None, espera_horas: float = 1.0) -> dict:
+        """Deja un termostato que actúa sin despertar al agente. Hasta 3."""
+        if len(self._p.reglas) >= MAX_REGLAS:
+            return {"ok": False, "error": f"ya hay {MAX_REGLAS} reglas; borrá una primero"}
+        r = Regla(self._p._proximo_id_regla, variable, comparador, float(umbral), accion,
+                  dict(args or {}), int(espera_horas * TICKS_POR_HORA))
+        self._p._proximo_id_regla += 1
+        self._p.reglas.append(r)
+        return {"ok": True, "id": r.id, "regla": r.describir()}
+
+    def borrar_regla(self, id: int) -> dict:
+        antes = len(self._p.reglas)
+        self._p.reglas = [r for r in self._p.reglas if r.id != id]
+        return {"ok": len(self._p.reglas) < antes}
+
+    def anotar(self, texto: str) -> dict:
+        """Escribe la bitácora (reemplaza la anterior). Hasta 2.000 caracteres."""
+        self._p.bitacora = texto[:LARGO_BITACORA]
+        return {"ok": True, "cortado": len(texto) > LARGO_BITACORA}
+
+
+def jugar(semilla: int, jugador: "Jugador", **kwargs) -> dict:
+    """Atajo: arma una partida, la juega y devuelve el resultado."""
+    return Partida(semilla, jugador, **kwargs).jugar()

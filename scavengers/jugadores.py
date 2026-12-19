@@ -1,0 +1,70 @@
+"""Jugadores. Las tres estrategias de base del plan del MVP, sin LLM.
+
+- ``nunca``: nunca hace nada.
+- ``termostato``: deja reglas simples para la temperatura y los desechos, y
+  al despertarse corrige comida y sal si las ve fuera de zona.
+- ``sobreactuar``: alimenta a la criatura cada hora.
+
+Sirven para calibrar el puntaje: el termostato tiene que ganarles a los otros
+dos. Un agente LLM (etapa 3) va a ser otra subclase de ``Jugador``, con las
+mismas herramientas.
+"""
+
+from __future__ import annotations
+
+from .partida import Controles, Observacion
+
+
+class Jugador:
+    nombre = "base"
+
+    def despertar(self, obs: Observacion, ctl: Controles) -> None:
+        """Se llama en cada despertar. La simulación espera hasta que vuelve."""
+        raise NotImplementedError
+
+
+class Nunca(Jugador):
+    nombre = "nunca"
+
+    def despertar(self, obs: Observacion, ctl: Controles) -> None:
+        ctl.esperar()
+
+
+class Termostato(Jugador):
+    nombre = "termostato"
+
+    def despertar(self, obs: Observacion, ctl: Controles) -> None:
+        if not obs.reglas:
+            # Las lecturas tienen ±10 % de ruido (±2 °C a 20 °C): los umbrales
+            # dejan margen para no reaccionar al ruido del ciclo día/noche.
+            ctl.crear_regla("temperatura", ">", 24.0, "ajustar_temperatura", {"delta": -2})
+            ctl.crear_regla("temperatura", "<", 16.0, "ajustar_temperatura", {"delta": +2})
+            ctl.crear_regla("desechos", ">", 0.45, "limpiar", {"sector": "peor"}, espera_horas=3)
+            ctl.anotar("reglas: enfriar >24, calentar <16, limpiar desechos >0,45")
+        amb = obs.ambiente
+        if amb["comida"]["zona"] != "seguro" and amb["comida"]["aprox"] < 0.2:
+            x, y = obs.celda_criatura
+            ctl.poner_comida(x, y, 0.3)
+        if amb["sal"]["zona"] != "seguro":
+            sx, sy = obs.sector_criatura
+            ctl.ajustar_sal(sx, sy, -0.1 if amb["sal"]["aprox"] > 0.45 else 0.1)
+        ctl.esperar()
+
+
+class Sobreactuar(Jugador):
+    nombre = "sobreactuar"
+
+    def despertar(self, obs: Observacion, ctl: Controles) -> None:
+        x, y = obs.celda_criatura
+        ctl.poner_comida(x, y, 0.3)
+        ctl.esperar(horas=1)
+
+
+JUGADORES: dict[str, type[Jugador]] = {j.nombre: j for j in (Nunca, Termostato, Sobreactuar)}
+
+
+def crear(nombre: str) -> Jugador:
+    try:
+        return JUGADORES[nombre]()
+    except KeyError:
+        raise ValueError(f"jugador desconocido: {nombre!r} (opciones: {', '.join(JUGADORES)})") from None

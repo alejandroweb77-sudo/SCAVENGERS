@@ -5,24 +5,33 @@ El agente cuida el ambiente y la criatura, pero no ve lo que siente la criatura:
 de cómo se mueve. Gana quien la mantiene bien con pocas intervenciones y pocos tokens. Las personas
 miran la partida sin poder tocarla.
 
-## Estado: etapa 1 de 5
+## Estado: etapas 1 y 2 de 5
 
-Esta versión es **la etapa 1 del plan del MVP: el simulador, sin LLM**. Incluye:
+**Etapa 1, el simulador sin LLM:**
 
 - la placa de 32×32 con comida, sal, desechos, temperatura y luz, que evoluciona sola;
 - las zonas seguro / riesgo / colapso de cada variable, con histéresis;
 - la criatura con su estado oculto (energía, sal interna, cansancio, estrés, salud) y sus seis modos de conducta;
 - perturbaciones con semilla (ola de calor, plaga, evaporación, contaminación);
 - las intervenciones sobre el mundo (poner comida, ajustar sal y temperatura, luz, limpiar, tocar), con sus límites y efectos que tardan;
-- el resumen de conducta observable, que es lo que verá el agente;
 - guardar y retomar una partida, y el modo mundo perpetuo (si la criatura muere, aparece otra a las 24 h).
 
-Todavía **no** hay agente LLM, puntaje, despertadores, registro JSONL ni visual web. Eso llega en las etapas 2 a 5.
+**Etapa 2, puntaje, despertadores y registro, con estrategias de base:**
 
-Los dos criterios de la etapa 1 están cubiertos por tests (y probados con 20 semillas):
+- el puntaje de tensión de Keramati y Gutkin, con los términos de ecosistema, acciones y muerte;
+- los despertadores: cambio de zona, conducta observable, chequeo cada 12 h y la hora pedida, con topes;
+- lo que ve el agente al despertarse (sensores con ruido, conducta, efectos pendientes, reglas, bitácora) y sus herramientas, incluidas hasta 3 reglas automáticas;
+- el presupuesto fijo de tokens por partida (para la etapa 3; las estrategias de base no gastan);
+- un registro JSONL por partida: un resumen por hora de juego y cada despertar;
+- tres jugadores fijos: nunca hacer nada, termostato y sobreactuar, y la evaluación que los compara.
 
-1. Sin intervenir y sin perturbaciones, la criatura vive 7 días sana.
+Todavía **no** hay agente LLM (etapa 3), visual web (etapa 4) ni mundo perpetuo con servidor MCP (etapa 5).
+
+Los criterios de las dos etapas están cubiertos por tests:
+
+1. Sin intervenir y sin perturbaciones, la criatura vive 7 días sana (probado con 20 semillas).
 2. Con una ola de calor, muere si nadie actúa. Con un termostato simple que enfría, sobrevive.
+3. El termostato les gana a nunca hacer nada y a sobreactuar, y sobreactuar pierde contra él.
 
 ## Cómo correrlo
 
@@ -66,7 +75,16 @@ Los tests:
 pytest
 ```
 
-Tardan unos 15 segundos. Un día de juego corre en unos 0,2 segundos.
+Tardan unos 20 segundos. Un día de juego corre en unos 0,2 segundos.
+
+Las partidas de evaluación de las tres estrategias de base (10 semillas de 30 días, en paralelo;
+en una compu de 4 núcleos tarda menos de un minuto):
+
+```bash
+python -m scavengers.evaluar --semillas 10 --dias 30
+python -m scavengers.evaluar --semillas 3 --dias 10 --registro partidas/   # además guarda un JSONL por partida
+python -m scavengers.evaluar --sin-perturbaciones --semillas 4 --dias 10  # mundo en calma
+```
 
 ## Usarlo desde Python
 
@@ -89,6 +107,24 @@ print(sim.eventos[-5:])          # cambios de zona, perturbaciones, efectos, mue
 `correr` y `correr_dias` aceptan una función que se llama antes de cada tick: así se prueban
 estrategias fijas, como el termostato de los tests.
 
+Una partida de evaluación con un jugador propio:
+
+```python
+from scavengers.partida import jugar
+from scavengers.jugadores import Jugador
+
+class MiJugador(Jugador):
+    nombre = "mio"
+
+    def despertar(self, obs, ctl):
+        print(obs.texto())                 # el mensaje que recibiría un LLM
+        if obs.ambiente["temperatura"]["zona"] != "seguro":
+            ctl.ajustar_temperatura(-1)
+        ctl.esperar()
+
+print(jugar(semilla=0, jugador=MiJugador(), dias=5, registro="mio.jsonl"))
+```
+
 ## Estructura
 
 ```
@@ -99,9 +135,15 @@ scavengers/
   criatura.py        estado oculto, seis modos, regla de piruetas
   perturbaciones.py  calendario con semilla y cómo se aplica cada una
   simulacion.py      junta todo: reloj, eventos, conducta observable, guardar
-  __main__.py        la línea de comandos
+  __main__.py        la línea de comandos de la etapa 1
+  puntaje.py         tensión y puntaje de una partida
+  despertador.py     cuándo se despierta el agente
+  partida.py         partida por turnos: observación, herramientas, reglas, tokens, registro
+  jugadores.py       las tres estrategias de base
+  evaluar.py         compara jugadores con las mismas semillas
 tests/
-  test_simulacion.py
+  test_simulacion.py etapa 1
+  test_etapa2.py     etapa 2
 ```
 
 ## Cómo funciona
@@ -153,19 +195,90 @@ generador al azar, así es idéntico para todos los agentes, hagan lo que hagan.
 Los sectores son de 8×8 celdas: `sx` y `sy` van de 0 a 3. Cada intervención queda en `sim.acciones`
 con su tamaño, para el puntaje de la etapa 2.
 
-## Decisiones tomadas en esta etapa
+## Decisiones tomadas en la etapa 1
 
 El diseño deja varios detalles abiertos. Estos los resolví así, y todos se pueden cambiar en `config.py`:
 
 - **Qué número define la zona** de cada variable: la tabla de arriba. La comida entre 0,1 y 0,2 cuenta como riesgo (el diseño no la ubicaba).
 - **La sal vuelve sola** hacia su mapa de base (vida media de unas 58 h). Sin eso, el calor y la evaporación la subían para siempre y el mundo perpetuo no se recuperaba.
-- **Comer:** la criatura come un 0,3 % de la comida de su celda por minuto, con más ganas cuanto más lejos está de llenarse. Así la energía anda entre 0,6 y 0,85 sin ayuda.
+- **Comer:** la criatura come un 0,3 % de la comida de su celda por minuto, con más ganas cuanto más lejos está de llenarse. Así la energía anda entre 0,6 y 0,85 sin ayuda. Sobre comida muy densa (más de 0,6) sigue comiendo aunque esté llena, y se puede empachar.
 - **Modos con duración:** girar dura 3 minutos, escapar 5, una pausa entre 5 y 30. Dormir dura hasta descansar y dormir por estrés hasta calmarse.
 - **Ola de calor:** mata la comida y lleva a la criatura a dormir por estrés; si nadie enfría, en general muere de hambre después.
 - **Velocidad:** un día corre en unos 0,2 segundos, no en milisegundos como estimaba el diseño. Alcanza para la etapa 2 (30 días ≈ 6 segundos por partida).
 - **Guardar** usa `pickle`. Solo hay que cargar archivos propios.
 
-## Lo que sigue (etapa 2)
+## Etapa 2: cómo se juega una partida
 
-Puntaje de tensión (Keramati y Gutkin), despertadores, registro JSONL y tres estrategias de base
-(nunca hacer nada, termostato, sobreactuar) para calibrar los λ del puntaje.
+**Por turnos.** La simulación corre sin LLM y se frena cuando el agente se despierta. Lo despiertan:
+un cambio de zona, la conducta (gira más del doble de su promedio durante 1 h, quieta más de 3 h de
+día, no respondió a un toque, escapa 3 veces en 1 h), el chequeo de cada 12 h o la hora que pidió con
+`esperar`. Como mucho un despertar por hora (los motivos se juntan) y 16 por día. Los disparadores de
+conducta solo miran lo observable, nunca el estado oculto.
+
+**Lo que ve**, por ejemplo:
+
+```
+DESPERTAR día 1 17:06 · motivo: quieta más de 3 h de día
+Ambiente: comida seguro → 0,51 · sal seguro → 0,42 · temp riesgo → 22,1 · desechos seguro → 0,00 · luz seguro · día
+Criatura (últimas 2 h): dormir 100% · giros 0,0/h · recorrió 0,0 celdas · sobre comida · está en la celda (10, 22) (sector (1, 2))
+Efectos pendientes: ninguno
+Reglas activas: #1: si temperatura > 24 → ajustar_temperatura(delta=-2); ...
+Tu nota: "reglas: enfriar >24, calentar <16, limpiar desechos >0,45"
+Tokens restantes: 200000
+```
+
+Los valores tienen ±10 % de ruido; la zona y la tendencia (↑ ↓ →, contra hace 1 h) son exactas.
+
+**Herramientas** (`ctl` en `despertar(obs, ctl)`): `esperar(horas=...)`, `observar(ventana_horas)`,
+`leer_ambiente(sx, sy)` con ruido, `medir(sx, sy)` exacto por 300 tokens, `tocar_suave()`,
+`poner_comida`, `ajustar_sal`, `ajustar_temperatura`, `luz`, `limpiar`, `crear_regla`,
+`borrar_regla` y `anotar` (bitácora de hasta 2.000 caracteres).
+
+**Reglas automáticas.** Hasta 3, por ejemplo
+`ctl.crear_regla("temperatura", ">", 24, "ajustar_temperatura", {"delta": -2})`. Miran la misma
+lectura con ruido, actúan sin despertar al agente, esperan 1 h entre disparos y sus acciones cuentan
+como acciones del agente.
+
+**Puntaje:**
+
+```
+D(H)    = ( Σ w_i · |h*_i − h_i|^3 )^(1/2)          n = 3, m = 2, pesos iguales (0,25)
+Puntaje = − media(D)
+          − 0,10 · (fracción del tiempo con alguna variable en riesgo + 3 × fracción en colapso)
+          − 0,01 · Σ |tamaño de cada acción| por día
+          − 0,25 si muere
+```
+
+H es energía, sal interna, cansancio y estrés. Mientras está muerta, D vale el máximo (cada variable
+en su peor extremo). El tamaño de una acción va de 0 a 1 (poner 0,3 de comida pesa 0,3; enfriar 2 °C
+pesa 1). Más alto es mejor; 0 sería perfecto.
+
+**Presupuesto de tokens:** 200.000 por partida. Cuenta entrada nueva, salida y cargos de `medir`;
+la lectura de caché cuenta al 10 %. Si se acaba, el agente ya no se despierta.
+
+### Calibración con las estrategias de base
+
+Resultado de `python -m scavengers.evaluar --semillas 10 --dias 30`:
+
+| jugador | puntaje | tensión | % seguro | acciones | despertares | vivas | ganó |
+|---|---|---|---|---|---|---|---|
+| nunca | −0,673 | 0,382 | 63 | 0 | 107 | 1/10 | 0/10 |
+| termostato | −0,053 | 0,040 | 94 | 32 | 88 | 10/10 | 10/10 |
+| sobreactuar | −0,681 | 0,360 | 76 | 480 | 480 | 1/10 | 0/10 |
+
+Cómo elegí los λ:
+
+- **λ_acc = 0,01:** las acciones del termostato (entre 0,4 y 1,2 de tamaño por día) le cuestan entre el 10 y el 20 % de su puntaje; las de sobreactuar (4,8 por día) cuestan más que toda su tensión. En un mundo en calma, sobreactuar pierde contra no hacer nada (−0,08 contra −0,04).
+- **λ_eco = 0,1:** el término del ecosistema pesa parecido a la tensión: para el termostato agrega entre 0,001 y 0,012; para quien no hace nada, entre 0,03 y 0,1.
+- **Castigo por muerte = 0,25:** del orden de la tensión media de quien no hace nada. Una muerte ya suma D máximo por el resto de la partida, así que el castigo fijo no necesita ser enorme.
+
+Algo que mostró la calibración: **sobrealimentar casi no sube la tensión.** La criatura saciada no
+busca comida y se aleja de lo que le ponen, así que el sobreactuador pierde sobre todo por el costo de
+sus acciones y porque no hace nada contra el calor. Para que empachar sea un error más visible, se
+puede hacer que la comida sembrada la atraiga aunque esté llena.
+
+## Lo que sigue (etapa 3)
+
+Un agente LLM por API (Claude Haiku 5.5) como otra subclase de `Jugador`, con las mismas herramientas
+y el mismo mensaje de despertar, y una tabla de puntaje, tokens y despertares contra las tres
+estrategias de base en 10 semillas.

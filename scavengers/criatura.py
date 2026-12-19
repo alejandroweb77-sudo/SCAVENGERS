@@ -183,7 +183,10 @@ class Criatura:
         duerme = self.modo in MODOS_DORMIDOS
         self.energia -= 0.0006 if se_mueve else 0.0002
         if not duerme and self.modo != Modo.ESCAPAR:
-            apetito = _acotar((0.9 - self.energia) / 0.3)
+            # Con comida muy densa sigue comiendo aunque esté llena: así
+            # sobrealimentar la empacha (energía > 0,85 la pone lenta).
+            umbral = 0.9 + 0.4 * max(0.0, comida_aca - 0.6)
+            apetito = _acotar((umbral - self.energia) / 0.3)
             comido = cfg.tasa_comer * comida_aca * apetito
             mundo.comida[fila, col] -= comido
             mundo.desechos[fila, col] += cfg.desecho_por_comida * comido

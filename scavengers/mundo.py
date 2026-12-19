@@ -213,7 +213,8 @@ class Mundo:
     def actualizar_zonas(self) -> tuple[dict[str, Nivel], list[str]]:
         """Devuelve el nivel de cada variable y cuáles cambiaron de zona."""
         niveles, cambios = {}, []
-        for nombre, valor in self.indicadores().items():
+        self.ultimos_indicadores = self.indicadores()
+        for nombre, valor in self.ultimos_indicadores.items():
             nivel, cambio = self.seguidores[nombre].actualizar(valor)
             niveles[nombre] = nivel
             if cambio:
