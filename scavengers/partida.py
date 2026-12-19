@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -122,6 +122,7 @@ class Observacion:
     reglas: list[str]
     bitacora: str
     tokens_restantes: int
+    despertares_restantes_hoy: int | None = None
 
     def texto(self) -> str:
         """El mensaje de despertar, como en el ejemplo del diseño."""
@@ -152,7 +153,9 @@ class Observacion:
             "Efectos pendientes: " + ("; ".join(self.pendientes) if self.pendientes else "ninguno"),
             "Reglas activas: " + ("; ".join(self.reglas) if self.reglas else "ninguna"),
             f'Tu nota: "{self.bitacora}"',
-            f"Tokens restantes: {self.tokens_restantes}",
+            f"Tokens restantes: {self.tokens_restantes}"
+            + (f" · despertares que te quedan hoy: {self.despertares_restantes_hoy}"
+               if self.despertares_restantes_hoy is not None else ""),
         ]
         return "\n".join(lineas)
 
@@ -189,11 +192,18 @@ class Partida:
         presupuesto_tokens: int = 200_000,
         registro: str | Path | None = None,
         extra=None,
+        despertares_por_dia: int | None = None,
     ):
+        """``despertares_por_dia`` pisa el tope diario del despertador (16 por defecto)."""
         self.sim = Simulacion(semilla, config, extra=extra)
         self.jugador = jugador
         self.total_ticks = int(dias * TICKS_POR_DIA)
-        self.despertador = Despertador(config_despertador)
+        cfg_d = config_despertador or ConfigDespertador()
+        if despertares_por_dia is not None:
+            if despertares_por_dia < 1:
+                raise ValueError("despertares_por_dia tiene que ser 1 o más")
+            cfg_d = replace(cfg_d, maximo_por_dia=int(despertares_por_dia))
+        self.despertador = Despertador(cfg_d)
         self.contador = Contador(self.sim, puntaje)
         self.presupuesto = Presupuesto(presupuesto_tokens)
         self.registro = Registro(registro)
@@ -245,6 +255,7 @@ class Partida:
             reglas=[r.describir() for r in self.reglas],
             bitacora=self.bitacora,
             tokens_restantes=self.presupuesto.restantes,
+            despertares_restantes_hoy=self.despertador.restantes_hoy(sim.tick),
         )
 
     # ------------------------------------------------------------------ reglas

@@ -79,6 +79,8 @@ antes de repetir algo. Podés dejar hasta 3 reglas automáticas (termostatos) \
 que actúan sin despertarte; una buena regla ahorra despertares, una mala \
 actúa sola mientras dormís.
 
+Tenés un número limitado de despertares por día de juego (el mensaje dice cuántos te quedan). El chequeo periódico también cuenta. Si se acaban, lo que pase te llega junto en el primer despertar del día siguiente, marcado con cuántas horas hace que pasó; mientras tanto solo actúan tus reglas. Dejá reglas para lo rutinario y guardá los despertares para lo que necesita pensar.
+
 Cómo jugar cada despertar:
 - No hacer nada es la respuesta normal. Intervení solo si hace falta.
 - Usá pocas herramientas y respondé corto: los tokens son un presupuesto fijo.

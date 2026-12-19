@@ -343,6 +343,24 @@ La API de Anthropic se cobra aparte del plan de Claude. La clave nunca va en el 
    python -m scavengers.evaluar --jugadores nunca termostato sobreactuar haiku --semillas 10 --dias 30 --registro partidas/
    ```
 
+### Menos despertares por día
+
+`--despertares-por-dia N` pone un tope de despertares por día de juego para todos los jugadores
+(por defecto 16). El chequeo periódico de cada 12 h también cuenta. Cuando se agota, lo que pasa no
+se pierde: los motivos esperan y llegan juntos en el primer despertar del día siguiente, marcados con
+cuántas horas hace que pasaron. Mientras tanto solo actúan las reglas automáticas del agente. Cada
+mensaje de despertar dice cuántos despertares le quedan ese día.
+
+Para comparar topes con la misma semilla, guardando cada corrida aparte:
+
+```bash
+python -m scavengers.evaluar --jugadores haiku --semillas 1 --dias 30 --tope-usd 0.20 --despertares-por-dia 3 --registro partidas/3_por_dia --json partidas/3_por_dia.json
+python -m scavengers.evaluar --jugadores haiku --semillas 1 --dias 30 --tope-usd 0.20 --despertares-por-dia 2 --registro partidas/2_por_dia --json partidas/2_por_dia.json
+```
+
+`--semillas 1` es una partida con la semilla 0. `--json` guarda el resultado completo de cada
+partida (puntaje, tensión, despertares, tokens, dólares) para compararlos después.
+
 ### Cuánto cuesta
 
 Haiku 5.5 cuesta US$ 0,10 por millón de tokens de entrada y US$ 0,50 por millón de salida. La

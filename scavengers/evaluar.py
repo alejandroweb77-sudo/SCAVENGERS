@@ -9,6 +9,7 @@ semillas, con las mismas perturbaciones.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -21,16 +22,18 @@ from .partida import jugar
 
 
 def _una(args: tuple) -> dict:
-    semilla, nombre, dias, perturbaciones, carpeta, opciones = args
+    semilla, nombre, dias, perturbaciones, carpeta, despertares_por_dia, opciones = args
     registro = Path(carpeta) / f"{nombre}_semilla{semilla}.jsonl" if carpeta else None
     return jugar(semilla, crear(nombre, **opciones), dias=dias, config=Config(perturbaciones=perturbaciones),
-                 registro=registro)
+                 registro=registro, despertares_por_dia=despertares_por_dia)
 
 
 def evaluar(jugadores: list[str], semillas: list[int], dias: float = 30, perturbaciones: bool = True,
-            carpeta: str | None = None, procesos: int | None = None, **opciones) -> list[dict]:
+            carpeta: str | None = None, procesos: int | None = None,
+            despertares_por_dia: int | None = None, **opciones) -> list[dict]:
     """``opciones`` (tope_usd, esfuerzo) van a los agentes LLM."""
-    trabajos = [(s, j, dias, perturbaciones, carpeta, opciones) for s in semillas for j in jugadores]
+    trabajos = [(s, j, dias, perturbaciones, carpeta, despertares_por_dia, opciones)
+                for s in semillas for j in jugadores]
     if carpeta:
         Path(carpeta).mkdir(parents=True, exist_ok=True)
     if procesos == 1:
@@ -86,24 +89,30 @@ def main(argv: list[str] | None = None) -> int:
                    help="por defecto las tres estrategias de base; 'haiku' usa la API (cuesta), "
                         "'simulado' es el agente sin API")
     p.add_argument("--tope-usd", type=float, help="gasto máximo por partida de cada agente LLM (por defecto 0,50)")
+    p.add_argument("--despertares-por-dia", type=int, metavar="N",
+                   help="tope de despertares por día de juego, para todos los jugadores (por defecto 16). "
+                        "Lo que pasa después del tope llega en el primer despertar del día siguiente")
     p.add_argument("--esfuerzo", choices=["low", "medium", "high"], help="esfuerzo del agente LLM (por defecto low)")
     p.add_argument("--semillas", default="10", help='"10" = 0 a 9; "3-7"; "1,4,9" (por defecto 10)')
     p.add_argument("--dias", type=float, default=30, help="días de juego por partida (por defecto 30)")
     p.add_argument("--sin-perturbaciones", action="store_true", help="mundo en calma, para calibrar")
     p.add_argument("--registro", metavar="CARPETA", help="guarda un JSONL por partida en esa carpeta")
     p.add_argument("--procesos", type=int, default=os.cpu_count(), help="procesos en paralelo")
+    p.add_argument("--json", metavar="ARCHIVO", help="guarda los resultados de cada partida en un JSON, para comparar")
     p.add_argument("--detalle", action="store_true", help="una línea por partida, además de la tabla")
     a = p.parse_args(argv)
 
     semillas = _semillas(a.semillas)
     print(f"{len(a.jugadores)} jugadores × {len(semillas)} semillas × {a.dias:g} días"
-          f"{' sin perturbaciones' if a.sin_perturbaciones else ''}...\n", flush=True)
+          f"{' sin perturbaciones' if a.sin_perturbaciones else ''}"
+          f"{f', hasta {a.despertares_por_dia} despertares por día' if a.despertares_por_dia else ''}...\n",
+          flush=True)
     if "haiku" in a.jugadores:
         tope = a.tope_usd if a.tope_usd is not None else 0.50
         print(f"Ojo: 'haiku' llama a la API de Anthropic. Tope: US$ {tope:.2f} por partida, "
               f"{len(semillas)} partidas → como mucho US$ {tope * len(semillas):.2f}.\n", flush=True)
     rs = evaluar(a.jugadores, semillas, a.dias, not a.sin_perturbaciones, a.registro, a.procesos,
-                 tope_usd=a.tope_usd, esfuerzo=a.esfuerzo)
+                 despertares_por_dia=a.despertares_por_dia, tope_usd=a.tope_usd, esfuerzo=a.esfuerzo)
     if a.detalle:
         for r in rs:
             print(f"semilla {r['semilla']:>3}  {r['jugador']:<12} puntaje {r['puntaje']:+.3f}  "
@@ -111,6 +120,9 @@ def main(argv: list[str] | None = None) -> int:
                   f"acciones {r['acciones']:>4}  {'viva' if r['sobrevivio'] else 'murió'}")
         print()
     print(tabla(rs))
+    if a.json:
+        Path(a.json).write_text(json.dumps(rs, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"\nResultados guardados en {a.json}")
     return 0
 
 

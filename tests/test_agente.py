@@ -120,3 +120,62 @@ def test_recuerda_los_ultimos_despertares():
 def test_crear_un_jugador_desconocido_falla():
     with pytest.raises(ValueError):
         crear("pulpo")
+
+
+# ---------------------------------------------------------------- tope de despertares por día
+from collections import Counter  # noqa: E402
+
+from scavengers import TICKS_POR_DIA, TICKS_POR_HORA, ola_de_calor  # noqa: E402
+from scavengers.jugadores import Jugador  # noqa: E402
+
+
+class Espia(Jugador):
+    nombre = "espia"
+
+    def __init__(self):
+        self.visto = []
+
+    def despertar(self, obs, ctl):
+        self.visto.append(obs)
+        ctl.esperar()
+
+
+def ola_dia_1():
+    return [ola_de_calor(TICKS_POR_DIA + 10 * TICKS_POR_HORA, horas=48, grados=9.0)]
+
+
+@pytest.mark.parametrize("tope", [3, 2])
+def test_tope_de_despertares_por_dia(tope):
+    espia = Espia()
+    Partida(0, espia, dias=4, config=CALMA, extra=ola_dia_1(), despertares_por_dia=tope).jugar()
+    por_dia = Counter(o.tick // TICKS_POR_DIA for o in espia.visto)
+    assert max(por_dia.values()) <= tope
+    assert set(por_dia) == {0, 1, 2, 3}
+
+
+def test_lo_que_pasa_despues_del_tope_llega_al_dia_siguiente():
+    espia = Espia()
+    Partida(0, espia, dias=3, config=CALMA, extra=ola_dia_1(), despertares_por_dia=1).jugar()
+    dia2 = next(o for o in espia.visto if o.tick // TICKS_POR_DIA == 2)
+    atrasados = [m for m in dia2.motivos if "(hace" in m]
+    assert any(m.startswith("cambió de zona: temperatura") for m in atrasados), dia2.motivos
+
+
+def test_la_observacion_dice_cuantos_despertares_quedan():
+    espia = Espia()
+    Partida(0, espia, dias=0.1, config=CALMA, despertares_por_dia=3).jugar()
+    assert espia.visto[0].despertares_restantes_hoy == 2
+    assert "despertares que te quedan hoy: 2" in espia.visto[0].texto()
+
+
+def test_tope_invalido():
+    with pytest.raises(ValueError):
+        Partida(0, Espia(), dias=1, despertares_por_dia=0)
+
+
+def test_con_2_despertares_las_reglas_sostienen_la_ola_de_calor():
+    """El agente simulado deja termostatos: con pocos despertares, las reglas cubren el calor."""
+    r = jugar(0, crear("simulado"), dias=6, config=CALMA, extra=ola_dia_1(), despertares_por_dia=2)
+    assert r["sobrevivio"]
+    assert r["despertares"] <= 12
+    assert r["acciones_de_reglas"] > 0

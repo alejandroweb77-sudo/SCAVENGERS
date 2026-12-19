@@ -10,7 +10,11 @@ La simulación corre sin LLM. El agente se despierta si:
 - llega la hora que el agente pidió con ``esperar(hasta)``.
 
 Topes: como máximo un despertar por hora de juego (los motivos se juntan en
-un mensaje) y un máximo por día.
+un mensaje) y un máximo por día (16 por defecto; ``maximo_por_dia``). Todos los
+despertares cuentan para el tope, también el chequeo periódico. Cuando se
+agota, los eventos no se pierden ni los atiende nadie más que las reglas
+automáticas del agente: quedan esperando y llegan juntos en el primer
+despertar del día siguiente, marcados con cuántas horas hace que pasaron.
 
 Regla importante: los disparadores de conducta usan solo lo observable
 (``sim.conducta`` y las zonas), nunca el estado oculto. Si no, el disparo
@@ -46,7 +50,7 @@ class Despertador:
         self.pedido: int | None = None          # tick pedido con esperar(hasta)
         self.ultimo: int | None = None          # tick del último despertar
         self.por_dia: dict[int, int] = {}
-        self.pendientes: list[str] = []         # motivos juntados mientras hay tope
+        self.pendientes: dict[str, int] = {}    # motivo → tick en que pasó, mientras hay tope
         self._activo: dict[str, bool] = {}      # disparadores por flanco: avisan al empezar
         self._toques_vistos = 0
         self._modo_previo: str | None = None
@@ -139,19 +143,24 @@ class Despertador:
             self.pedido = None
 
         for m in motivos:
-            if m not in self.pendientes:
-                self.pendientes.append(m)
+            self.pendientes.setdefault(m, t)   # se guarda cuándo pasó por primera vez
         if not self.pendientes:
             return None
         if self.ultimo is not None and t - self.ultimo < self.cfg.minimo_entre:
             return None
+        if self.restantes_hoy(t) <= 0:
+            return None   # tope del día: los motivos esperan al primer despertar de mañana
         dia = t // TICKS_POR_DIA
-        if self.por_dia.get(dia, 0) >= self.cfg.maximo_por_dia:
-            return None
         self.ultimo = t
         self.por_dia[dia] = self.por_dia.get(dia, 0) + 1
-        salida, self.pendientes = self.pendientes, []
+        salida = [m if t - desde < TICKS_POR_HORA else f"{m} (hace {(t - desde) / TICKS_POR_HORA:.0f} h)"
+                  for m, desde in self.pendientes.items()]
+        self.pendientes = {}
         return salida
+
+    def restantes_hoy(self, tick: int) -> int:
+        """Despertares que quedan en el día de juego de ``tick``."""
+        return max(0, self.cfg.maximo_por_dia - self.por_dia.get(tick // TICKS_POR_DIA, 0))
 
     def pedir(self, tick: int) -> None:
         self.pedido = tick
