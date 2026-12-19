@@ -248,3 +248,12 @@ def test_visor_dibuja_sin_errores(partida_visor, tmp_path):
         salida = json.loads(r.stdout)
         assert salida["cuadros"] > 0
         assert salida["criaturas"] == (1 if archivo == viejo else 4)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="hace falta Node para probar la música")
+def test_la_musica_suena_en_afinacion_justa():
+    r = subprocess.run(["node", str(RAIZ / "tests" / "sonido_humo.js")], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    salida = json.loads(r.stdout)
+    assert salida["pads"] > 100 and salida["alturas"] >= 10
+    assert 70 <= salida["bpm"][0] < salida["bpm"][1] <= 105

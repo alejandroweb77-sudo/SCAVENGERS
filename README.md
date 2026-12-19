@@ -40,7 +40,7 @@ a Arrhenius. La masa de nitrógeno se conserva.
 **Etapa 4, el visor web y el mundo perpetuo en vivo:**
 
 - un visor en 16:9 (1920×1080) para el público: el mundo como un campo de partículas en vista isométrica con cámara que gira, la criatura como un enjambre de símbolos, la nube de probabilidad de lo que cree el agente, las reglas como líneas, una lupa por celda, los signos vitales, la tensión y una bitácora;
-- sonido generativo sin tonalidad: un zumbido que se desafina con la tensión, un pulso percusivo y clics de medición;
+- música generativa ambient y armónica (afinación justa, pentatónica, ritmos euclidianos) que sigue al mundo: la tensión, el día y la noche, los nacimientos y las muertes;
 - repetir cualquier partida guardada (`--visor` en `evaluar`, y `python -m scavengers.ver`);
 - el mundo perpetuo a reloj, que no espera al agente y se puede mirar en vivo;
 - un script para transmitirlo 24/7 en YouTube.
@@ -781,15 +781,29 @@ JavaScript sin compilar, que sirve el propio paquete con un servidor chico de Py
   y sus reglas, **pulso y medición** (tempo, desafinación y un detector de las últimas 12 h con cada
   lectura del agente), **tensión y signos vitales de las últimas 48 h** en una sola gráfica, y una bitácora.
 
-**Sonido** (sin tonalidad ni melodía, todo generado con Web Audio):
+**Música** (ambient electrónico armónico, todo generado con Web Audio en `visor/sonido.js`). Está
+pensada para que suene agradable, con lo que se sabe de por qué algo suena consonante:
 
-- **Zumbido:** un grave fijo que se desafina y se vuelve áspero con la tensión.
-- **Pulso:** percusión y ruido filtrado; el tempo sigue a la tensión (unos 32 pulsos por minuto en
-  calma, hasta 120 en colapso) y en riesgo o colapso se vuelve más denso.
-- **Medición:** un clic seco tipo contador Geiger cuando el agente mide exacto; un chisporroteo
-  suave con las lecturas con ruido. De fondo, clics sueltos cada vez más seguidos con la tensión.
-- **Acentos:** un golpe grave y un roce metálico cuando el agente se despierta; un golpe corto de
-  madera cuando actúa una regla o el agente.
+- **Afinación justa:** todas las notas son razones simples de La2 (110 Hz): 1, 9/8, 5/4, 4/3, 3/2,
+  5/3, 15/8. Los armónicos de esas notas coinciden y el oído lo oye como consonancia (Helmholtz;
+  Plomp y Levelt 1965). Hay una prueba que lo verifica nota por nota (`tests/sonido_humo.js`).
+- **Pads:** acordes largos (La add9, Re add9, Fa#m7, Mi sus y Do#m) que cambian cada dos compases
+  con entradas y salidas de varios segundos, dos osciladores por nota apenas desafinados entre sí, un
+  filtro que respira y una reverberación de unos 4 s. Debajo, un bajo suave con la nota del acorde.
+- **Arpegio:** la pentatónica mayor (sin semitonos: dos notas cualesquiera combinan), en paseo
+  aleatorio de pasos chicos y saltos de vez en cuando, con eco a corchea con puntillo.
+- **Pulso:** bombo blando y shaker con ritmos euclidianos (Toussaint 2005: los golpes repartidos lo
+  más parejo posible), entre 72 y 100 pulsos por minuto.
+- **Sigue al mundo:** con más tensión sube el tempo, la armonía pasa a los acordes menores (Fa#m, Do#m),
+  los pads se desafinan apenas (un batido lento) y el arpegio y el shaker se hacen más densos. De noche
+  baja una octava, se va el bombo y queda casi solo el pad. Un nacimiento suena como una campana alta
+  (dos, si nació de un efipio), un efipio como una quinta grave, la medición como un cristal, el
+  despertar del agente como el acorde subiendo, una regla como un golpe de madera afinado y una
+  muerte como una nota grave que se apaga.
+
+El navegador no deja que suene nada hasta el primer clic, toque o tecla en la página. En el iPhone,
+el sonido arranca al levantar el dedo; Safari 17 o más nuevo suena aunque esté la llave de silencio,
+pero en versiones anteriores la llave lo apaga.
 
 ### Repetir una partida
 

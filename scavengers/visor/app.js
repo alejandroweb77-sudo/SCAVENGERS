@@ -143,8 +143,16 @@
     if (lect.some((l) => l.tipo === "medir")) sonido.medicion();
     else if (lect.length) sonido.lecturaRuidosa();
     if (partida.entre(partida.acciones, desde, hasta).length) sonido.regla();
-    if (partida.entre(partida.eventos, desde, hasta).some((e) => e.tipo === "muerte")) sonido.muerte();
+    const evs = partida.entre(partida.eventos, desde, hasta);
+    if (evs.some((e) => e.tipo === "muerte")) sonido.muerte();
+    const nac = evs.filter((e) => e.tipo === "nacimiento" || e.tipo === "eclosion");
+    if (nac.length) sonido.nacimiento(nac.some((e) => e.tipo === "eclosion" || (e.datos && e.datos.sexual)));
+    if (evs.some((e) => e.tipo === "efipio")) sonido.efipio();
   }
+  // El sonido arranca con el primer gesto en cualquier parte de la página (los navegadores
+  // no dejan que suene antes). En el iPhone hace falta que el gesto sea un toque que termina.
+  for (const tipo of ["pointerup", "touchend", "keydown", "click"])
+    document.addEventListener(tipo, () => activarSonido(), { passive: true });
 
   // ---------------------------------------------------------------- teclado y ratón
   function avisar(t) { mensaje = t; mensajeHasta = performance.now() + 1800; }

@@ -47,8 +47,10 @@
   function ritmo(est) {
     const tn = est ? Math.min(1, Math.max(0, est.D / 0.3)) : 0;
     const z = peorZona(est);
-    const extra = z === "c" ? 18 : z === "r" ? 8 : 0;
-    return { tn, zona: z, bpm: Math.round(32 + 70 * tn + extra), cents: Math.round(3 + 55 * tn * tn + extra) };
+    // Tempo de la música: de 72 (calma) a 100 pulsos por minuto; los pads se desafinan apenas
+    // (un batido lento, sin dejar de ser consonantes).
+    const extra = z === "c" ? 6 : z === "r" ? 3 : 0;
+    return { tn, zona: z, bpm: Math.round(72 + 22 * tn + extra), cents: Math.round(2 + 10 * tn * tn + extra) };
   }
 
   // ---------------------------------------------------------------- utilidades

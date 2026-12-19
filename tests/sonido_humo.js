@@ -1,0 +1,64 @@
+// Prueba de humo de la música, sin navegador: un AudioContext falso que anota cada nota.
+// Falla si algo tira un error, si la música no programa notas o si una nota de los pads o del
+// arpegio no es una razón simple de la fundamental (afinación justa).
+// Uso: node tests/sonido_humo.js
+const path = require("path");
+const visor = path.join(__dirname, "..", "scavengers", "visor");
+const SCV = require(path.join(visor, "datos.js"));
+require(path.join(visor, "particulas.js"));
+require(path.join(visor, "escena.js"));
+require(path.join(visor, "dibujo.js"));
+require(path.join(visor, "sonido.js"));
+
+const notas = [];
+class Param {
+  constructor(v) { this.value = v; }
+  setValueAtTime(v) { this.value = v; return this; }
+  linearRampToValueAtTime() { return this; }
+  exponentialRampToValueAtTime(v) { if (!(v > 0)) throw new Error("rampa exponencial a " + v); return this; }
+  setTargetAtTime() { return this; }
+  cancelScheduledValues() { return this; }
+}
+class Nodo {
+  constructor() { this.salidas = []; }
+  connect(n) { this.salidas.push(n); return n; }
+}
+class Osc extends Nodo {
+  constructor() { super(); this.frequency = new Param(440); this.detune = new Param(0); this.type = "sine"; }
+  start(t) { notas.push({ t, f: this.frequency.value, tipo: this.type }); }
+  stop() {}
+}
+class Ctx {
+  constructor() { this.currentTime = 0; this.sampleRate = 8000; this.state = "running"; this.destination = new Nodo(); }
+  resume() {}
+  createGain() { const n = new Nodo(); n.gain = new Param(1); return n; }
+  createOscillator() { return new Osc(); }
+  createBiquadFilter() { const n = new Nodo(); n.frequency = new Param(1000); n.Q = new Param(1); return n; }
+  createDynamicsCompressor() { const n = new Nodo(); for (const k of ["threshold", "knee", "ratio", "attack", "release"]) n[k] = new Param(0); return n; }
+  createConvolver() { return new Nodo(); }
+  createDelay() { const n = new Nodo(); n.delayTime = new Param(0); return n; }
+  createBuffer(c, n) { const d = Array.from({ length: c }, () => new Float32Array(n)); return { getChannelData: (i) => d[i] }; }
+  createBufferSource() { const n = new Nodo(); n.playbackRate = new Param(1); n.start = () => {}; n.stop = () => {}; return n; }
+}
+global.AudioContext = Ctx;
+global.setInterval = () => 0;
+
+const s = new SCV.Sonido();
+if (!s.iniciar()) throw new Error("no arrancó");
+const est = (D, luz, zona) => ({ D, luz, z: { temperatura: zona } });
+for (const [D, luz, zona, seg] of [[0.02, 1, "s", 40], [0.15, 1, "r", 30], [0.28, 1, "c", 30], [0.03, 0, "s", 40]]) {
+  s.actualizar(est(D, luz, zona));
+  for (let i = 0; i < seg * 20; i++) { s.ctx.currentTime += 0.05; s._programar(); }
+  s.medicion(); s.lecturaRuidosa(); s.despertar(); s.regla(); s.nacimiento(true); s.efipio(); s.muerte();
+}
+const r = SCV.ritmo(est(0.02, 1, "s")), r2 = SCV.ritmo(est(0.3, 1, "c"));
+if (r.bpm < 70 || r2.bpm > 105) throw new Error(`tempo fuera de 70–105: ${r.bpm}, ${r2.bpm}`);
+
+// Afinación justa: cada nota de los pads (triangle, sawtooth) es RAIZ × p/q con q chico.
+const simple = (x) => { for (let q = 1; q <= 48; q++) if (Math.abs(x * q - Math.round(x * q)) < 1e-6) return true; return false; };
+const pads = notas.filter((n) => n.tipo === "triangle" || n.tipo === "sawtooth");
+const raras = pads.filter((n) => !simple(n.f / 110));
+if (!pads.length) throw new Error("sin notas");
+if (raras.length) throw new Error("notas fuera de la afinación justa: " + raras.slice(0, 5).map((n) => n.f).join(", "));
+const acordes = new Set(pads.map((n) => n.f)).size;
+console.log(JSON.stringify({ notas: notas.length, pads: pads.length, alturas: acordes, bpm: [r.bpm, r2.bpm] }));
