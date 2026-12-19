@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deja un servidor Debian 12 recién creado (o una compu con Debian 12) listo para transmitir SCAVENGERS a YouTube.
+# Deja un servidor Debian 12 o 13 recién creado (o una compu con Debian) listo para transmitir SCAVENGERS a YouTube.
 #
 # Correr una sola vez, como root, en el servidor:
 #   curl -fsSL https://raw.githubusercontent.com/alejandroweb77-sudo/SCAVENGERS/claude/project-thread-rlyltu/transmision/instalar.sh | sudo bash
@@ -22,7 +22,7 @@ CODIGO=$CASA/SCAVENGERS
 
 [[ $EUID -eq 0 ]] || { echo "Correlo como root: sudo bash $0" >&2; exit 1; }
 if ! grep -q '^ID=debian' /etc/os-release 2>/dev/null; then
-  echo "Este instalador es para Debian 12 (en Ubuntu, Chromium viene como snap y no anda igual)." >&2
+  echo "Este instalador es para Debian 12 o 13 (en Ubuntu, Chromium viene como snap y no anda igual)." >&2
   exit 1
 fi
 

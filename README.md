@@ -983,7 +983,7 @@ Opciones (precios leídos en sus páginas el 19/12/2026, sin impuestos salvo que
 | Contabo Cloud VPS 4 | 4 / 8 GB | sin tope (uso razonable, 200 Mbit/s) | €5,76 con IVA, solo a 24 meses |
 | Oracle Always Free, Ampere A1 (ARM, 720p) | 2 / 12 GB | 10 TB | gratis, pero puede reclamarla si queda ociosa |
 
-Elegí **Debian 12** al crear el servidor (en Ubuntu Chromium viene como snap y da más trabajo).
+Elegí **Debian 13** (o 12) al crear el servidor (en Ubuntu Chromium viene como snap y da más trabajo).
 Después, conectado por SSH, una sola línea instala todo:
 
 ```bash
@@ -1017,13 +1017,13 @@ acumule memoria. La clave nunca se escribe en el repo ni en la consola.
 Para actualizar el servidor a la última versión: `sudo bash ~scavengers/SCAVENGERS/transmision/instalar.sh`
 (baja los cambios de la rama y reinicia el mundo, que sigue desde donde estaba).
 
-**C. Una compu propia con Debian (gratis, 24/7).** Una notebook o PC que pueda quedar prendida
+**C. Una compu propia con Debian 13 (gratis, 24/7).** Una notebook o PC que pueda quedar prendida
 sirve igual que un servidor. Hace falta un procesador de 4 núcleos para 1080p (2 núcleos: 720p),
 8 GB de RAM, cable de red y una subida de internet estable de al menos 10 Mbps para 1080p (unos
 6 Mbps para 720p), en un plan sin tope mensual: la transmisión sube unos 2 TB por mes.
 
 1. Guardá lo que tengas en esa compu: instalar Debian borra el disco.
-2. Bajá la imagen `debian-12…-amd64-netinst.iso` de [debian.org](https://www.debian.org/distrib/) y
+2. Bajá la imagen `debian-13…-amd64-netinst.iso` de [debian.org](https://www.debian.org/distrib/) y
    grabala en un pendrive de 4 GB o más con [balenaEtcher](https://etcher.balena.io/) desde la Mac.
 3. Enchufá el pendrive y el cable de red, prendé la compu y apretá F12 (en Dell) para elegir el
    pendrive. Elegí "Graphical install".
