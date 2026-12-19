@@ -107,7 +107,7 @@
   function sonarEventos(desde, hasta) {
     if (!sonidoListo || !partida || hasta <= desde || hasta - desde > 180) return;
     for (const d of partida.entre(partida.despertares, desde, hasta)) {
-      const ton = sonido.acorde(partida.estEn(d.tick));
+      const ton = sonido.acorde(partida.estEn(d.tick + 5));   // +5: el estado ya con el cambio que lo despertó
       if (ton) acorde = { t: performance.now() / 1000, indice: ton.indice };
     }
     const acc = partida.entre(partida.acciones, desde, hasta);
