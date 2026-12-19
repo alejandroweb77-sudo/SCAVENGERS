@@ -1,0 +1,435 @@
+"""Etapa 3: un agente LLM que juega SCAVENGERS por la API de Claude.
+
+Es otro ``Jugador``: recibe el mismo mensaje de despertar y usa las mismas
+herramientas que las estrategias de base, ahora como herramientas (tool use)
+de la API. Por defecto usa Claude Haiku 5.5.
+
+La clave se lee del entorno (``ANTHROPIC_API_KEY``, o el inicio de sesión de
+``ant auth login``): nunca se escribe en el código ni en archivos del repo.
+
+Para probar sin gastar hay un cliente simulado (``ClienteSimulado``) que
+responde con llamadas a herramientas armadas a mano, sin red.
+
+Contexto de cada despertar: prefijo fijo (instrucciones + herramientas) en
+caché, más un solo mensaje con los últimos 5 despertares, la bitácora y la
+observación actual. Cada despertar es una conversación nueva: así nunca se
+edita historial viejo y la caché del prefijo rinde.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import deque
+from dataclasses import dataclass
+from types import SimpleNamespace
+from typing import Any
+
+from .jugadores import Jugador
+from .partida import ACCIONES_REGLA, VARIABLES_SENSOR, Controles, Observacion
+
+MODELO_POR_DEFECTO = "claude-haiku-5-5"
+
+# US$ por millón de tokens (entrada, salida), para prompts de hasta 100K tokens.
+# Fuente: precios oficiales de Anthropic, leídos el 19/12/2026. La caché se cobra
+# así: escritura (5 min) 1,25 × entrada; lectura 0,1 × entrada.
+PRECIOS = {
+    "claude-haiku-5-5": (0.10, 0.50),
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-opus-5-5": (4.00, 20.00),
+}
+
+INSTRUCCIONES = """\
+Sos el cuidador de SCAVENGERS, un terrario simulado con una criatura adentro: \
+un gusano simple parecido a C. elegans. Jugás una partida de evaluación por \
+turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un \
+chequeo cada 12 horas de juego.
+
+Tu objetivo es que la criatura esté bien el mayor tiempo posible, con pocas \
+intervenciones y pocos tokens.
+
+Lo que no podés ver: el estado interno de la criatura (energía, sal interna, \
+cansancio, estrés, salud). Lo tenés que deducir de su conducta:
+- Con hambre y alejándose de la comida gira mucho; saciada casi no gira.
+- Quieta puede significar pausa saciada, sueño normal, sueño profundo por \
+estrés, agotamiento por hambre o enfermedad. El contexto (hora, si comió, qué \
+pasó antes) ayuda. tocar_suave() informa cómo responde, pero la estresa.
+- Escapa del calor, de los desechos y de los toques.
+
+El ambiente: comida (bacterias que crecen con luz), sal, temperatura, luz \
+(ciclo de 12 h de día y 12 h de noche) y desechos. Cada variable está en zona \
+segura, de riesgo o de colapso. Zonas seguras: temperatura 18 a 22 °C; sal \
+0,3 a 0,6; desechos por debajo de 0,3; comida 0,2 a 0,8 en algún sector. Más \
+de 25 °C mata la comida y estresa mucho a la criatura. Las lecturas tienen \
+±10 % de ruido; medir() da el valor exacto de un sector pero cuesta 300 tokens.
+
+La placa es de 32×32 celdas, en 4×4 sectores de 8×8 (sx y sy van de 0 a 3). \
+Hay perturbaciones: olas de calor, plagas que matan comida, evaporación que \
+sube la sal, contaminación con desechos.
+
+Cómo se puntúa:
+- Tensión de la criatura: distancia de su estado ideal. Pasarse del ideal \
+también cuenta: sobrealimentar no es gratis.
+- Tiempo con el ambiente en riesgo o colapso.
+- El tamaño total de tus acciones, incluidas las de tus reglas.
+- Un castigo grande si muere.
+
+Los efectos tardan: la comida sembrada madura en 2 h, la sal llega en 30 min, \
+la temperatura sigue a los ajustes en unas horas. Mirá "Efectos pendientes" \
+antes de repetir algo.
+
+Tenés pocos despertares por día de juego (el mensaje dice cuántos te quedan; \
+el chequeo periódico también cuenta). Si se acaban, lo que pase te llega junto \
+en el primer despertar del día siguiente, marcado con cuántas horas hace que \
+pasó. Mientras dormís solo actúan tus reglas automáticas: condiciones sobre \
+una lectura del ambiente que disparan una acción sin despertarte. Tenés una \
+cantidad limitada de reglas a la vez (el mensaje dice cuántas usás y cuántas \
+veces disparó cada una). Las acciones de las reglas también se cobran: una \
+regla que dispara todo el tiempo cuesta tanto como hacerlo a mano.
+
+Este juego premia la calma y la paciencia. Un buen cuidador no reacciona a \
+cada cambio: observa, entiende cómo se comporta el terrario y deja que se \
+sostenga solo. Muchas veces lo mejor es no hacer nada. Antes de actuar, \
+preguntate:
+- ¿Esto se corrige solo, o ya hay un efecto en camino?
+- ¿Es algo que va a volver a pasar? Entonces una regla bien pensada sirve más \
+que una acción a mano, y te deja dormir tranquilo.
+- ¿Las reglas que ya tenés están ayudando, o disparan de más?
+- ¿Sé lo suficiente para actuar, o conviene mirar más tarde?
+Un error de más suele costar más que esperar un poco. Cuando actúes, hacelo \
+con poco y dale tiempo al efecto.
+
+Cómo jugar cada despertar:
+- Usá pocas herramientas y respondé corto: los tokens son un presupuesto fijo.
+- Terminá siempre el despertar llamando a esperar(). Si querés volver a mirar \
+a una hora, pasale horas.
+- Usá anotar() para guardar lo que aprendiste: la bitácora es tu única \
+memoria entre despertares (reemplaza la anterior, hasta 2.000 caracteres).
+"""
+
+
+def _herramienta(nombre: str, descripcion: str, props: dict | None = None,
+                 requeridos: list[str] | None = None) -> dict:
+    return {
+        "name": nombre,
+        "description": descripcion,
+        "input_schema": {
+            "type": "object",
+            "properties": props or {},
+            "required": requeridos or [],
+            "additionalProperties": False,
+        },
+    }
+
+
+SECTOR = {"sx": {"type": "integer", "minimum": 0, "maximum": 3},
+          "sy": {"type": "integer", "minimum": 0, "maximum": 3}}
+
+HERRAMIENTAS = [
+    _herramienta("esperar", "No hace nada y termina el despertar. Es la acción normal. "
+                 "Con horas, pedís que te despierten de nuevo en esas horas de juego.",
+                 {"horas": {"type": "number", "minimum": 0.5, "maximum": 48}}),
+    _herramienta("observar", "Resumen de la conducta observable de la criatura en una ventana más larga.",
+                 {"ventana_horas": {"type": "number", "minimum": 0.5, "maximum": 72}}, ["ventana_horas"]),
+    _herramienta("leer_ambiente", "Comida, sal y desechos medios de un sector, con ±10 % de ruido.", SECTOR,
+                 ["sx", "sy"]),
+    _herramienta("medir", "Valores exactos de un sector. Descuenta 300 tokens de tu presupuesto.", SECTOR,
+                 ["sx", "sy"]),
+    _herramienta("tocar_suave", "Toca a la criatura para ver si responde. Le sube el estrés."),
+    _herramienta("poner_comida", "Siembra bacterias en la celda (x, y) y sus vecinas. Madura en 2 h.",
+                 {"x": {"type": "integer", "minimum": 0, "maximum": 31},
+                  "y": {"type": "integer", "minimum": 0, "maximum": 31},
+                  "cantidad": {"type": "number", "minimum": 0, "maximum": 0.3}}, ["x", "y", "cantidad"]),
+    _herramienta("ajustar_sal", "Agrega (delta > 0) o diluye (delta < 0) sal en un sector. Llega en 30 min.",
+                 {**SECTOR, "delta": {"type": "number", "minimum": -0.1, "maximum": 0.1}},
+                 ["sx", "sy", "delta"]),
+    _herramienta("ajustar_temperatura", "Calefacción (delta > 0) o frío (delta < 0), hasta ±2 °C por vez y "
+                 "±8 °C en total. La temperatura tarda horas en seguirlo.",
+                 {"delta": {"type": "number", "minimum": -2, "maximum": 2}}, ["delta"]),
+    _herramienta("luz", "Ciclo normal, siempre encendida o apagada.",
+                 {"modo": {"type": "string", "enum": ["normal", "encendida", "apagada"]}}, ["modo"]),
+    _herramienta("limpiar", "Saca el 80 % de los desechos de un sector. Estresa si la criatura está ahí.",
+                 SECTOR, ["sx", "sy"]),
+    _herramienta("crear_regla",
+                 "Deja una regla automática que actúa sin despertarte cuando la lectura con ruido "
+                 "de la variable cruza el umbral, y después espera espera_horas antes de poder volver a "
+                 "disparar. La cantidad de reglas a la vez es limitada. args según la acción: "
+                 "ajustar_temperatura {delta}; ajustar_sal {sector: [sx, sy] o \"criatura\", delta}; "
+                 "limpiar {sector: [sx, sy] o \"peor\"}; poner_comida {donde: [x, y] o \"criatura\", cantidad}; "
+                 "luz {modo}.",
+                 {"variable": {"type": "string", "enum": list(VARIABLES_SENSOR)},
+                  "comparador": {"type": "string", "enum": [">", "<"]},
+                  "umbral": {"type": "number"},
+                  "accion": {"type": "string", "enum": list(ACCIONES_REGLA)},
+                  "args": {"type": "object"},
+                  "espera_horas": {"type": "number", "minimum": 0.5, "maximum": 24}},
+                 ["variable", "comparador", "umbral", "accion", "args"]),
+    _herramienta("borrar_regla", "Quita una regla por su número.",
+                 {"id": {"type": "integer"}}, ["id"]),
+    _herramienta("anotar", "Reemplaza tu bitácora (hasta 2.000 caracteres). Es tu memoria entre despertares.",
+                 {"texto": {"type": "string"}}, ["texto"]),
+]
+
+
+def costo_usd(modelo: str, uso: Any) -> float:
+    entrada, salida = PRECIOS.get(modelo, PRECIOS[MODELO_POR_DEFECTO])
+    nueva = getattr(uso, "input_tokens", 0) or 0
+    escrita = getattr(uso, "cache_creation_input_tokens", 0) or 0
+    leida = getattr(uso, "cache_read_input_tokens", 0) or 0
+    sale = getattr(uso, "output_tokens", 0) or 0
+    return (nueva * entrada + escrita * entrada * 1.25 + leida * entrada * 0.1 + sale * salida) / 1e6
+
+
+# ---------------------------------------------------------------------- el agente
+@dataclass
+class Recuerdo:
+    hora: str
+    motivos: list[str]
+    hizo: list[str]
+
+    def texto(self) -> str:
+        return f"- {self.hora} ({'; '.join(self.motivos)}): {', '.join(self.hizo) or 'nada'}"
+
+
+class AgenteLLM(Jugador):
+    """Un agente LLM con tool use, bucle manual por despertar."""
+
+    def __init__(
+        self,
+        modelo: str = MODELO_POR_DEFECTO,
+        cliente: Any = None,
+        esfuerzo: str = "low",
+        tope_usd: float = 0.50,
+        max_rondas: int = 6,
+        max_tokens: int = 2048,
+        historial: int = 5,
+    ):
+        """
+        cliente: un ``anthropic.Anthropic()`` o un ``ClienteSimulado``. Si es
+            None, se crea uno real al primer despertar (lee la clave del entorno).
+        esfuerzo: ``output_config.effort`` (low, medium, high...). Bajo = menos
+            tokens de pensamiento.
+        tope_usd: gasto máximo por partida. Al llegar, el agente deja de
+            despertarse y la partida sigue sin él.
+        max_rondas: llamadas a la API como mucho por despertar.
+        """
+        self.modelo = modelo
+        self.nombre = "simulado" if isinstance(cliente, ClienteSimulado) else modelo
+        self._cliente = cliente
+        self.esfuerzo = esfuerzo
+        self.tope_usd = tope_usd
+        self.max_rondas = max_rondas
+        self.max_tokens = max_tokens
+        self.recuerdos: deque[Recuerdo] = deque(maxlen=historial)
+        self.gasto_usd = 0.0
+        self.llamadas = 0
+        self.rechazos = 0
+        self.errores: list[str] = []
+
+    # ------------------------------------------------------------------ cliente
+    @property
+    def cliente(self):
+        if self._cliente is None:
+            try:
+                import anthropic
+            except ImportError as e:  # pragma: no cover - depende del entorno
+                raise SystemExit("Falta el SDK de Anthropic: pip install -e \".[agente]\"") from e
+            self._cliente = anthropic.Anthropic()
+        return self._cliente
+
+    @property
+    def tope_alcanzado(self) -> bool:
+        return self.gasto_usd >= self.tope_usd
+
+    # ------------------------------------------------------------------ un despertar
+    def mensaje(self, obs: Observacion) -> str:
+        partes = []
+        if self.recuerdos:
+            partes.append("Tus últimos despertares:\n" + "\n".join(r.texto() for r in self.recuerdos))
+        partes.append(obs.texto())
+        return "\n\n".join(partes)
+
+    def despertar(self, obs: Observacion, ctl: Controles) -> None:
+        if self.tope_alcanzado:
+            ctl.esperar()
+            return
+        mensajes: list[dict] = [{"role": "user", "content": self.mensaje(obs)}]
+        hizo: list[str] = []
+        for _ in range(self.max_rondas):
+            if self.tope_alcanzado or ctl._p.presupuesto.agotado:
+                break
+            respuesta = self._llamar(mensajes, ctl)
+            if respuesta is None:
+                break
+            if respuesta.stop_reason == "refusal":
+                self.rechazos += 1
+                break
+            if respuesta.stop_reason == "max_tokens":
+                break  # una llamada cortada puede traer herramientas incompletas
+            usos = [b for b in respuesta.content if b.type == "tool_use"]
+            if not usos:
+                break  # terminó sin herramientas (o se quedó sin max_tokens)
+            mensajes.append({"role": "assistant", "content": respuesta.content})
+            resultados, termina = [], False
+            for uso in usos:
+                contenido, es_error = self._ejecutar(uso.name, uso.input, ctl)
+                resultados.append({"type": "tool_result", "tool_use_id": uso.id,
+                                   "content": contenido, **({"is_error": True} if es_error else {})})
+                if not es_error:
+                    hizo.append(_resumen_accion(uso.name, uso.input))
+                termina = termina or uso.name == "esperar"
+            if termina:
+                break
+            mensajes.append({"role": "user", "content": resultados})
+        self.recuerdos.append(Recuerdo(obs.hora, obs.motivos, [h for h in hizo if not h.startswith("esperar")]))
+
+    def _llamar(self, mensajes: list[dict], ctl: Controles):
+        try:
+            respuesta = self.cliente.messages.create(
+                model=self.modelo,
+                max_tokens=self.max_tokens,
+                system=[{"type": "text", "text": INSTRUCCIONES, "cache_control": {"type": "ephemeral"}}],
+                tools=HERRAMIENTAS,
+                messages=mensajes,
+                output_config={"effort": self.esfuerzo},
+                cache_control={"type": "ephemeral"},
+            )
+        except Exception as e:  # noqa: BLE001 - se separa por tipo abajo
+            return self._error_api(e)
+        self.llamadas += 1
+        uso = respuesta.usage
+        costo = costo_usd(self.modelo, uso)
+        self.gasto_usd += costo
+        ctl._p.dolares += costo
+        ctl._p.presupuesto.cobrar(
+            entrada=(uso.input_tokens or 0) + (getattr(uso, "cache_creation_input_tokens", 0) or 0),
+            salida=uso.output_tokens or 0,
+            cache_lectura=getattr(uso, "cache_read_input_tokens", 0) or 0,
+        )
+        return respuesta
+
+    def _error_api(self, e: Exception):
+        try:
+            import anthropic
+        except ImportError:  # pragma: no cover
+            raise e
+        if isinstance(e, (anthropic.AuthenticationError, anthropic.PermissionDeniedError)):
+            raise SystemExit(
+                "La API rechazó las credenciales. Revisá ANTHROPIC_API_KEY o corré `ant auth login`.") from e
+        if isinstance(e, anthropic.NotFoundError):
+            raise SystemExit(f"La API no encontró el modelo {self.modelo!r}.") from e
+        if isinstance(e, (anthropic.RateLimitError, anthropic.APIStatusError, anthropic.APIConnectionError)):
+            # Ya reintentó el SDK. Este despertar se pierde; la partida sigue.
+            self.errores.append(f"{type(e).__name__}: {e}")
+            return None
+        raise e
+
+    # ------------------------------------------------------------------ herramientas
+    def _ejecutar(self, nombre: str, entrada: Any, ctl: Controles) -> tuple[str, bool]:
+        if not isinstance(entrada, dict):
+            return "Error: la entrada tiene que ser un objeto JSON.", True
+        try:
+            r = _llamar_herramienta(nombre, entrada, ctl)
+        except (KeyError, TypeError, ValueError) as e:
+            return f"Error: {e}", True
+        return json.dumps(r, ensure_ascii=False, default=_a_json), False
+
+
+def _a_json(v: Any) -> Any:
+    if isinstance(v, tuple):
+        return list(v)
+    if hasattr(v, "item"):
+        return v.item()
+    return str(v)
+
+
+def _llamar_herramienta(nombre: str, e: dict, ctl: Controles) -> dict:
+    if nombre == "esperar":
+        return ctl.esperar(horas=e.get("horas"))
+    if nombre == "observar":
+        return ctl.observar(float(e["ventana_horas"]))
+    if nombre == "leer_ambiente":
+        return ctl.leer_ambiente(int(e["sx"]), int(e["sy"]))
+    if nombre == "medir":
+        return ctl.medir(int(e["sx"]), int(e["sy"]))
+    if nombre == "tocar_suave":
+        return ctl.tocar_suave()
+    if nombre == "poner_comida":
+        return ctl.poner_comida(int(e["x"]), int(e["y"]), float(e["cantidad"]))
+    if nombre == "ajustar_sal":
+        return ctl.ajustar_sal(int(e["sx"]), int(e["sy"]), float(e["delta"]))
+    if nombre == "ajustar_temperatura":
+        return ctl.ajustar_temperatura(float(e["delta"]))
+    if nombre == "luz":
+        return ctl.luz(str(e["modo"]))
+    if nombre == "limpiar":
+        return ctl.limpiar(int(e["sx"]), int(e["sy"]))
+    if nombre == "crear_regla":
+        args = dict(e.get("args") or {})
+        for clave in ("sector", "donde"):
+            if isinstance(args.get(clave), list):
+                args[clave] = tuple(int(v) for v in args[clave])
+        return ctl.crear_regla(str(e["variable"]), str(e["comparador"]), float(e["umbral"]),
+                               str(e["accion"]), args, float(e.get("espera_horas", 1.0)))
+    if nombre == "borrar_regla":
+        return ctl.borrar_regla(int(e["id"]))
+    if nombre == "anotar":
+        return ctl.anotar(str(e["texto"]))
+    raise ValueError(f"herramienta desconocida: {nombre}")
+
+
+def _resumen_accion(nombre: str, entrada: dict) -> str:
+    if not entrada:
+        return nombre
+    args = ", ".join(f"{k}={v}" for k, v in entrada.items() if k != "texto")
+    return f"{nombre}({args})"
+
+
+# ---------------------------------------------------------------------- modo de prueba
+class ClienteSimulado:
+    """Imita ``client.messages.create`` sin red ni clave, para tests y pruebas.
+
+    Por defecto juega como un termostato: en el primer despertar deja tres
+    reglas y anota; después espera. Con ``guion`` devuelve esas respuestas en
+    orden (cada una con ``stop_reason``, ``content`` y opcionalmente ``usage``).
+    El uso de tokens que reporta es inventado, con valores típicos.
+    """
+
+    USO = SimpleNamespace(input_tokens=700, output_tokens=150,
+                          cache_creation_input_tokens=0, cache_read_input_tokens=2500)
+
+    def __init__(self, guion: list[dict] | None = None):
+        self.guion = list(guion) if guion else None
+        self.pedidos: list[dict] = []
+        self.messages = self   # para poder llamar cliente.messages.create(...)
+        self._n = 0
+
+    def create(self, **kwargs):
+        self.pedidos.append({**kwargs, "messages": list(kwargs["messages"])})  # copia: la lista sigue creciendo
+        self._n += 1
+        if self.guion is not None:
+            paso = self.guion.pop(0) if self.guion else {"stop_reason": "end_turn", "content": []}
+            return _respuesta(paso.get("stop_reason", "tool_use"), paso.get("content", []), paso.get("usage"))
+        return self._termostato(kwargs["messages"])
+
+    def _termostato(self, mensajes: list[dict]):
+        ultimo = mensajes[-1]["content"]
+        if isinstance(ultimo, str) and "Reglas activas (0 de" in ultimo:
+            return _respuesta("tool_use", [
+                _uso("crear_regla", {"variable": "temperatura", "comparador": ">", "umbral": 24,
+                                     "accion": "ajustar_temperatura", "args": {"delta": -2}}),
+                _uso("crear_regla", {"variable": "temperatura", "comparador": "<", "umbral": 16,
+                                     "accion": "ajustar_temperatura", "args": {"delta": 2}}),
+                _uso("crear_regla", {"variable": "desechos", "comparador": ">", "umbral": 0.45,
+                                     "accion": "limpiar", "args": {"sector": "peor"}, "espera_horas": 3}),
+                _uso("anotar", {"texto": "reglas: enfriar >24, calentar <16, limpiar >0,45"}),
+            ])
+        return _respuesta("tool_use", [_uso("esperar", {})])
+
+
+def _uso(nombre: str, entrada: dict) -> SimpleNamespace:
+    _uso.n = getattr(_uso, "n", 0) + 1
+    return SimpleNamespace(type="tool_use", id=f"toolu_sim_{_uso.n}", name=nombre, input=entrada)
+
+
+def _respuesta(stop_reason: str, content: list, uso: Any = None) -> SimpleNamespace:
+    return SimpleNamespace(stop_reason=stop_reason, content=content, usage=uso or ClienteSimulado.USO)

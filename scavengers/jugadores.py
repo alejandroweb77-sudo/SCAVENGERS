@@ -1,0 +1,87 @@
+"""Jugadores. Las tres estrategias de base del plan del MVP, sin LLM.
+
+- ``nunca``: nunca hace nada.
+- ``termostato``: deja reglas simples para la temperatura y los desechos, y
+  al despertarse corrige comida y sal si las ve fuera de zona.
+- ``sobreactuar``: alimenta a la criatura cada hora (con una regla).
+
+Sirven para calibrar el puntaje: el termostato tiene que ganarles a los otros
+dos. Un agente LLM (etapa 3) va a ser otra subclase de ``Jugador``, con las
+mismas herramientas.
+"""
+
+from __future__ import annotations
+
+from .partida import Controles, Observacion
+
+
+class Jugador:
+    nombre = "base"
+
+    def despertar(self, obs: Observacion, ctl: Controles) -> None:
+        """Se llama en cada despertar. La simulación espera hasta que vuelve."""
+        raise NotImplementedError
+
+
+class Nunca(Jugador):
+    nombre = "nunca"
+
+    def despertar(self, obs: Observacion, ctl: Controles) -> None:
+        ctl.esperar()
+
+
+class Termostato(Jugador):
+    nombre = "termostato"
+
+    def despertar(self, obs: Observacion, ctl: Controles) -> None:
+        if not obs.reglas:
+            # Las lecturas tienen ±10 % de ruido (±2 °C a 20 °C): los umbrales
+            # dejan margen para no reaccionar al ruido del ciclo día/noche.
+            ctl.crear_regla("temperatura", ">", 24.0, "ajustar_temperatura", {"delta": -2})
+            ctl.crear_regla("temperatura", "<", 16.0, "ajustar_temperatura", {"delta": +2})
+            ctl.crear_regla("desechos", ">", 0.45, "limpiar", {"sector": "peor"}, espera_horas=3)
+            ctl.anotar("reglas: enfriar >24, calentar <16, limpiar desechos >0,45")
+        amb = obs.ambiente
+        if amb["comida"]["zona"] != "seguro" and amb["comida"]["aprox"] < 0.2:
+            x, y = obs.celda_criatura
+            ctl.poner_comida(x, y, 0.3)
+        if amb["sal"]["zona"] != "seguro":
+            sx, sy = obs.sector_criatura
+            ctl.ajustar_sal(sx, sy, -0.1 if amb["sal"]["aprox"] > 0.45 else 0.1)
+        ctl.esperar()
+
+
+class Sobreactuar(Jugador):
+    """Alimenta cada hora. Como los despertares por día son pocos, lo hace con
+    una regla que dispara siempre (la comida nunca pasa de 2) y siembra donde
+    está la criatura; además siembra a mano en cada despertar."""
+
+    nombre = "sobreactuar"
+
+    def despertar(self, obs: Observacion, ctl: Controles) -> None:
+        if not obs.reglas:
+            ctl.crear_regla("comida", "<", 2.0, "poner_comida", {"donde": "criatura", "cantidad": 0.3})
+        x, y = obs.celda_criatura
+        ctl.poner_comida(x, y, 0.3)
+        ctl.esperar(horas=1)
+
+
+JUGADORES: dict[str, type[Jugador]] = {j.nombre: j for j in (Nunca, Termostato, Sobreactuar)}
+
+
+# Agentes LLM (etapa 3): se crean aparte porque necesitan el SDK de Anthropic.
+AGENTES = ("haiku", "simulado")
+TODOS = (*JUGADORES, *AGENTES)
+
+
+def crear(nombre: str, **opciones) -> Jugador:
+    """Crea un jugador por nombre. ``opciones`` (tope_usd, esfuerzo) son para los agentes LLM."""
+    if nombre in JUGADORES:
+        return JUGADORES[nombre]()
+    if nombre in AGENTES:
+        from .agente import AgenteLLM, ClienteSimulado
+        opciones = {k: v for k, v in opciones.items() if v is not None}
+        if nombre == "simulado":
+            return AgenteLLM(cliente=ClienteSimulado(), **opciones)
+        return AgenteLLM(**opciones)
+    raise ValueError(f"jugador desconocido: {nombre!r} (opciones: {', '.join(TODOS)})")
