@@ -53,14 +53,18 @@ def test_emisor_escribe_todo(partida_visor):
     # Un punto de movimiento por tick, sin huecos.
     movs = [l for l in lineas if l["t"] == "mov"]
     esperado = movs[0]["tick"]
+    n = lineas[0]["criaturas"]
+    assert n == 4
     for m in movs:
-        assert m["tick"] == esperado
-        assert len(m["xy"]) == 2 * len(m["m"])
-        esperado += len(m["m"])
+        assert m["tick"] == esperado and m["n"] == n
+        assert len(m["xy"]) == 2 * len(m["m"]) and len(m["m"]) % n == 0
+        esperado += len(m["m"]) // n
     assert esperado == 4 * TICKS_POR_DIA
     # El estado oculto va al público, con la tensión.
     est = [l for l in lineas if l["t"] == "est"]
     assert {"energia", "sal", "cansancio", "estres", "salud"} <= set(est[1]["oc"])
+    assert len(est[1]["ocs"]) == n and len(est[1]["ds"]) == n and len(est[1]["vivas"]) == n
+    assert est[1]["D"] == pytest.approx(sum(est[1]["ds"]) / n, abs=2e-4)   # la tensión de la colonia
     assert all(0 <= e["D"] < 1 for e in est)
     # Las acciones de las reglas dicen de qué regla vienen; la ola de calor hace disparar la de enfriar.
     reglas = [l for l in lineas if l["t"] == "accion" and l["origen"].startswith("regla")]
@@ -134,7 +138,7 @@ def test_perpetuo_sin_reloj_y_retomar(tmp_path):
     # El día 1 sigue en el mismo archivo, sin huecos en el movimiento.
     movs = [l for l in leer(tmp_path / "dia-00001.jsonl") if l["t"] == "mov"]
     for a, b in zip(movs, movs[1:]):
-        assert b["tick"] == a["tick"] + len(a["m"])
+        assert b["tick"] == a["tick"] + len(a["m"]) // a.get("n", 1)
 
 
 def test_perpetuo_no_pisa_un_mundo_guardado(tmp_path, capsys):
@@ -220,8 +224,24 @@ def test_visor_dibuja_sin_errores(partida_visor, tmp_path):
     extra = Partida(1, crear("simulado"), dias=1, emisor=Emisor(tmp_path / "extra.jsonl"))
     extra.sim.mundo.nh3 = np.linspace(0, 0.3, 32 * 32).reshape(32, 32)
     extra.jugar()
-    for archivo in (partida_visor, tmp_path / "dia-00001.jsonl", tmp_path / "extra.jsonl"):
+    # Un registro de antes de la colonia (versión 1: una criatura, sin "n" en el movimiento).
+    viejo = tmp_path / "viejo.jsonl"
+    with open(viejo, "w", encoding="utf-8") as f:
+        for l in leer(partida_visor):
+            if l["t"] == "inicio":
+                l.pop("criaturas")
+            elif l["t"] == "mov":
+                n = l.pop("n")
+                l["xy"] = [v for k in range(len(l["m"]) // n) for v in l["xy"][2 * n * k: 2 * n * k + 2]]
+                l["m"] = l["m"][::n]
+            elif l["t"] == "est":
+                for k in ("ocs", "vivas", "modos", "ds", "acts", "rasgos"):
+                    l.pop(k, None)
+            f.write(json.dumps(l) + "\n")
+    for archivo in (partida_visor, tmp_path / "dia-00001.jsonl", tmp_path / "extra.jsonl", viejo):
         r = subprocess.run(["node", str(RAIZ / "tests" / "visor_humo.js"), str(archivo)],
                            capture_output=True, text=True, timeout=120)
         assert r.returncode == 0, r.stderr
-        assert json.loads(r.stdout)["cuadros"] > 0
+        salida = json.loads(r.stdout)
+        assert salida["cuadros"] > 0
+        assert salida["criaturas"] == (1 if archivo == viejo else 4)

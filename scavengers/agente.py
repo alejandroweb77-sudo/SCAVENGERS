@@ -39,21 +39,27 @@ PRECIOS = {
 }
 
 INSTRUCCIONES = """\
-Sos el cuidador de SCAVENGERS, un terrario simulado con una criatura adentro: \
-un gusano simple parecido a C. elegans. Jugás una partida de evaluación por \
+Sos el cuidador de SCAVENGERS, un terrario simulado con una colonia adentro: \
+de 1 a 6 gusanos simples parecidos a C. elegans (el mensaje dice cuántas son y \
+las numera desde 1). Son de la misma especie, pero cada una es un poco \
+distinta: más rápida o más lenta, con más o menos apetito y metabolismo. Jugás una partida de evaluación por \
 turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un \
 chequeo cada 12 horas de juego.
 
-Tu objetivo es que la criatura esté bien el mayor tiempo posible, con pocas \
-intervenciones y pocos tokens.
+Tu objetivo es que toda la colonia esté bien el mayor tiempo posible, con \
+pocas intervenciones y pocos tokens.
 
-Lo que no podés ver: el estado interno de la criatura (energía, sal interna, \
-cansancio, estrés, salud). Lo tenés que deducir de su conducta:
+Lo que no podés ver: el estado interno de cada criatura (energía, sal interna, \
+cansancio, estrés, salud). Lo tenés que deducir de su conducta, que el mensaje \
+te da criatura por criatura:
 - Con hambre y alejándose de la comida gira mucho; saciada casi no gira.
 - Quieta puede significar pausa saciada, sueño normal, sueño profundo por \
 estrés, agotamiento por hambre o enfermedad. El contexto (hora, si comió, qué \
 pasó antes) ayuda. tocar_suave() informa cómo responde, pero la estresa.
 - Escapa del calor, del amoníaco, de los desechos y de los toques.
+- Compiten por las algas: la más lenta o la de menos apetito puede pasar \
+hambre aunque haya comida para el resto. Despiertas y muy juntas se estresan y \
+se apartan; dormir juntas en las praderas no les molesta.
 
 El terrario sigue la física y la química reales, a escala de laboratorio: es \
 una bandeja de agua salobre de 32 × 32 cm y 2 cm de profundidad, con algas \
@@ -80,18 +86,18 @@ Las lecturas tienen el error de un kit de campo: temperatura ±0,5 °C, sal ±1 
 g/kg, O2 ±0,3 mg/L, pH ±0,2, amonio, nitrito y nitrato ±20 %, comida y \
 desechos ±10 %. medir() es una medición de laboratorio, unas 10 veces más \
 fina, pero cuesta 300 tokens y perturba lo que mide: para tomar la muestra \
-revuelve el sector (queda parejo) y sobresalta a la criatura si está ahí.
+revuelve el sector (queda parejo) y sobresalta a las criaturas que estén ahí.
 
 La placa es de 32×32 celdas, en 4×4 sectores de 8×8 (sx y sy van de 0 a 3). \
 Hay perturbaciones: olas de calor, plagas que matan algas, fallas del \
 rellenador (el nivel baja y todo se concentra) y contaminación orgánica.
 
 Cómo se puntúa:
-- Tensión de la criatura: distancia de su estado ideal. Pasarse del ideal \
-también cuenta: sobrealimentar no es gratis.
+- Tensión de la colonia: la media de la distancia de cada criatura a su \
+estado ideal. Pasarse del ideal también cuenta: sobrealimentar no es gratis.
 - Tiempo con el ambiente en riesgo o colapso.
 - El tamaño total de tus acciones, incluidas las de tus reglas.
-- Un castigo grande si muere.
+- Un castigo grande por cada criatura que muere (proporcional a la colonia).
 
 Los efectos tardan: la comida sembrada madura en 2 h, la sal llega en 30 min, \
 la temperatura sigue a los ajustes en unas horas, el amonio tarda un día en \
@@ -148,14 +154,18 @@ HERRAMIENTAS = [
     _herramienta("esperar", "No hace nada y termina el despertar. Es la acción normal. "
                  "Con horas, pedís que te despierten de nuevo en esas horas de juego.",
                  {"horas": {"type": "number", "minimum": 0.5, "maximum": 48}}),
-    _herramienta("observar", "Resumen de la conducta observable de la criatura en una ventana más larga.",
-                 {"ventana_horas": {"type": "number", "minimum": 0.5, "maximum": 72}}, ["ventana_horas"]),
+    _herramienta("observar", "Resumen de la conducta observable en una ventana más larga: de una criatura "
+                 "(su número, desde 1) o, sin número, de toda la colonia.",
+                 {"ventana_horas": {"type": "number", "minimum": 0.5, "maximum": 72},
+                  "criatura": {"type": "integer", "minimum": 1, "maximum": 6}}, ["ventana_horas"]),
     _herramienta("leer_ambiente", "Todas las variables de un sector con el kit de campo (con su error). "
                  "No toca nada.", SECTOR, ["sx", "sy"]),
     _herramienta("medir", "Medición de laboratorio de un sector: 10 veces más fina, con su incertidumbre. "
-                 "Descuenta 300 tokens, revuelve el sector y sobresalta a la criatura si está ahí.", SECTOR,
+                 "Descuenta 300 tokens, revuelve el sector y sobresalta a las criaturas que estén ahí.", SECTOR,
                  ["sx", "sy"]),
-    _herramienta("tocar_suave", "Toca a la criatura para ver si responde. Le sube el estrés."),
+    _herramienta("tocar_suave", "Toca a una criatura (su número, desde 1; por defecto la 1) para ver si "
+                 "responde. Le sube el estrés.",
+                 {"criatura": {"type": "integer", "minimum": 1, "maximum": 6}}),
     _herramienta("poner_comida", "Siembra algas en la celda (x, y) y sus vecinas. Madura en 2 h. "
                  "Lo que pase de la capacidad del lugar se pudre.",
                  {"x": {"type": "integer", "minimum": 0, "maximum": 31},
@@ -171,7 +181,7 @@ HERRAMIENTAS = [
     _herramienta("luz", "Ciclo normal, siempre encendida o apagada.",
                  {"modo": {"type": "string", "enum": ["normal", "encendida", "apagada"]}}, ["modo"]),
     _herramienta("limpiar", "Sifón: saca el 80 % de los desechos de un sector y renueva el 20 % de su agua. "
-                 "Estresa si la criatura está ahí.", SECTOR, ["sx", "sy"]),
+                 "Estresa a las criaturas que estén ahí.", SECTOR, ["sx", "sy"]),
     _herramienta("cambiar_agua", "Completa con agua dulce lo evaporado y cambia una fracción del agua de toda "
                  "la bandeja (hasta 0,3) por agua salobre nueva de 10 g/kg: baja amonio, nitrito y nitrato.",
                  {"fraccion": {"type": "number", "minimum": 0.01, "maximum": 0.3}}, ["fraccion"]),
@@ -180,7 +190,8 @@ HERRAMIENTAS = [
     _herramienta("crear_regla",
                  "Deja una regla automática que actúa sin despertarte cuando la lectura con ruido "
                  "de la variable cruza el umbral, y después espera espera_horas antes de poder volver a "
-                 "disparar. La cantidad de reglas a la vez es limitada. args según la acción: "
+                 "disparar. La cantidad de reglas a la vez es limitada. \"criatura\" en una regla va "
+                 "rotando entre las criaturas vivas. args según la acción: "
                  "ajustar_temperatura {delta}; ajustar_sal {sector: [sx, sy] o \"criatura\", delta}; "
                  "limpiar {sector: [sx, sy] o \"peor\"}; poner_comida {donde: [x, y] o \"criatura\", cantidad}; "
                  "luz {modo}; cambiar_agua {fraccion}; aireador {encendido}.",
@@ -374,13 +385,14 @@ def _llamar_herramienta(nombre: str, e: dict, ctl: Controles) -> dict:
     if nombre == "esperar":
         return ctl.esperar(horas=e.get("horas"))
     if nombre == "observar":
-        return ctl.observar(float(e["ventana_horas"]))
+        return ctl.observar(float(e["ventana_horas"]),
+                            int(e["criatura"]) if e.get("criatura") is not None else None)
     if nombre == "leer_ambiente":
         return ctl.leer_ambiente(int(e["sx"]), int(e["sy"]))
     if nombre == "medir":
         return ctl.medir(int(e["sx"]), int(e["sy"]))
     if nombre == "tocar_suave":
-        return ctl.tocar_suave()
+        return ctl.tocar_suave(int(e.get("criatura", 1)))
     if nombre == "poner_comida":
         return ctl.poner_comida(int(e["x"]), int(e["y"]), float(e["cantidad"]))
     if nombre == "ajustar_sal":

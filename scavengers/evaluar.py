@@ -22,14 +22,14 @@ from .partida import jugar
 
 
 def _una(args: tuple) -> dict:
-    semilla, nombre, dias, perturbaciones, carpeta, despertares_por_dia, max_reglas, visor, opciones = args
+    semilla, nombre, dias, perturbaciones, carpeta, despertares_por_dia, max_reglas, visor, criaturas, opciones = args
     registro = Path(carpeta) / f"{nombre}_semilla{semilla}.jsonl" if carpeta else None
     emisor = None
     if visor:
         from .emisor import Emisor
         emisor = Emisor(Path(visor) / f"{nombre}_semilla{semilla}.visor.jsonl",
                         nombre=f"{nombre} · semilla {semilla}")
-    return jugar(semilla, crear(nombre, **opciones), dias=dias, config=Config(perturbaciones=perturbaciones),
+    return jugar(semilla, crear(nombre, **opciones), dias=dias, config=Config(perturbaciones=perturbaciones, num_criaturas=criaturas),
                  registro=registro, despertares_por_dia=despertares_por_dia, emisor=emisor,
                  **({} if max_reglas is None else {"max_reglas": max_reglas}))
 
@@ -37,10 +37,10 @@ def _una(args: tuple) -> dict:
 def evaluar(jugadores: list[str], semillas: list[int], dias: float = 30, perturbaciones: bool = True,
             carpeta: str | None = None, procesos: int | None = None,
             despertares_por_dia: int | None = None, max_reglas: int | None = None,
-            visor: str | None = None, **opciones) -> list[dict]:
+            visor: str | None = None, criaturas: int = Config.num_criaturas, **opciones) -> list[dict]:
     """``opciones`` (tope_usd, esfuerzo) van a los agentes LLM. ``visor``: carpeta donde
     guardar cada partida en el formato del visor web (``python -m scavengers.ver``)."""
-    trabajos = [(s, j, dias, perturbaciones, carpeta, despertares_por_dia, max_reglas, visor, opciones)
+    trabajos = [(s, j, dias, perturbaciones, carpeta, despertares_por_dia, max_reglas, visor, criaturas, opciones)
                 for s in semillas for j in jugadores]
     for c in (carpeta, visor):
         if c:
@@ -60,7 +60,7 @@ def tabla(resultados: list[dict]) -> str:
         mejor = max(jugadores, key=lambda j: por[(j, s)]["puntaje"])
         ganadas[mejor] += 1
     cols = ["jugador", "puntaje", "tensión", "% seguro", "acciones", "despertares", "tokens", "US$", "vivas",
-            "ganó"]
+            "muertes", "ganó"]
     filas = []
     for j in jugadores:
         rs = [por[(j, s)] for s in semillas]
@@ -73,7 +73,8 @@ def tabla(resultados: list[dict]) -> str:
             f"{mean(r['despertares'] for r in rs):.0f}",
             f"{mean(r['tokens'] for r in rs):.0f}",
             f"{mean(r['dolares'] for r in rs):.3f}",
-            f"{sum(r['sobrevivio'] for r in rs)}/{len(rs)}",
+            f"{sum(r.get('vivas', r['sobrevivio']) for r in rs)}/{sum(r.get('criaturas', 1) for r in rs)}",
+            f"{mean(r.get('muertes', 0 if r['sobrevivio'] else 1) for r in rs):.1f}",
             f"{ganadas[j]}/{len(semillas)}",
         ])
     anchos = [max(len(str(x)) for x in col) for col in zip(cols, *filas)]
@@ -106,6 +107,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--esfuerzo", choices=["low", "medium", "high"], help="esfuerzo del agente LLM (por defecto low)")
     p.add_argument("--semillas", default="10", help='"10" = 0 a 9; "3-7"; "1,4,9" (por defecto 10)')
     p.add_argument("--dias", type=float, default=30, help="días de juego por partida (por defecto 30)")
+    p.add_argument("--criaturas", type=int, default=Config.num_criaturas, choices=range(1, 7), metavar="N",
+                   help=f"criaturas de la colonia, de 1 a 6 (por defecto {Config.num_criaturas})")
     p.add_argument("--sin-perturbaciones", action="store_true", help="mundo en calma, para calibrar")
     p.add_argument("--registro", metavar="CARPETA", help="guarda un JSONL por partida en esa carpeta")
     p.add_argument("--visor", metavar="CARPETA",
@@ -116,7 +119,8 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
 
     semillas = _semillas(a.semillas)
-    print(f"{len(a.jugadores)} jugadores × {len(semillas)} semillas × {a.dias:g} días"
+    print(f"{len(a.jugadores)} jugadores × {len(semillas)} semillas × {a.dias:g} días, "
+          f"{a.criaturas} criatura{'s' if a.criaturas > 1 else ''}"
           f"{' sin perturbaciones' if a.sin_perturbaciones else ''}"
           f"{f', hasta {a.despertares_por_dia} despertares por día' if a.despertares_por_dia else ''}...\n",
           flush=True)
@@ -126,12 +130,12 @@ def main(argv: list[str] | None = None) -> int:
               f"{len(semillas)} partidas → como mucho US$ {tope * len(semillas):.2f}.\n", flush=True)
     rs = evaluar(a.jugadores, semillas, a.dias, not a.sin_perturbaciones, a.registro, a.procesos,
                  despertares_por_dia=a.despertares_por_dia, max_reglas=a.max_reglas, visor=a.visor,
-                 tope_usd=a.tope_usd, esfuerzo=a.esfuerzo)
+                 criaturas=a.criaturas, tope_usd=a.tope_usd, esfuerzo=a.esfuerzo)
     if a.detalle:
         for r in rs:
             print(f"semilla {r['semilla']:>3}  {r['jugador']:<12} puntaje {r['puntaje']:+.3f}  "
                   f"tensión {r['tension_media']:.3f}  eco {r['termino_eco']:.2f}  "
-                  f"acciones {r['acciones']:>4}  {'viva' if r['sobrevivio'] else 'murió'}")
+                  f"acciones {r['acciones']:>4}  vivas {r.get('vivas', int(r['sobrevivio']))}/{r.get('criaturas', 1)}")
         print()
     print(tabla(rs))
     if a.json:

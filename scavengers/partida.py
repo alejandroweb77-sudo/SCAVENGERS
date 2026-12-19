@@ -155,6 +155,22 @@ def _num(v: float, dec: int = 2) -> str:
     return f"{v:.{dec}f}".replace(".", ",")
 
 
+def texto_conducta(c: dict) -> str:
+    """Una línea con lo observable de una criatura."""
+    if not c.get("porcentaje_por_modo"):
+        return "no se ve ningún movimiento"
+    modos = " · ".join(f"{k} {v:.0f}%" for k, v in c["porcentaje_por_modo"].items() if v >= 1)
+    rel = c.get("giros_contra_su_promedio")
+    giros = f" · giros {_num(c['giros_por_hora'], 1)}/h" + (f" ({_num(rel, 1)}× su promedio)" if rel else "")
+    cri = (f"{modos}{giros} · recorrió {_num(c['distancia_celdas'], 1)} celdas · "
+           f"{'sobre comida' if c['sobre_comida'] else 'sin comida debajo'}")
+    if c.get("amontonada_pct", 0) >= 5:
+        cri += f" · amontonada con otras {c['amontonada_pct']:.0f}% del tiempo"
+    if c.get("ultimo_toque"):
+        cri += f" · último toque: {c['ultimo_toque']}"
+    return cri
+
+
 @dataclass
 class Observacion:
     tick: int
@@ -171,6 +187,9 @@ class Observacion:
     max_reglas: int
     tokens_restantes: int
     despertares_restantes_hoy: int | None = None
+    # Con una colonia: una entrada por criatura (número desde 1, viva, celda,
+    # sector y su conducta). Con una sola criatura queda vacío.
+    colonia: list[dict] = field(default_factory=list)
 
     def texto(self) -> str:
         """El mensaje de despertar, como en el ejemplo del diseño."""
@@ -188,21 +207,21 @@ class Observacion:
             amb.append(f"aireador {'encendido' if agua['aireador'] else 'apagado'}")
         amb.append("día" if self.de_dia else "noche")
         c = self.conducta
-        if c.get("porcentaje_por_modo"):
-            modos = " · ".join(f"{k} {v:.0f}%" for k, v in c["porcentaje_por_modo"].items() if v >= 1)
-            rel = c.get("giros_contra_su_promedio")
-            giros = f" · giros {_num(c['giros_por_hora'], 1)}/h" + (f" ({_num(rel, 1)}× su promedio)" if rel else "")
-            cri = (f"{modos}{giros} · recorrió {_num(c['distancia_celdas'], 1)} celdas · "
-                   f"{'sobre comida' if c['sobre_comida'] else 'sin comida debajo'}")
-            if c.get("ultimo_toque"):
-                cri += f" · último toque: {c['ultimo_toque']}"
+        if self.colonia:
+            vivas = sum(1 for x in self.colonia if x["viva"])
+            criaturas = [f"Colonia: {vivas} de {len(self.colonia)} vivas"]
+            for x in self.colonia:
+                criaturas.append(
+                    f"Criatura {x['numero']} (últimas {_num(x['conducta'].get('ventana_horas', 2), 0)} h): "
+                    + (f"{texto_conducta(x['conducta'])} · está en la celda {x['celda']} (sector {x['sector']})"
+                       if x["viva"] or x["conducta"].get("porcentaje_por_modo") else "no se ve ningún movimiento"))
         else:
-            cri = "no se ve ningún movimiento"
+            criaturas = [f"Criatura (últimas {_num(c.get('ventana_horas', 2), 0)} h): {texto_conducta(c)} · "
+                         f"está en la celda {self.celda_criatura} (sector {self.sector_criatura})"]
         lineas = [
             f"DESPERTAR {self.hora} · motivo: {'; '.join(self.motivos)}",
             "Ambiente: " + " · ".join(amb),
-            f"Criatura (últimas {_num(c.get('ventana_horas', 2), 0)} h): {cri} · "
-            f"está en la celda {self.celda_criatura} (sector {self.sector_criatura})",
+            *criaturas,
             "Efectos pendientes: " + ("; ".join(self.pendientes) if self.pendientes else "ninguno"),
             f"Reglas activas ({len(self.reglas)} de {self.max_reglas}): "
             + ("; ".join(self.reglas) if self.reglas else "ninguna"),
@@ -305,22 +324,36 @@ class Partida:
             f"{ef.tipo} {ef.datos} llega en ~{max(0, ef.tick_listo - sim.tick) / TICKS_POR_HORA:.1f} h"
             for ef in sim.mundo.pendientes
         ]
+        ventana = int(ventana_horas * TICKS_POR_HORA)
+        colonia = []
+        if sim.n_criaturas > 1:
+            for i, cr in enumerate(sim.criaturas):
+                colonia.append({"numero": i + 1, "viva": cr.viva, "celda": (int(cr.x), int(cr.y)),
+                                "sector": sim.mundo.sector_de(cr.x, cr.y),
+                                "conducta": sim.resumen_conducta(ventana, i)})
+        primera = self.criatura_de_referencia()
         return Observacion(
             tick=sim.tick,
             hora=sim.hora_texto(),
             motivos=motivos,
             de_dia=sim.mundo.es_de_dia(sim.tick),
             ambiente=ambiente,
-            conducta=sim.resumen_conducta(int(ventana_horas * TICKS_POR_HORA)),
-            sector_criatura=sim.mundo.sector_de(sim.criatura.x, sim.criatura.y),
-            celda_criatura=(int(sim.criatura.x), int(sim.criatura.y)),
+            conducta=sim.resumen_conducta(ventana, primera),
+            sector_criatura=sim.mundo.sector_de(sim.criaturas[primera].x, sim.criaturas[primera].y),
+            celda_criatura=(int(sim.criaturas[primera].x), int(sim.criaturas[primera].y)),
             pendientes=pendientes,
             reglas=[r.estado() for r in self.reglas],
             bitacora=self.bitacora,
             max_reglas=self.max_reglas,
             tokens_restantes=self.presupuesto.restantes,
             despertares_restantes_hoy=self.despertador.restantes_hoy(sim.tick),
+            colonia=colonia,
         )
+
+    def criatura_de_referencia(self) -> int:
+        """La primera criatura viva (o la primera, si no queda ninguna)."""
+        vivas = self.sim.vivas()
+        return vivas[0] if vivas else 0
 
     def registrar_lectura(self, tipo: str, sector: tuple[int, int] | None = None) -> None:
         """El agente miró algo (observar, leer con ruido o medir exacto): solo para el visor."""
@@ -411,6 +444,10 @@ class Partida:
             "oculto": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in sim.estado_oculto().items()},
             "x": round(sim.criatura.x, 2),
             "y": round(sim.criatura.y, 2),
+            **({"colonia": [{**{k: (round(v, 4) if isinstance(v, float) else v)
+                                for k, v in sim.estado_oculto(i).items()},
+                             "x": round(c.x, 2), "y": round(c.y, 2)} for i, c in enumerate(sim.criaturas)]}
+               if sim.n_criaturas > 1 else {}),
             "reglas": [r.describir() for r in self.reglas],
         })
 
@@ -436,6 +473,7 @@ class Controles:
 
     def __init__(self, partida: Partida):
         self._p = partida
+        self._turno = 0     # las reglas con "criatura" van rotando entre las vivas
 
     @property
     def _sim(self) -> Simulacion:
@@ -454,10 +492,28 @@ class Controles:
             self._p.despertador.pedir(max(self._sim.tick + 1, int(hasta_tick)))
         return {"ok": True, "despierta_en_tick": hasta_tick}
 
-    def observar(self, ventana_horas: float = 6) -> dict:
-        """Resumen de conducta más largo o más fino. Solo cuesta tokens."""
+    def observar(self, ventana_horas: float = 6, criatura: int | None = None) -> dict:
+        """Resumen de conducta más largo o más fino. Solo cuesta tokens.
+
+        ``criatura``: su número (desde 1). Sin número, con una colonia, devuelve
+        el resumen de todas."""
         self._p.registrar_lectura("observar")
-        return self._sim.resumen_conducta(int(ventana_horas * TICKS_POR_HORA))
+        sim = self._sim
+        ventana = int(ventana_horas * TICKS_POR_HORA)
+        if criatura is not None:
+            i = self._indice(criatura)
+            return {"criatura": i + 1, **sim.resumen_conducta(ventana, i)}
+        if sim.n_criaturas == 1:
+            return sim.resumen_conducta(ventana)
+        return {"colonia": [{"criatura": i + 1, "viva": c.viva, **sim.resumen_conducta(ventana, i)}
+                            for i, c in enumerate(sim.criaturas)]}
+
+    def _indice(self, criatura) -> int:
+        """De número de criatura (desde 1) a índice."""
+        i = int(criatura) - 1
+        if not 0 <= i < self._sim.n_criaturas:
+            raise ValueError(f"no hay criatura {criatura}: la colonia tiene {self._sim.n_criaturas}")
+        return i
 
     def leer_ambiente(self, sx: int, sy: int) -> dict:
         """Detalle de un sector con el kit de campo: no toca nada, pero tiene su error."""
@@ -476,21 +532,24 @@ class Controles:
         p.presupuesto.cargo(COSTO_MEDIR)
         p.registrar_lectura("medir", (sx, sy))
         m.mezclar_sector(sx, sy)
-        c = self._sim.criatura
-        sobresalto = c.viva and m.sector_de(c.x, c.y) == (sx, sy)
-        if sobresalto:
-            c.estres = min(1.0, c.estres + 0.03)
+        sobresalto = False
+        for c in self._sim.criaturas:
+            if c.viva and m.sector_de(c.x, c.y) == (sx, sy):
+                c.estres = min(1.0, c.estres + 0.03)
+                sobresalto = True
         incert = {k: float(f"{INCERTIDUMBRE_LAB[k][0] * abs(v) + INCERTIDUMBRE_LAB[k][1]:.1g}")
                   for k, v in valores.items()}
         return {"sector": (sx, sy), **{k: round(con_ruido(v, k, p.rng_sensores, INCERTIDUMBRE_LAB),
                                                 DECIMALES[k] + 1) for k, v in valores.items()},
                 "incertidumbre": incert,
                 "perturbacion": "revolví el sector para la muestra" + (
-                    "; la criatura estaba ahí y se sobresaltó" if sobresalto else "")}
+                    ("; la criatura estaba ahí y se sobresaltó" if self._sim.n_criaturas == 1
+                     else "; las criaturas que estaban ahí se sobresaltaron") if sobresalto else "")}
 
     # --- actuar --------------------------------------------------------------------
-    def tocar_suave(self) -> dict:
-        r = self._sim.tocar_suave()
+    def tocar_suave(self, criatura: int = 1) -> dict:
+        """Toca a una criatura (su número, desde 1)."""
+        r = self._sim.tocar_suave(self._indice(criatura))
         return self._marcar(r, "agente")
 
     def poner_comida(self, x: int, y: int, cantidad: float) -> dict:
@@ -524,7 +583,11 @@ class Controles:
             r = sim.luz(args["modo"])
         elif accion == "poner_comida":
             donde = args.get("donde", "criatura")
-            x, y = (int(sim.criatura.x), int(sim.criatura.y)) if donde == "criatura" else donde
+            if donde == "criatura":
+                c = self._criatura_objetivo()
+                x, y = int(c.x), int(c.y)
+            else:
+                x, y = donde
             r = sim.poner_comida(x, y, args["cantidad"])
         elif accion == "ajustar_sal":
             sx, sy = self._resolver_sector(args.get("sector", "criatura"))
@@ -543,12 +606,21 @@ class Controles:
     def _resolver_sector(self, sector) -> tuple[int, int]:
         m = self._sim.mundo
         if sector == "criatura":
-            return m.sector_de(self._sim.criatura.x, self._sim.criatura.y)
+            c = self._criatura_objetivo()
+            return m.sector_de(c.x, c.y)
         if sector == "peor":
             medias = m.medias_por_sector(m.desechos_totales())
             sy, sx = np.unravel_index(int(np.argmax(medias)), medias.shape)
             return int(sx), int(sy)
         return tuple(sector)
+
+    def _criatura_objetivo(self):
+        """Para "criatura" en una acción: va rotando entre las vivas."""
+        sim = self._sim
+        vivas = sim.vivas() or [0]
+        c = sim.criaturas[vivas[self._turno % len(vivas)]]
+        self._turno += 1
+        return c
 
     # --- reglas y memoria --------------------------------------------------------
     def crear_regla(self, variable: str, comparador: str, umbral: float, accion: str,

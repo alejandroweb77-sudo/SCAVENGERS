@@ -4,8 +4,10 @@ Tensión con la forma de Keramati y Gutkin (2014, eLife):
 
     D(H) = ( Σ_i  w_i · |h*_i − h_i|^n )^(1/m)     con  n > m > 1
 
-H es el estado oculto de la criatura (energía, sal, cansancio, estrés). Pasarse
-del ideal también sube la tensión, así que sobrealimentar se castiga solo.
+H es el estado oculto de cada criatura (energía, sal, cansancio, estrés). Pasarse
+del ideal también sube la tensión, así que sobrealimentar se castiga solo. Con
+una colonia, D es la media de las criaturas en cada tick (una muerta cuenta con
+la tensión máxima).
 
 Sumar la recompensa r_t = D(H_t) − D(H_t+1) sin descuento da solo
 D(inicio) − D(final), así que el puntaje usa la tensión media a lo largo del
@@ -14,7 +16,7 @@ tiempo:
     Puntaje = − media(D)
               − λ_eco · (fracción del tiempo en riesgo + 3 × fracción en colapso)
               − λ_acc · Σ |tamaño de cada acción| por día   (las reglas cuentan)
-              − castigo si muere
+              − castigo × (muertes / criaturas de la colonia)
 
 Los λ se calibraron con las tres estrategias de base (ver README y
 ``python -m scavengers.evaluar``).
@@ -74,13 +76,20 @@ class Contador:
         self.ticks_riesgo = 0
         self.ticks_colapso = 0
         self.tick_muerte: int | None = None
+        self.n_criaturas = sim.n_criaturas
+        self.muertes = 0
+        self.vivas = sim.n_criaturas
 
     def registrar(self, sim: Simulacion) -> float:
-        """Llamar una vez por tick, después de ``sim.paso()``. Devuelve D de este tick."""
-        c = sim.criatura
-        d = tension(c.estado_oculto(), self.ideal, self.p) if c.viva else self.d_max
-        if not c.viva and self.tick_muerte is None:
-            self.tick_muerte = sim.tick
+        """Llamar una vez por tick, después de ``sim.paso()``. Devuelve D de este tick
+        (la media de la colonia)."""
+        ds = [tension(c.estado_oculto(), self.ideal, self.p) if c.viva else self.d_max
+              for c in sim.criaturas]
+        d = sum(ds) / len(ds)
+        self.muertes = len(sim.muertes)
+        self.vivas = len(sim.vivas())
+        if self.muertes and self.tick_muerte is None:
+            self.tick_muerte = sim.muertes[0]["tick"]
         self.suma_tension += d
         peor = max(sim.niveles.values())
         if peor == Nivel.COLAPSO:
@@ -98,11 +107,11 @@ class Contador:
         tension_media = self.suma_tension / t
         eco = (self.ticks_riesgo + 3 * self.ticks_colapso) / t
         tamano = sum(a["tamano"] for a in acciones)
-        murio = self.tick_muerte is not None
+        murio = self.muertes > 0
         puntaje = (-tension_media
                    - self.p.lambda_eco * eco
                    - self.p.lambda_acc * tamano / dias
-                   - (self.p.castigo_muerte if murio else 0.0))
+                   - self.p.castigo_muerte * min(1.0, self.muertes / self.n_criaturas))
         return {
             "puntaje": puntaje,
             "tension_media": tension_media,
@@ -112,4 +121,7 @@ class Contador:
             "tamano_acciones": tamano,
             "sobrevivio": not murio,
             "tick_muerte": self.tick_muerte,
+            "criaturas": self.n_criaturas,
+            "muertes": self.muertes,
+            "vivas": self.vivas,
         }

@@ -168,37 +168,62 @@
     const dia = est.luz > 0.5;
     const luz = (dia ? "día" : "noche") + (est.modo_luz && est.modo_luz !== "normal" ? ` · ${est.modo_luz}` : "");
     fila(ctx, y, "LUZ", luz, est.z.luz, i.luz / 48, [0, 0.5], x, ancho); y += paso;
-    texto(ctx, "ACTIVIDAD", x, y, { tam: 13, color: C.tenue, espacio: 2 });
-    texto(ctx, `${Math.round(est.act * 100)} % · ${Math.round(est.giros_h)} giros/h`, x + ancho, y, { tam: 17, alinear: "right" });
-    barra(ctx, x, y + 12, ancho, est.act, { color: C.claro }); y += paso;
+    const colonia = partida.criaturas > 1 && est.acts;
+    const act = colonia ? est.acts.reduce((a, b) => a + b, 0) / est.acts.length : est.act;
+    texto(ctx, colonia ? "ACTIVIDAD DE LA COLONIA" : "ACTIVIDAD", x, y, { tam: 13, color: C.tenue, espacio: 2 });
+    texto(ctx, colonia ? `${Math.round(act * 100)} %` : `${Math.round(est.act * 100)} % · ${Math.round(est.giros_h)} giros/h`,
+      x + ancho, y, { tam: 17, alinear: "right" });
+    barra(ctx, x, y + 12, ancho, act, { color: C.claro }); y += paso;
     const tn = acotar(est.D / 0.3, 0, 1);
     const colorT = tn < 0.25 ? C.bien : tn < 0.6 ? C.ambar : C.rojo;
-    texto(ctx, "TENSIÓN", x, y, { tam: 13, color: C.tenue, espacio: 2 });
+    texto(ctx, colonia ? "TENSIÓN DE LA COLONIA" : "TENSIÓN", x, y, { tam: 13, color: C.tenue, espacio: 2 });
     texto(ctx, num(est.D, 3), x + ancho, y, { tam: 17, alinear: "right", color: colorT });
     barra(ctx, x, y + 12, ancho, tn, { color: colorT });
   }
 
   function dibujarCriaturaPanel(ctx, partida, tick, est, vista) {
     const x = 1456, ancho = 400;
-    titulo(ctx, "la criatura", x, 70);
-    texto(ctx, "lo que siente · el agente no lo ve", x + ancho, 70, { tam: 12, color: C.muy, alinear: "right" });
+    const total = partida.criaturas, colonia = total > 1 && est && est.ocs;
+    const c = colonia ? Math.min(vista.elegida || 0, total - 1) : 0;
+    titulo(ctx, colonia ? `criatura ${c + 1} de ${total}` : "la criatura", x, 70);
+    texto(ctx, colonia ? "el agente no lo ve" : "lo que siente · el agente no lo ve", x + ancho, 70, { tam: 12, color: C.muy, alinear: "right" });
     if (!est) return;
-    const p = partida.pos(tick);
-    const modo = est.viva === false ? "muerta" : (p ? p.modo : est.modo);
+    const viva = colonia ? est.vivas[c] !== false : est.viva !== false;
+    const p = partida.pos(tick, c);
+    const modo = !viva ? "muerta" : (p ? p.modo : est.modo);
+    const colorModo = SCV.colorCriatura ? SCV.colorCriatura(modo, c, colonia ? total : 1) : COLOR_MODO[modo];
     SCV.orbital(ctx, modo, x + 14, 112, 10, vista.ahora || 0, 14);
-    texto(ctx, NOMBRE_MODO[modo] || modo, x + 40, 119, { tam: 24, color: COLOR_MODO[modo] || C.texto });
-    texto(ctx, `generación ${est.gen}`, x + ancho, 119, { tam: 14, color: C.tenue, alinear: "right" });
+    texto(ctx, NOMBRE_MODO[modo] || modo, x + 40, 119, { tam: 24, color: colorModo || C.texto });
+    texto(ctx, colonia ? `${est.vivas.filter((v) => v).length} de ${total} vivas · gen. ${est.gen}` : `generación ${est.gen}`,
+      x + ancho, 119, { tam: 14, color: C.tenue, alinear: "right" });
+    let y = 164, paso = 38;
+    if (colonia) {
+      // Una ficha por criatura: su número en su tono, su modo y su tensión. La elegida, resaltada.
+      const w = ancho / total;
+      for (let k = 0; k < total; k++) {
+        const q = partida.pos(tick, k), vk = est.vivas[k] !== false, mk = !vk ? "muerta" : (q ? q.modo : "pausa");
+        const tono = SCV.TONO_CRIATURA ? SCV.TONO_CRIATURA[k % SCV.TONO_CRIATURA.length] : C.texto;
+        const fx = x + k * w, tk = acotar((est.ds ? est.ds[k] : est.D) / 0.3, 0, 1);
+        if (k === c) { ctx.fillStyle = rgba(tono, 0.12); ctx.fillRect(fx + 1, 136, w - 2, 30); }
+        texto(ctx, String(k + 1), fx + 8, 152, { tam: 13, color: tono, alfa: vk ? 1 : 0.4 });
+        ctx.fillStyle = SCV.colorCriatura ? SCV.colorCriatura(mk, k, total) : C.texto;
+        ctx.beginPath(); ctx.arc(fx + 26, 148, 3.5, 0, 2 * Math.PI); ctx.fill();
+        ctx.fillStyle = "#1a1926"; ctx.fillRect(fx + 36, 146, w - 44, 4);
+        ctx.fillStyle = tk < 0.25 ? C.bien : tk < 0.6 ? C.ambar : C.rojo; ctx.fillRect(fx + 36, 146, (w - 44) * tk, 4);
+      }
+      y = 190; paso = 34;
+    }
+    const oc = colonia ? est.ocs[c] : est.oc;
     const id = partida.inicio.ideales || {};
     const filas = [["ENERGÍA", "energia"], ["SAL INTERNA", "sal"], ["CANSANCIO", "cansancio"], ["ESTRÉS", "estres"], ["SALUD", "salud"]];
-    let y = 164;
     for (const [nombre, k] of filas) {
-      const v = est.oc[k];
+      const v = oc[k];
       const lejos = k === "salud" ? 1 - v : Math.abs(v - id[k]) / 0.4;
-      const color = est.viva === false ? C.muy : lejos < 0.25 ? C.bien : lejos < 0.6 ? C.ambar : C.rojo;
+      const color = !viva ? C.muy : lejos < 0.25 ? C.bien : lejos < 0.6 ? C.ambar : C.rojo;
       texto(ctx, nombre, x, y, { tam: 13, color: C.tenue, espacio: 2 });
       texto(ctx, num(v, 2), x + ancho, y, { tam: 16, alinear: "right" });
       barra(ctx, x, y + 11, ancho, v, { color, ideal: k === "salud" ? undefined : id[k] });
-      y += 38;
+      y += paso;
     }
   }
 
@@ -458,7 +483,9 @@
         MUNDO.x + 16, MUNDO.y + 30, { tam: 15, color: C.naranja, espacio: 3, alfa: a });
     }
     if (est && est.viva === false) {
-      texto(ctx, ini.perpetuo ? "la criatura murió · otra aparece a las 24 h" : "la criatura murió",
+      const varias = partida.criaturas > 1;
+      texto(ctx, varias ? (ini.perpetuo ? "murió toda la colonia · aparecen otras a las 24 h" : "murió toda la colonia")
+        : ini.perpetuo ? "la criatura murió · otra aparece a las 24 h" : "la criatura murió",
         MUNDO.x + MUNDO.lado / 2, MUNDO.y + MUNDO.lado / 2, { tam: 20, color: C.tenue, alinear: "center", espacio: 2 });
     }
   }

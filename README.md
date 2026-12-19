@@ -16,10 +16,10 @@ a Arrhenius. La masa de nitrógeno se conserva.
 
 - la placa de 32×32 (una bandeja de agua salobre de 32 × 32 cm) con comida (algas), sal, desechos, temperatura, oxígeno, amonio, nitrito, nitrato, pH y luz, que evoluciona sola;
 - las zonas seguro / riesgo / colapso de cada variable, con histéresis;
-- la criatura con su estado oculto (energía, sal interna, cansancio, estrés, salud) y sus seis modos de conducta;
+- una colonia de 4 criaturas (de 1 a 6, con `--criaturas`), cada una con su estado oculto (energía, sal interna, cansancio, estrés, salud), sus seis modos de conducta y su propio rastro (ver [La colonia](#la-colonia));
 - perturbaciones con semilla (ola de calor, plaga, evaporación, contaminación);
 - las intervenciones sobre el mundo (poner comida, ajustar sal y temperatura, luz, limpiar, tocar), con sus límites y efectos que tardan;
-- guardar y retomar una partida, y el modo mundo perpetuo (si la criatura muere, aparece otra a las 24 h).
+- guardar y retomar una partida, y el modo mundo perpetuo (si una criatura muere, a las 24 h aparece otra en su lugar).
 
 **Etapa 2, puntaje, despertadores y registro, con estrategias de base:**
 
@@ -87,7 +87,9 @@ Todas las opciones: `python -m scavengers --help`.
 
 En cada línea, `comi sal temp dese` es el ambiente (`!` = riesgo, `X` = colapso) y
 `E S C Es` son energía, sal interna, cansancio y estrés de la criatura: su estado oculto, que el
-agente nunca va a ver. En el mapa, la densidad de comida va de ` ` a `#`, `x` son desechos y `@` es la criatura.
+agente nunca va a ver. En el mapa, la densidad de comida va de ` ` a `#`, `x` son desechos y los números son las criaturas
+(`@` si hay una sola, `†` si murió). Con una colonia, la línea dice cuántas están vivas, su energía y
+estrés medios y el modo de cada una. `--criaturas N` cambia el tamaño de la colonia (de 1 a 6).
 
 Los tests:
 
@@ -235,10 +237,10 @@ generador al azar, así es idéntico para todos los agentes, hagan lo que hagan.
 | `ajustar_sal(sx, sy, delta)` | máximo ±2 g/kg por sector: con delta > 0 disuelve sal, con delta < 0 cambia agua del sector por agua dulce | 30 min |
 | `ajustar_temperatura(delta)` | máximo ±2 °C por vez, ±8 °C en total (un calefactor o enfriador de ≈ 1,2 W por °C) | unas 2 h para el 63 % |
 | `luz(modo)` | `normal`, `encendida` o `apagada` | al instante |
-| `limpiar(sx, sy)` | sifón: saca el 80 % de los desechos y renueva el 20 % del agua del sector; estresa si la criatura está ahí | al instante |
+| `limpiar(sx, sy)` | sifón: saca el 80 % de los desechos y renueva el 20 % del agua del sector; estresa a las criaturas que estén ahí | al instante |
 | `cambiar_agua(fraccion)` | hasta 0,3: completa lo evaporado con agua dulce y cambia esa parte del agua por agua salobre nueva (10 g/kg) | al instante |
 | `aireador(encendido)` | el gas se intercambia 6 veces más rápido: más O2, pero también sube el pH | al instante |
-| `tocar_suave()` | sube el estrés 0,05 | al instante, devuelve cómo respondió |
+| `tocar_suave(i)` | a la criatura `i` (0 = la primera); le sube el estrés 0,05 | al instante, devuelve cómo respondió |
 
 Los sectores son de 8×8 celdas: `sx` y `sy` van de 0 a 3. Cada intervención queda en `sim.acciones`
 con su tamaño, para el puntaje de la etapa 2.
@@ -300,12 +302,41 @@ en `config.py`, sección «Rastro de la criatura».
 moléculas, y ya está adentro de las constantes de arriba. Donde sí aparece, con honestidad, es en la
 medición: medir tiene un costo, tiene incertidumbre real y perturba lo que mide.
 
+### La colonia
+
+Por defecto viven 4 criaturas (`Config(num_criaturas=4)`, de 1 a 6; en la consola, `--criaturas N` en
+`scavengers`, `scavengers.evaluar` y `scavengers.perpetuo`). Son de la misma especie y cada una tiene
+su estado oculto, su conducta y su rastro:
+
+- **Variación individual:** velocidad, apetito y metabolismo se sortean al nacer, alrededor de 1 con
+  un desvío de 8 % (entre 0,84 y 1,16). Con una sola criatura no hay variación, y el mundo es el de antes.
+- **Compiten por las algas:** comen del mismo campo, así que la más lenta o la de menos apetito puede
+  pasar hambre aunque al resto le alcance.
+- **Amontonarse:** despiertas y a menos de 1,5 celdas de otra, suman estrés (0,0015 por tick por cada
+  vecina) y tienden a darse vuelta, lejos del centro de las vecinas.
+- **Dormideros compartidos:** dormidas cerca no se molestan; de noche, otra que duerme cerca le sirve de
+  refugio igual que las plantas.
+- **El nitrógeno es uno solo:** las heces de todas cargan el mismo ciclo, y la cuenta de conservación
+  suma la reserva y el intestino de cada una.
+
+Un solo agente cuida a toda la colonia, con las mismas herramientas, el mismo tope de despertares y
+las mismas reglas. El mensaje de despertar trae una línea por criatura ("Criatura 2 (últimas 2 h):
+…", con su celda y su sector, y cuánto tiempo estuvo amontonada), y los despertadores de conducta
+siguen a cada una por separado ("criatura 3: gira mucho más que su promedio"). `observar()` sin
+número devuelve el resumen de todas; `observar(ventana_horas, criatura=2)` y
+`tocar_suave(criatura=2)` van a una sola (números desde 1). En una regla, `"criatura"` va rotando
+entre las vivas. `medir` sigue costando 300 tokens y sobresalta a todas las que estén en el sector.
+
+**Puntaje de la colonia:** D es la media de la tensión de las criaturas en cada tick (una muerta
+cuenta con la tensión máxima) y el castigo por muerte se reparte: 0,25 × muertes / criaturas. Con una
+sola criatura es exactamente el puntaje de antes, así que los números se pueden comparar.
+
 ### Medir: costo, incertidumbre y perturbación
 
 | Cómo se mira | Error | Costo | Perturbación |
 |---|---|---|---|
 | El mensaje de despertar, `leer_ambiente` y las reglas (kit de campo) | termómetro ±0,5 °C, refractómetro ±1 g/kg, oxímetro ±0,3 mg/L, tiras de pH ±0,2, kits de amonio, nitrito y nitrato ±20 %, comida y desechos ±10 % | gratis | ninguna |
-| `medir` (laboratorio) | unas 10 veces más fino (±0,05 °C, ±0,1 g/kg, ±0,03 mg/L, ±0,02 de pH, ±2 %); devuelve su incertidumbre | 300 tokens | revuelve el sector para tomar la muestra: cada valor queda en su media (como el colapso de la nube); si la criatura está ahí, se sobresalta (+0,03 de estrés) |
+| `medir` (laboratorio) | unas 10 veces más fino (±0,05 °C, ±0,1 g/kg, ±0,03 mg/L, ±0,02 de pH, ±2 %); devuelve su incertidumbre | 300 tokens | revuelve el sector para tomar la muestra: cada valor queda en su media (como el colapso de la nube); las criaturas que estén ahí se sobresaltan (+0,03 de estrés) |
 
 Las incertidumbres están en `INCERTIDUMBRE_KIT` e `INCERTIDUMBRE_LAB` de `partida.py`.
 
@@ -342,9 +373,13 @@ halos y tallos con rizomas).
 **Global** (línea `est`, cada 5 ticks): `ind` trae el indicador de zona de las 9 variables en
 unidades físicas (`comida`, `sal`, `temperatura`, `desechos`, `oxigeno`, `amoniaco`, `nitrito`,
 `nitrato`, `ph`, más `luz`), `z` la zona de cada una (`s`, `r`, `c`), y además `aireador`, `nivel_mm`
-(nivel del agua) y `rellenador` (si repone agua). **La criatura**: `oc` (energía, sal interna,
-cansancio, estrés, salud, de 0 a 1), `modo`, `viva`, `D` (tensión) y su posición en las líneas
-`mov`. Las acciones nuevas llegan como `accion` con `cambiar_agua` (`fraccion`) y `aireador`
+(nivel del agua) y `rellenador` (si repone agua). **Las criaturas**: `ocs` (por criatura: energía,
+sal interna, cansancio, estrés, salud, de 0 a 1), `vivas`, `modos`, `ds` (tensión de cada una),
+`acts` (actividad de la última hora) y `rasgos` (velocidad, apetito, metabolismo); `D` es la tensión
+de la colonia y `viva` dice si queda alguna. `oc`, `modo`, `act` y `giros_h` son los de la primera,
+como antes. `inicio` trae `criaturas` (cuántas son) y cada línea `mov` trae `n`: por tick, `n` pares
+(x, y) seguidos en `xy` y `n` letras de modo en `m`. Un archivo sin `n` es de una sola criatura (la
+versión 1) y el visor lo lee igual. Las acciones nuevas llegan como `accion` con `cambiar_agua` (`fraccion`) y `aireador`
 (`encendido`).
 
 ## Decisiones tomadas en la etapa 1
@@ -406,14 +441,14 @@ D(H)    = ( Σ w_i · |h*_i − h_i|^3 )^(1/2)          n = 3, m = 2, pesos igua
 Puntaje = − media(D)
           − 0,10 · (fracción del tiempo con alguna variable en riesgo + 3 × fracción en colapso)
           − 0,01 · Σ |tamaño de cada acción| por día
-          − 0,25 si muere
+          − 0,25 · muertes / criaturas de la colonia
 ```
 
 H es energía, sal interna, cansancio y estrés. Los ideales (h*) son energía 0,7, cansancio 0,2,
 estrés 0,1 y sal interna 0,5, que ahora tiene unidad física: es la osmolalidad interna dividida por la
 de 20 g/kg, y 0,5 es la isosmótica con el agua de 10 g/kg (`sal_isosmotica` en `config.py`), donde
 la criatura no gasta nada en regular su sal. Mientras está muerta, D vale el máximo (cada variable
-en su peor extremo). El tamaño de una acción va de 0 a 1 (poner 0,3 de comida pesa 0,3; enfriar 2 °C
+en su peor extremo). Con una colonia, D es la media de las criaturas en cada tick. El tamaño de una acción va de 0 a 1 (poner 0,3 de comida pesa 0,3; enfriar 2 °C
 pesa 1). Más alto es mejor; 0 sería perfecto.
 
 **Presupuesto de tokens:** 200.000 por partida. Cuenta entrada nueva, salida y cargos de `medir`;
@@ -422,15 +457,23 @@ la lectura de caché cuenta al 10 %. Si se acaba, el agente ya no se despierta.
 ### Calibración con las estrategias de base
 
 Resultado de `python -m scavengers.evaluar --semillas 10 --dias 30`, con la química y la física
-reales y los valores por defecto (3 despertares por día, 6 reglas). Sobreactuar alimenta cada hora con
-una regla; el termostato deja reglas para la temperatura (>23 y <17,5 °C, con el margen del
-termómetro), los desechos, el amoníaco y el nitrato (cambio de agua) y el oxígeno (aireador):
+reales, la colonia de 4 y los valores por defecto (3 despertares por día, 6 reglas). Sobreactuar
+alimenta cada hora con una regla; el termostato deja reglas para la temperatura (>23 y <17,5 °C, con
+el margen del termómetro), los desechos, el amoníaco y el nitrato (cambio de agua) y el oxígeno
+(aireador), y en cada despertar siembra junto a la criatura que gira mucho más que su promedio (la
+señal observable del hambre). «Vivas» cuenta criaturas al final, de las 40 de las 10 partidas:
 
-| jugador | puntaje | tensión | % seguro | acciones | despertares | vivas | ganó |
-|---|---|---|---|---|---|---|---|
-| nunca | −0,692 | 0,398 | 59 | 0 | 89 | 1/10 | 0/10 |
-| termostato | −0,070 | 0,055 | 92 | 30 | 89 | 10/10 | 10/10 |
-| sobreactuar | −0,794 | 0,352 | 22 | 810 | 90 | 1/10 | 0/10 |
+| jugador | puntaje | tensión | % seguro | acciones | despertares | vivas | muertes por partida | ganó |
+|---|---|---|---|---|---|---|---|---|
+| nunca | −0,715 | 0,414 | 59 | 0 | 90 | 3/40 | 3,7 | 0/10 |
+| termostato | −0,073 | 0,045 | 90 | 189 | 90 | 40/40 | 0 | 10/10 |
+| sobreactuar | −0,783 | 0,365 | 34 | 810 | 90 | 4/40 | 3,6 | 0/10 |
+
+Sin esa siembra junto a la que tiene hambre, el termostato perdía una criatura en 3 de las 10
+semillas (−0,120, y sobreactuar le ganaba una): con la colonia compiten, y la más lenta o la de menos
+apetito se queda sin algas aunque al resto le alcance. Con `--criaturas 1` la tabla es la de antes
+(nunca −0,692, termostato −0,070 con 10/10 vivas, sobreactuar −0,794), porque con una sola no hay
+variación individual ni amontonamiento y el termostato no cambia.
 
 Antes de la química real era nunca −0,673, termostato −0,054 y sobreactuar −0,746. Con el rastro
 (la criatura pasta más y busca refugio para dormir), la tensión del termostato sube un poco, de
@@ -585,6 +628,12 @@ JavaScript sin compilar, que sirve el propio paquete con un servidor chico de Py
 - **La lupa:** muestra los valores exactos de una celda, capa por capa, con su vecindario de 7×7
   y cómo cambió en las últimas 24 h. Sigue a la criatura; un clic en una celda la fija, Esc la suelta
   (`?lupa=0` la saca).
+- **La colonia:** cada criatura tiene su enjambre, su estela y su nube, con un tono propio (celeste,
+  ámbar, lila, verde, coral, rosa) que tiñe el color de su modo, y su número encima. Medir solo colapsa
+  la nube de las que estaban en el sector medido. La lupa y el panel de la criatura siguen a la
+  elegida: las teclas **1 a 6**, **Tab**, o un clic (o un toque) sobre una criatura la eligen
+  (`&criatura=2` en la dirección elige la 2). El panel muestra una ficha por criatura con su modo y su
+  tensión; los signos vitales muestran la actividad y la tensión de la colonia.
 - **Paneles:** signos vitales, la criatura por dentro (con su ideal), el último despertar del agente
   y sus reglas, **pulso y medición** (tempo, desafinación y un detector de las últimas 12 h con cada
   lectura del agente), **tensión y signos vitales de las últimas 48 h** en una sola gráfica, y una bitácora.
@@ -657,7 +706,8 @@ Visor en vivo (Ctrl+C para parar):
 3. Si no carga: en la Mac, Configuración del Sistema → Red → Firewall, permití conexiones entrantes
    para `python3` (o aceptá el aviso que aparece la primera vez).
 4. Gestos: **un dedo** gira la cámara, **dos dedos** acercan o alejan, **doble toque** vuelve a la
-   vista inicial y **un toque en una celda** fija la lupa.
+   vista inicial, **un toque en una celda** fija la lupa y **un toque sobre una criatura** hace que
+   la lupa la siga.
 5. **Sonido:** tocá la pantalla una vez (Safari no deja sonar nada sin un toque). En iOS 16.4 o más
    nuevo suena aunque la llave de silencio esté puesta; en versiones anteriores hay que sacarla.
 6. Para verlo sin barras: en Safari, Compartir → Agregar a pantalla de inicio, y abrilo desde ahí.

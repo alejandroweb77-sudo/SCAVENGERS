@@ -165,8 +165,17 @@ class Config:
     costo_osmotico: float = 0.03     # gasto extra por cada g/kg de distancia a su sal isosmótica
     o2_hipoxia: float = 3.0          # mg/L: con menos le cuesta moverse y se estresa
 
+    # --- Colonia -------------------------------------------------------------------------
+    num_criaturas: int = 4           # de 1 a 6, misma especie, cada una con su estado oculto
+    variacion_individual: float = 0.08  # desvío de cada rasgo (velocidad, apetito, metabolismo)
+    radio_amontonamiento: float = 1.5   # celdas: más cerca que esto, se molestan despiertas
+    estres_amontonamiento: float = 0.0015  # estrés por tick por cada vecina despierta cerca
+    evitar_amontonamiento: float = 0.15    # prob. por tick de alejarse si está amontonada
+
     # --- Registro de conducta observable ------------------------------------------------
     historial_conducta_ticks: int = 3 * TICKS_POR_DIA
 
     def __post_init__(self):
         self.ideal_sal = self.sal_isosmotica / self.sal_escala
+        if not 1 <= self.num_criaturas <= 6:
+            raise ValueError("la colonia va de 1 a 6 criaturas")

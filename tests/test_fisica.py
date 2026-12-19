@@ -159,7 +159,8 @@ def test_ciclo_del_amonio_en_orden():
     m.nitrito[:] = 0.0
     m.nitrato[:] = 0.0
     m.modo_luz = "apagada"
-    sim.criatura.viva = False
+    for c in sim.criaturas:
+        c.viva = False
     total = m.nitrogeno_total_mg()
     pasos = []
     for _ in range(6):
@@ -237,7 +238,8 @@ def test_leer_con_el_kit_no_toca_nada():
 def test_el_rastro_se_pudre_en_un_halo_y_hace_crecer_plantas():
     sim = Simulacion(0, CALMA)
     m = sim.mundo
-    sim.criatura.viva = False                  # solo el pellet, sin la criatura
+    for c in sim.criaturas:
+        c.viva = False                  # solo el pellet, sin la criatura
     total = m.nitrogeno_total_mg()
     m.criatura_deposita(8, 8, 0.01)            # una pila de pellets en (8, 8)
     semillas = sim.cfg.planta_semillas

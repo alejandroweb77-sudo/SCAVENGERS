@@ -3,7 +3,8 @@
 - ``nunca``: nunca hace nada.
 - ``termostato``: deja reglas simples para la temperatura, los desechos, el
   amoníaco, el nitrato y el oxígeno, y al despertarse corrige comida y sal si
-  las ve fuera de zona.
+  las ve fuera de zona. En una colonia, además siembra junto a la criatura que
+  se ve con hambre.
 - ``sobreactuar``: alimenta a la criatura cada hora (con una regla).
 
 Sirven para calibrar el puntaje: el termostato tiene que ganarles a los otros
@@ -47,8 +48,17 @@ class Termostato(Jugador):
                        "cambiar agua si NH3 >0,1 o NO3 >30, airear si O2 <4")
         amb = obs.ambiente
         if amb["comida"]["zona"] != "seguro" and amb["comida"]["aprox"] < 0.2:
-            x, y = obs.celda_criatura
-            ctl.poner_comida(x, y, 0.3)
+            # Siembra donde está cada criatura viva (con una sola, donde está ella).
+            celdas = [c["celda"] for c in obs.colonia if c["viva"]] or [obs.celda_criatura]
+            for x, y in celdas:
+                ctl.poner_comida(x, y, 0.3)
+        else:
+            # En una colonia compiten: siembra junto a la que se ve con hambre (gira mucho más que su
+            # promedio), aunque al resto le alcance.
+            for c in obs.colonia:
+                cd = c["conducta"]
+                if c["viva"] and (cd.get("giros_contra_su_promedio") or 0) > 1.5:
+                    ctl.poner_comida(*c["celda"], 0.2)
         if amb["sal"]["zona"] != "seguro":
             sx, sy = obs.sector_criatura
             ctl.ajustar_sal(sx, sy, -2.0 if amb["sal"]["aprox"] > 9.0 else 2.0)

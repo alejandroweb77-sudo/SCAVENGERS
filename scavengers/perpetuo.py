@@ -70,6 +70,7 @@ class MundoPerpetuo:
         max_reglas: int | None = None,
         difusor: Difusor | None = None,
         perturbaciones: bool = True,
+        criaturas: int = Config.num_criaturas,
     ):
         self.velocidad = velocidad
         self.carpeta = Path(carpeta)
@@ -82,7 +83,7 @@ class MundoPerpetuo:
         self.emisor = Emisor(enviar=difusor.enviar if difusor else None, nombre=nombre or f"semilla {semilla}",
                              velocidad=velocidad)
         kwargs = {} if max_reglas is None else {"max_reglas": max_reglas}
-        self.p = Partida(semilla, self.jugador, dias=0, config=Config(perturbaciones=perturbaciones),
+        self.p = Partida(semilla, self.jugador, dias=0, config=Config(perturbaciones=perturbaciones, num_criaturas=criaturas),
                          presupuesto_tokens=tokens_por_dia, despertares_por_dia=despertares_por_dia,
                          perpetuo=True, emisor=self.emisor, **kwargs)
         self.candado = threading.Lock()
@@ -220,12 +221,15 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--dias", type=float, help="parar después de tantos días de juego (por defecto, nunca)")
     a.add_argument("--sin-reloj", action="store_true", help="corre lo más rápido posible (para generar pruebas)")
     a.add_argument("--sin-perturbaciones", action="store_true")
+    a.add_argument("--criaturas", type=int, default=Config.num_criaturas, choices=range(1, 7), metavar="N",
+                   help=f"criaturas de la colonia, de 1 a 6 (por defecto {Config.num_criaturas}); "
+                        "al retomar sigue la colonia guardada")
     args = a.parse_args(argv)
 
     difusor = None if args.sin_visor else Difusor()
     mundo = MundoPerpetuo(args.semilla, args.jugador, args.nombre, args.velocidad, args.carpeta,
                           args.tokens_por_dia, args.tope_usd_dia, args.despertares_por_dia, args.max_reglas,
-                          difusor, not args.sin_perturbaciones)
+                          difusor, not args.sin_perturbaciones, args.criaturas)
     if not args.retomar and mundo.ruta_estado.exists():
         print(f"Ya hay un mundo guardado en {mundo.carpeta}/. Para seguirlo, agregá --retomar; "
               f"para empezar otro, usá otra --carpeta.", file=sys.stderr)

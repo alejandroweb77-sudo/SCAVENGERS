@@ -41,10 +41,11 @@ MODOS_DORMIDOS = (Modo.DORMIR, Modo.DORMIR_ESTRES)
 
 
 class Criatura:
-    def __init__(self, cfg: Config, rng: np.random.Generator, generacion: int = 1):
+    def __init__(self, cfg: Config, rng: np.random.Generator, generacion: int = 1, indice: int = 0):
         self.cfg = cfg
         self.rng = rng
         self.generacion = generacion
+        self.indice = indice      # su lugar en la colonia (0 = la primera)
         n = cfg.lado
         self.x = float(rng.uniform(0.25 * n, 0.75 * n))
         self.y = float(rng.uniform(0.25 * n, 0.75 * n))
@@ -65,6 +66,18 @@ class Criatura:
         self._recuerdo_comida: deque[float] = deque(maxlen=cfg.ventana_gradiente)
         self._recuerdo_sal: deque[float] = deque(maxlen=cfg.ventana_gradiente)
         self._recuerdo_planta: deque[float] = deque(maxlen=cfg.ventana_gradiente)
+        # Variación individual: misma especie, cada una un poco distinta.
+        sd = cfg.variacion_individual
+        if cfg.num_criaturas > 1 and sd > 0:
+            f = np.clip(rng.normal(1.0, sd, size=3), 1.0 - 2 * sd, 1.0 + 2 * sd)
+        else:
+            f = np.ones(3)
+        self.rasgos = {"velocidad": float(f[0]), "apetito": float(f[1]), "metabolismo": float(f[2])}
+
+    def __setstate__(self, estado: dict) -> None:
+        estado.setdefault("indice", 0)
+        estado.setdefault("rasgos", {"velocidad": 1.0, "apetito": 1.0, "metabolismo": 1.0})
+        self.__dict__.update(estado)
 
     # ------------------------------------------------------------------ utilidades
     def celda(self) -> tuple[int, int]:
@@ -134,10 +147,16 @@ class Criatura:
         return "responde"
 
     # ------------------------------------------------------------------ un tick
-    def paso(self, mundo: Mundo, tick: int) -> dict:
-        """Avanza un tick. Devuelve lo observable de este tick."""
+    def paso(self, mundo: Mundo, tick: int,
+             vecinas: list[tuple[float, float, bool]] | None = None) -> dict:
+        """Avanza un tick. Devuelve lo observable de este tick.
+
+        ``vecinas``: (x, y, duerme) de las otras criaturas vivas de la colonia.
+        Despiertas y cerca la estresan y la empujan a alejarse; dormidas cerca
+        son un dormidero compartido."""
         if not self.viva:
-            return {"modo": None, "x": self.x, "y": self.y, "giro": False, "sobre_comida": False}
+            return {"modo": None, "x": self.x, "y": self.y, "giro": False, "sobre_comida": False,
+                    "amontonada": False}
 
         cfg = self.cfg
         rng = self.rng
@@ -168,6 +187,17 @@ class Criatura:
         d_planta = (planta_aca - antes_pl) / max(antes_pl, cfg.planta_semillas)
         self._recuerdo_planta.append(planta_aca)
         refugio = planta_aca > cfg.refugio_umbral
+        # Las vecinas: cuántas despiertas están encima y dónde, y si alguna duerme cerca.
+        r2 = cfg.radio_amontonamiento ** 2
+        cerca_despiertas: list[tuple[float, float]] = []
+        dormidero = False
+        for vx, vy, vduerme in vecinas or ():
+            if (vx - self.x) ** 2 + (vy - self.y) ** 2 <= r2:
+                if vduerme:
+                    dormidero = True
+                else:
+                    cerca_despiertas.append((vx, vy))
+        refugio = refugio or (dormidero and de_noche)
 
         # --- Elegir modo ------------------------------------------------------
         estimulo_malo = self._toque_pendiente
@@ -212,6 +242,13 @@ class Criatura:
                 self.modo, self.ticks_en_modo = Modo.GIRAR, 3
                 self.rumbo = float(rng.uniform(0, 2 * math.pi))
                 giro = True
+            elif cerca_despiertas and rng.random() < cfg.evitar_amontonamiento:
+                # Amontonada: se da vuelta, lejos del centro de las vecinas.
+                cx = sum(v[0] for v in cerca_despiertas) / len(cerca_despiertas)
+                cy = sum(v[1] for v in cerca_despiertas) / len(cerca_despiertas)
+                self.modo, self.ticks_en_modo = Modo.GIRAR, 3
+                self.rumbo = math.atan2(self.y - cy, self.x - cx) + float(rng.normal(0, 0.5))
+                giro = True
             elif rng.random() < 0.02 * self.energia:
                 self.modo, self.ticks_en_modo = Modo.PAUSA, int(rng.integers(5, 30))
             else:
@@ -220,7 +257,7 @@ class Criatura:
         # --- Moverse ------------------------------------------------------------
         se_mueve = self.modo in (Modo.AVANZAR, Modo.ESCAPAR, Modo.GIRAR)
         if self.modo in (Modo.AVANZAR, Modo.ESCAPAR):
-            vel = cfg.velocidad_lenta if self.energia > 0.85 else cfg.velocidad
+            vel = (cfg.velocidad_lenta if self.energia > 0.85 else cfg.velocidad) * self.rasgos["velocidad"]
             if self.modo == Modo.ESCAPAR:
                 vel *= 1.5
             if o2 < cfg.o2_hipoxia:
@@ -233,13 +270,14 @@ class Criatura:
         # regular su sal interna cuando el agua no es isosmótica.
         duerme = self.modo in MODOS_DORMIDOS
         iso = cfg.sal_isosmotica
-        gasto = (0.0006 if se_mueve else 0.0002) * f_met * (1.0 + cfg.costo_osmotico * abs(sal_gkg - iso))
+        gasto = ((0.0006 if se_mueve else 0.0002) * f_met * self.rasgos["metabolismo"]
+                 * (1.0 + cfg.costo_osmotico * abs(sal_gkg - iso)))
         if not duerme and self.modo != Modo.ESCAPAR:
             # Con comida muy densa sigue comiendo aunque esté llena: así
             # sobrealimentar la empacha (energía > 0,85 la pone lenta).
             umbral = 0.9 + 0.4 * max(0.0, comida_aca - 0.6)
             apetito = _acotar((umbral - self.energia) / 0.3)
-            comido = cfg.tasa_comer * comida_aca * apetito
+            comido = cfg.tasa_comer * self.rasgos["apetito"] * comida_aca * apetito
             if comido > 0:
                 # Pasta escala_cuerpo veces más algas que energía gana: deja surcos.
                 n_mg = mundo.criatura_come(fila, col, comido * cfg.escala_cuerpo)
@@ -277,6 +315,8 @@ class Criatura:
             self.cansancio += 0.001 * falta
         if ph < 6.5 or ph > 9.0:
             self.estres += 0.001 * (max(6.5 - ph, ph - 9.0)) / 0.5
+        if cerca_despiertas and not duerme:
+            self.estres += cfg.estres_amontonamiento * len(cerca_despiertas)   # se pisan y compiten
         if anterior != self.modo and anterior in MODOS_QUIETOS and self.modo == Modo.ESCAPAR:
             self.estres += 0.02  # despertar de golpe estresa
 
@@ -304,6 +344,7 @@ class Criatura:
             "y": self.y,
             "giro": giro,
             "sobre_comida": comida_aca > 0.1,
+            "amontonada": bool(cerca_despiertas),
         }
 
     def _mover(self, vel: float) -> None:

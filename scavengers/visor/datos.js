@@ -29,7 +29,7 @@
     constructor() {
       this.inicio = null;
       this.t0 = null;          // tick del primer punto de movimiento guardado
-      this.xs = []; this.ys = []; this.modos = [];
+      this.pistas = [];        // una por criatura: {xs, ys, modos}, todas desde t0
       this.est = []; this.campos = []; this.eventos = []; this.acciones = [];
       this.despertares = []; this.pensando = []; this.lecturas = []; this.reglas = []; this.fin = null;
       this.ultimoTick = 0; this.primerTick = null;
@@ -41,6 +41,16 @@
     get capas() {
       if (this.inicio && this.inicio.capas) return this.inicio.capas;
       return ["comida", "sal", "desechos"].map((nombre) => ({ nombre, min: 0, max: 1, unidad: "" }));
+    }
+
+    // Cuántas criaturas tiene la colonia (los archivos viejos tienen una).
+    get criaturas() {
+      return (this.inicio && this.inicio.criaturas) || Math.max(1, this.pistas.length);
+    }
+
+    _pista(c) {
+      while (this.pistas.length <= c) this.pistas.push({ xs: [], ys: [], modos: [] });
+      return this.pistas[c];
     }
 
     get ticksPorDia() { return (this.inicio && this.inicio.ticks_por_dia) || 1440; }
@@ -63,17 +73,21 @@
           return;
         case "mov": {
           if (this.t0 === null) this.t0 = l.tick;
-          const n = l.m.length;
+          const nc = l.n || 1;                 // criaturas por tick
+          const n = Math.floor(l.m.length / nc);
           for (let i = 0; i < n; i++) {
             const k = l.tick + i - this.t0;
             if (k < 0) continue;
-            // Puede haber huecos (por ejemplo al retomar): se rellenan con el último punto.
-            while (this.xs.length < k) {
-              const j = this.xs.length - 1;
-              this.xs.push(j >= 0 ? this.xs[j] : l.xy[0]); this.ys.push(j >= 0 ? this.ys[j] : l.xy[1]);
-              this.modos.push(j >= 0 ? this.modos[j] : "p");
+            for (let c = 0; c < nc; c++) {
+              const p = this._pista(c), q = i * nc + c;
+              // Puede haber huecos (por ejemplo al retomar): se rellenan con el último punto.
+              while (p.xs.length < k) {
+                const j = p.xs.length - 1;
+                p.xs.push(j >= 0 ? p.xs[j] : l.xy[2 * q]); p.ys.push(j >= 0 ? p.ys[j] : l.xy[2 * q + 1]);
+                p.modos.push(j >= 0 ? p.modos[j] : "p");
+              }
+              p.xs[k] = l.xy[2 * q]; p.ys[k] = l.xy[2 * q + 1]; p.modos[k] = l.m[q];
             }
-            this.xs[k] = l.xy[2 * i]; this.ys[k] = l.xy[2 * i + 1]; this.modos[k] = l.m[i];
           }
           this._fin(l.tick + n);
           return;
@@ -111,9 +125,9 @@
       };
       corta(this.est, true); corta(this.campos, true); corta(this.reglas, true);
       corta(this.eventos); corta(this.acciones); corta(this.despertares); corta(this.pensando); corta(this.lecturas);
-      if (this.t0 !== null && tick > this.t0) {
-        const k = Math.min(tick - this.t0, this.xs.length);
-        this.xs.splice(0, k); this.ys.splice(0, k); this.modos.splice(0, k);
+      if (this.t0 !== null && tick > this.t0 && this.pistas.length) {
+        const k = Math.min(tick - this.t0, this.pistas[0].xs.length);
+        for (const p of this.pistas) { p.xs.splice(0, k); p.ys.splice(0, k); p.modos.splice(0, k); }
         this.t0 += k;
       }
       this.primerTick = Math.max(this.primerTick || 0, tick);
@@ -121,25 +135,28 @@
     }
 
     // ---------------------------------------------------------------- consultas
-    tieneMovimiento() { return this.t0 !== null && this.xs.length > 0; }
+    tieneMovimiento() { return this.t0 !== null && this.pistas.length > 0 && this.pistas[0].xs.length > 0; }
 
-    pos(tick) {
+    // Dónde está la criatura ``c`` (0 = la primera) en ``tick``.
+    pos(tick, c = 0) {
       if (!this.tieneMovimiento()) return null;
+      const p = this.pistas[c];
+      if (!p || !p.xs.length) return null;
       let k = tick - this.t0;
       if (k < 0) k = 0;
-      if (k > this.xs.length - 1) k = this.xs.length - 1;
-      const i = Math.floor(k), f = k - i, j = Math.min(i + 1, this.xs.length - 1);
+      if (k > p.xs.length - 1) k = p.xs.length - 1;
+      const i = Math.floor(k), f = k - i, j = Math.min(i + 1, p.xs.length - 1);
       return {
-        x: this.xs[i] + (this.xs[j] - this.xs[i]) * f,
-        y: this.ys[i] + (this.ys[j] - this.ys[i]) * f,
-        modo: MODOS[this.modos[i]] || "avanzar",
-        codigo: this.modos[i],
+        x: p.xs[i] + (p.xs[j] - p.xs[i]) * f,
+        y: p.ys[i] + (p.ys[j] - p.ys[i]) * f,
+        modo: MODOS[p.modos[i]] || "avanzar",
+        codigo: p.modos[i],
       };
     }
 
-    // Rumbo de la criatura (radianes), mirando unos ticks atrás.
-    rumbo(tick) {
-      const a = this.pos(tick - 3), b = this.pos(tick);
+    // Rumbo de la criatura ``c`` (radianes), mirando unos ticks atrás.
+    rumbo(tick, c = 0) {
+      const a = this.pos(tick - 3, c), b = this.pos(tick, c);
       if (!a || !b) return 0;
       const dx = b.x - a.x, dy = b.y - a.y;
       return dx * dx + dy * dy > 1e-6 ? Math.atan2(dy, dx) : null;
@@ -158,8 +175,11 @@
         for (const k in u) r[k] = (typeof u[k] === "number" && typeof v[k] === "number") ? u[k] + (v[k] - u[k]) * f : u[k];
         return r;
       };
+      const mezclaLista = (u, v) => (u && v && u.length === v.length)
+        ? u.map((x, k) => (typeof x === "number" ? x + (v[k] - x) * f : (x && v[k] ? mezcla(x, v[k]) : x))) : u;
       return Object.assign({}, p, {
         tick, ind: mezcla(p.ind, q.ind), oc: mezcla(p.oc, q.oc),
+        ocs: mezclaLista(p.ocs, q.ocs), ds: mezclaLista(p.ds, q.ds), acts: mezclaLista(p.acts, q.acts),
         D: p.D + (q.D - p.D) * f, luz: p.luz + (q.luz - p.luz) * f,
         act: p.act + (q.act - p.act) * f, giros_h: p.giros_h + (q.giros_h - p.giros_h) * f,
       });

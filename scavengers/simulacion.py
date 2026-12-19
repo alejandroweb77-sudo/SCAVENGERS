@@ -16,7 +16,7 @@ import numpy as np
 
 from . import perturbaciones as pert
 from .config import TICKS_POR_HORA, TICKS_POR_DIA, Config
-from .criatura import Criatura, Modo
+from .criatura import MODOS_DORMIDOS, Criatura, Modo
 from .mundo import Mundo
 from .zonas import Nivel
 
@@ -33,26 +33,56 @@ class Simulacion:
         semilla: fija el mapa, la criatura y el calendario de perturbaciones.
         extra: perturbaciones agregadas a mano (por ejemplo una ola de calor
             para una prueba), además de las del calendario.
-        reaparecer: modo mundo perpetuo. Si la criatura muere, a las 24 h de
-            juego aparece otra y sube el contador de generaciones.
+        reaparecer: modo mundo perpetuo. Si una criatura muere, a las 24 h de
+            juego aparece otra en su lugar y sube el contador de generaciones.
+
+        La colonia tiene ``config.num_criaturas`` criaturas (1 a 6). ``criatura``
+        y ``conducta`` son las de la primera, por compatibilidad.
         """
         self.cfg = config or Config()
         self.semilla = semilla
         ss = np.random.SeedSequence(semilla)
         rng_mundo, self._rng_criatura, rng_pert = (np.random.default_rng(s) for s in ss.spawn(3))
         self.mundo = Mundo(self.cfg, rng_mundo)
-        self.criatura = Criatura(self.cfg, self._rng_criatura)
+        self.criaturas = [Criatura(self.cfg, self._rng_criatura, generacion=i + 1, indice=i)
+                          for i in range(self.cfg.num_criaturas)]
         self.perturbaciones = pert.calendario(self.cfg, rng_pert) + list(extra or [])
         self.reaparecer = reaparecer
         self.tick = 0
-        self.generaciones = 1
+        self.generaciones = len(self.criaturas)
         self.muertes: list[dict] = []
         self.eventos: list[dict] = []
         self.acciones: list[dict] = []
-        self.conducta: deque[dict] = deque(maxlen=self.cfg.historial_conducta_ticks)
-        self.ultimo_toque: str | None = None
-        self._tick_reaparicion: int | None = None
+        self.conductas: list[deque[dict]] = [deque(maxlen=self.cfg.historial_conducta_ticks)
+                                             for _ in self.criaturas]
+        self.ultimos_toques: list[str | None] = [None] * len(self.criaturas)
+        self._ticks_reaparicion: list[int | None] = [None] * len(self.criaturas)
         self.niveles, _ = self.mundo.actualizar_zonas()
+
+    # ------------------------------------------------------------------ la colonia
+    @property
+    def criatura(self) -> Criatura:
+        """La primera criatura de la colonia."""
+        return self.criaturas[0]
+
+    @property
+    def conducta(self) -> deque:
+        return self.conductas[0]
+
+    @property
+    def ultimo_toque(self) -> str | None:
+        return self.ultimos_toques[0]
+
+    @property
+    def n_criaturas(self) -> int:
+        return len(self.criaturas)
+
+    def vivas(self) -> list[int]:
+        """Índices de las criaturas vivas."""
+        return [i for i, c in enumerate(self.criaturas) if c.viva]
+
+    def hay_vida(self) -> bool:
+        return any(c.viva for c in self.criaturas)
 
     # ------------------------------------------------------------------ reloj
     @property
@@ -76,22 +106,31 @@ class Simulacion:
         for d in self.mundo.paso(self.tick):
             self._evento("efecto_listo", d)
 
-        estaba_viva = self.criatura.viva
-        obs = self.criatura.paso(self.mundo, self.tick)
-        obs["tick"] = self.tick
-        self.conducta.append(obs)
-        if estaba_viva and not self.criatura.viva:
-            self.muertes.append({"tick": self.tick, "generacion": self.criatura.generacion,
-                                 "causa": self.criatura.causa_muerte})
-            self._evento("muerte", f"generación {self.criatura.generacion}: {self.criatura.causa_muerte}")
-            if self.reaparecer:
-                self._tick_reaparicion = self.tick + self.cfg.respawn_ticks
-        if self._tick_reaparicion is not None and self.tick >= self._tick_reaparicion:
-            self.generaciones += 1
-            self.criatura = Criatura(self.cfg, self._rng_criatura, generacion=self.generaciones)
-            self.mundo.balance["n_entra_mg"] += self.criatura.nitrogeno_mg(self.mundo)  # trae su reserva
-            self._tick_reaparicion = None
-            self._evento("reaparicion", f"generación {self.generaciones}")
+        # Cada una ve dónde están las demás al empezar el tick (y si duermen).
+        posiciones = [(c.x, c.y, c.modo in MODOS_DORMIDOS) if c.viva else None for c in self.criaturas]
+        varias = len(self.criaturas) > 1
+        for i, c in enumerate(self.criaturas):
+            estaba_viva = c.viva
+            vecinas = [p for j, p in enumerate(posiciones) if j != i and p is not None] if varias else None
+            obs = c.paso(self.mundo, self.tick, vecinas)
+            obs["tick"] = self.tick
+            self.conductas[i].append(obs)
+            if estaba_viva and not c.viva:
+                quien = f"criatura {i + 1}, " if varias else ""
+                self.muertes.append({"tick": self.tick, "criatura": i, "generacion": c.generacion,
+                                     "causa": c.causa_muerte})
+                self._evento("muerte", f"{quien}generación {c.generacion}: {c.causa_muerte}")
+                if self.reaparecer:
+                    self._ticks_reaparicion[i] = self.tick + self.cfg.respawn_ticks
+            t_rep = self._ticks_reaparicion[i]
+            if t_rep is not None and self.tick >= t_rep:
+                self.generaciones += 1
+                nueva = Criatura(self.cfg, self._rng_criatura, generacion=self.generaciones, indice=i)
+                self.criaturas[i] = nueva
+                self.mundo.balance["n_entra_mg"] += nueva.nitrogeno_mg(self.mundo)  # trae su reserva
+                self._ticks_reaparicion[i] = None
+                quien = f"criatura {i + 1}, " if varias else ""
+                self._evento("reaparicion", f"{quien}generación {self.generaciones}")
 
         self.niveles, cambios = self.mundo.actualizar_zonas()
         for nombre in cambios:
@@ -133,8 +172,9 @@ class Simulacion:
 
     def limpiar(self, sx: int, sy: int) -> dict:
         resultado = {**self.mundo.limpiar(sx, sy), "sector": [int(sx), int(sy)]}
-        if self.criatura.viva and self.mundo.sector_de(self.criatura.x, self.criatura.y) == (sx, sy):
-            self.criatura.estres = min(1.0, self.criatura.estres + 0.1)  # limpiar cerca estresa
+        for c in self.criaturas:
+            if c.viva and self.mundo.sector_de(c.x, c.y) == (sx, sy):
+                c.estres = min(1.0, c.estres + 0.1)  # limpiar cerca estresa
         return self._registrar(resultado)
 
     def cambiar_agua(self, fraccion: float) -> dict:
@@ -143,26 +183,32 @@ class Simulacion:
     def aireador(self, encendido: bool) -> dict:
         return self._registrar({**self.mundo.poner_aireador(encendido), "encendido": bool(encendido)})
 
-    def tocar_suave(self) -> dict:
-        respuesta = self.criatura.tocar_suave()
-        self.ultimo_toque = respuesta
+    def tocar_suave(self, i: int = 0) -> dict:
+        """Toca a la criatura ``i`` (0 = la primera)."""
+        if not 0 <= i < len(self.criaturas):
+            raise ValueError(f"no hay criatura {i + 1}")
+        respuesta = self.criaturas[i].tocar_suave()
+        self.ultimos_toques[i] = respuesta
         return self._registrar({"accion": "tocar_suave", "tamano": 0.2, "listo_en_ticks": 1,
-                                "respuesta": respuesta})
+                                "respuesta": respuesta, "criatura": i})
 
     # ------------------------------------------------------------------ lo que se ve
-    def estado_oculto(self) -> dict:
+    def estado_oculto(self, i: int = 0) -> dict:
         """Lo que ve el público, nunca el agente."""
-        return {**self.criatura.estado_oculto(), "viva": self.criatura.viva,
-                "modo": self.criatura.modo.value}
+        c = self.criaturas[i]
+        return {**c.estado_oculto(), "viva": c.viva, "modo": c.modo.value}
 
-    def resumen_conducta(self, ventana_ticks: int = 2 * TICKS_POR_HORA) -> dict:
+    def estados_ocultos(self) -> list[dict]:
+        return [self.estado_oculto(i) for i in range(len(self.criaturas))]
+
+    def resumen_conducta(self, ventana_ticks: int = 2 * TICKS_POR_HORA, i: int = 0) -> dict:
         """Lo observable de la criatura en una ventana: sin números ocultos.
 
         Porcentaje de tiempo en cada modo, giros por hora contra su propio
         promedio, distancia recorrida, si está sobre comida y cómo respondió
         al último toque.
         """
-        hist = list(self.conducta)
+        hist = list(self.conductas[i])
         reciente = hist[-ventana_ticks:]
         vivos = [o for o in reciente if o["modo"] is not None]
         if not vivos:
@@ -183,7 +229,8 @@ class Simulacion:
             "giros_contra_su_promedio": round(giros_hora / promedio, 2) if promedio > 0 else None,
             "distancia_celdas": round(distancia, 2),
             "sobre_comida": vivos[-1]["sobre_comida"],
-            "ultimo_toque": self.ultimo_toque,
+            "amontonada_pct": round(100.0 * sum(o.get("amontonada", False) for o in vivos) / len(vivos), 1),
+            "ultimo_toque": self.ultimos_toques[i],
         }
 
     def zonas(self) -> dict[str, str]:
@@ -204,16 +251,38 @@ class Simulacion:
             fmt("temperatura", ind["temperatura"], 1), fmt("desechos", ind["desechos"], 1),
             fmt("oxigeno", ind["oxigeno"], 1), fmt("amoniaco", ind["amoniaco"], 3), fmt("ph", ind["ph"], 2),
         ])
-        if c.viva:
-            cri = (f"{c.modo.value:<13} E {c.energia:.2f} S {c.sal:.2f} "
-                   f"C {c.cansancio:.2f} Es {c.estres:.2f} salud {c.salud:.2f}")
+        if len(self.criaturas) == 1:
+            if c.viva:
+                cri = (f"{c.modo.value:<13} E {c.energia:.2f} S {c.sal:.2f} "
+                       f"C {c.cansancio:.2f} Es {c.estres:.2f} salud {c.salud:.2f}")
+            else:
+                cri = f"muerta ({c.causa_muerte})"
         else:
-            cri = f"muerta ({c.causa_muerte})"
+            vivas = [x for x in self.criaturas if x.viva]
+            if vivas:
+                e = sum(x.energia for x in vivas) / len(vivas)
+                es = sum(x.estres for x in vivas) / len(vivas)
+                modos = " ".join((x.modo.value[:3] if x.viva else "---") for x in self.criaturas)
+                cri = f"vivas {len(vivas)}/{len(self.criaturas)} E {e:.2f} Es {es:.2f} [{modos}]"
+            else:
+                cri = "colonia muerta"
         return f"{self.hora_texto():<15} {amb}  |  {cri}"
 
     def nitrogeno_total_mg(self) -> float:
         """Nitrógeno del agua, las algas y la reserva de la criatura (mg)."""
-        return self.mundo.nitrogeno_total_mg() + self.criatura.nitrogeno_mg(self.mundo)
+        return self.mundo.nitrogeno_total_mg() + sum(c.nitrogeno_mg(self.mundo) for c in self.criaturas)
+
+    def __setstate__(self, estado: dict) -> None:
+        """Retoma también partidas guardadas antes de la colonia (una sola criatura)."""
+        if "criaturas" not in estado:
+            estado["criaturas"] = [estado.pop("criatura")]
+            estado["conductas"] = [estado.pop("conducta")]
+            estado["ultimos_toques"] = [estado.pop("ultimo_toque", None)]
+            estado["_ticks_reaparicion"] = [estado.pop("_tick_reaparicion", None)]
+            cfg = estado["cfg"]
+            if not hasattr(cfg, "num_criaturas"):
+                cfg.num_criaturas = 1
+        self.__dict__.update(estado)
 
     # ------------------------------------------------------------------ guardar
     def guardar(self, ruta: str | Path) -> None:

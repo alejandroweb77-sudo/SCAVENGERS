@@ -16,8 +16,11 @@ agota, los eventos no se pierden ni los atiende nadie más que las reglas
 automáticas del agente: quedan esperando y llegan juntos en el primer
 despertar del día siguiente, marcados con cuántas horas hace que pasaron.
 
+Con una colonia, cada criatura tiene su propio seguimiento de conducta y el
+motivo dice cuál fue ("criatura 2: gira mucho más que su promedio").
+
 Regla importante: los disparadores de conducta usan solo lo observable
-(``sim.conducta`` y las zonas), nunca el estado oculto. Si no, el disparo
+(``sim.conductas`` y las zonas), nunca el estado oculto. Si no, el disparo
 mismo le contaría al agente lo que tiene que adivinar.
 """
 
@@ -44,6 +47,65 @@ class ConfigDespertador:
     escapes_por_hora: int = 3
 
 
+class _Seguimiento:
+    """Sumas corridas de la conducta observable de una criatura."""
+
+    def __init__(self):
+        self.activo: dict[str, bool] = {}      # disparadores por flanco: avisan al empezar
+        self.modo_previo: str | None = None
+        self.hora: deque[tuple[int, int]] = deque(maxlen=TICKS_POR_HORA)
+        self.giros_hora = 0
+        self.escapes_hora = 0
+        self.largo: deque[tuple[int, int]] = deque(maxlen=3 * TICKS_POR_DIA)
+        self.giros_largo = 0
+        self.vivos_largo = 0
+        self.racha_quieta = 0
+
+    def flanco(self, nombre: str, condicion: bool) -> bool:
+        antes = self.activo.get(nombre, False)
+        self.activo[nombre] = condicion
+        return condicion and not antes
+
+    def revisar(self, obs: dict, cfg: "ConfigDespertador", de_dia: bool) -> list[str]:
+        vivo = obs["modo"] is not None
+        giro = 1 if obs["giro"] else 0
+        escape = 1 if (obs["modo"] == "escapar" and self.modo_previo != "escapar") else 0
+        self.modo_previo = obs["modo"]
+
+        if len(self.hora) == self.hora.maxlen:
+            g, e = self.hora[0]
+            self.giros_hora -= g
+            self.escapes_hora -= e
+        self.hora.append((giro, escape))
+        self.giros_hora += giro
+        self.escapes_hora += escape
+
+        if len(self.largo) == self.largo.maxlen:
+            g, v = self.largo[0]
+            self.giros_largo -= g
+            self.vivos_largo -= v
+        self.largo.append((giro, int(vivo)))
+        self.giros_largo += giro
+        self.vivos_largo += int(vivo)
+
+        self.racha_quieta = self.racha_quieta + 1 if obs["modo"] in QUIETOS else 0
+
+        motivos = []
+        if len(self.hora) < TICKS_POR_HORA:
+            return motivos
+        promedio = self.giros_largo / (self.vivos_largo / TICKS_POR_HORA) if self.vivos_largo else 0.0
+        mucho_giro = (self.giros_hora >= cfg.minimo_giros_hora
+                      and self.giros_hora > cfg.factor_giros * promedio)
+        if self.flanco("giros", mucho_giro):
+            motivos.append("gira mucho más que su promedio")
+        quieta = self.racha_quieta >= cfg.horas_quieta * TICKS_POR_HORA and de_dia
+        if self.flanco("quieta", quieta):
+            motivos.append(f"quieta más de {cfg.horas_quieta:g} h de día")
+        if self.flanco("escapes", self.escapes_hora >= cfg.escapes_por_hora):
+            motivos.append("escapa una y otra vez")
+        return motivos
+
+
 class Despertador:
     def __init__(self, config: ConfigDespertador | None = None):
         self.cfg = config or ConfigDespertador()
@@ -51,77 +113,38 @@ class Despertador:
         self.ultimo: int | None = None          # tick del último despertar
         self.por_dia: dict[int, int] = {}
         self.pendientes: dict[str, int] = {}    # motivo → tick en que pasó, mientras hay tope
-        self._activo: dict[str, bool] = {}      # disparadores por flanco: avisan al empezar
         self._toques_vistos = 0
-        self._modo_previo: str | None = None
-        self._hora: deque[tuple[int, int]] = deque(maxlen=TICKS_POR_HORA)
-        self._giros_hora = 0
-        self._escapes_hora = 0
-        self._largo: deque[tuple[int, int]] = deque(maxlen=3 * TICKS_POR_DIA)
-        self._giros_largo = 0
-        self._vivos_largo = 0
-        self._racha_quieta = 0
+        self._seguimientos: list[_Seguimiento] = []
 
     # ------------------------------------------------------------------ disparadores
-    def _flanco(self, nombre: str, condicion: bool) -> bool:
-        antes = self._activo.get(nombre, False)
-        self._activo[nombre] = condicion
-        return condicion and not antes
-
     def _conducta(self, sim: Simulacion) -> list[str]:
-        """Solo mira lo observable del último tick (``sim.conducta[-1]``) y la hora.
+        """Solo mira lo observable del último tick de cada criatura y la hora.
 
         Lleva sumas corridas para no recorrer el historial en cada tick.
         """
-        if not sim.conducta:
-            return []
-        obs = sim.conducta[-1]
-        vivo = obs["modo"] is not None
-        giro = 1 if obs["giro"] else 0
-        escape = 1 if (obs["modo"] == "escapar" and self._modo_previo != "escapar") else 0
-        self._modo_previo = obs["modo"]
-
-        if len(self._hora) == self._hora.maxlen:
-            g, e = self._hora[0]
-            self._giros_hora -= g
-            self._escapes_hora -= e
-        self._hora.append((giro, escape))
-        self._giros_hora += giro
-        self._escapes_hora += escape
-
-        if len(self._largo) == self._largo.maxlen:
-            g, v = self._largo[0]
-            self._giros_largo -= g
-            self._vivos_largo -= v
-        self._largo.append((giro, int(vivo)))
-        self._giros_largo += giro
-        self._vivos_largo += int(vivo)
-
-        self._racha_quieta = self._racha_quieta + 1 if obs["modo"] in QUIETOS else 0
-
+        conductas = sim.conductas
+        while len(self._seguimientos) < len(conductas):
+            self._seguimientos.append(_Seguimiento())
+        de_dia = sim.mundo.es_de_dia(sim.tick)
+        varias = len(conductas) > 1
         motivos = []
-        if len(self._hora) < TICKS_POR_HORA:
-            return motivos
-        promedio = self._giros_largo / (self._vivos_largo / TICKS_POR_HORA) if self._vivos_largo else 0.0
-        mucho_giro = (self._giros_hora >= self.cfg.minimo_giros_hora
-                      and self._giros_hora > self.cfg.factor_giros * promedio)
-        if self._flanco("giros", mucho_giro):
-            motivos.append("gira mucho más que su promedio")
-        quieta = (self._racha_quieta >= self.cfg.horas_quieta * TICKS_POR_HORA
-                  and sim.mundo.es_de_dia(sim.tick))
-        if self._flanco("quieta", quieta):
-            motivos.append(f"quieta más de {self.cfg.horas_quieta:g} h de día")
-        if self._flanco("escapes", self._escapes_hora >= self.cfg.escapes_por_hora):
-            motivos.append("escapa una y otra vez")
+        for i, (seg, hist) in enumerate(zip(self._seguimientos, conductas)):
+            if not hist:
+                continue
+            for m in seg.revisar(hist[-1], self.cfg, de_dia):
+                motivos.append(f"criatura {i + 1}: {m}" if varias else m)
         return motivos
 
     def _toque(self, sim: Simulacion) -> list[str]:
         nuevas = sim.acciones[self._toques_vistos:]
         self._toques_vistos = len(sim.acciones)
-        nuevos = [a for a in nuevas if a["accion"] == "tocar_suave"]
-        if any(t.get("respuesta") in ("no responde", "casi no responde") for t in nuevos):
+        nuevos = [a for a in nuevas if a["accion"] == "tocar_suave"
+                  and a.get("respuesta") in ("no responde", "casi no responde")]
+        if not nuevos:
+            return []
+        if sim.n_criaturas == 1:
             return ["no respondió al toque"]
-        return []
+        return [f"criatura {a.get('criatura', 0) + 1}: no respondió al toque" for a in nuevos]
 
     # ------------------------------------------------------------------ revisar
     def revisar(self, sim: Simulacion, eventos: list[dict]) -> list[str] | None:

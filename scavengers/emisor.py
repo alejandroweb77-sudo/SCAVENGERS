@@ -6,9 +6,13 @@ vivo. Tipos de línea (campo ``t``):
 
 - ``inicio``: nombre del mundo, semilla, jugador, tamaño de la placa, bandas
   de cada zona y ritmo (minutos de juego por segundo real).
-- ``mov``: posiciones de la criatura, un punto por tick, en lotes.
+- ``mov``: posiciones de las criaturas, en lotes. Por cada tick, ``n`` pares
+  (x, y) seguidos en ``xy`` (uno por criatura) y ``n`` letras de modo en ``m``.
+  Sin ``n`` es una sola criatura (archivos de la versión 1).
 - ``est``: signos vitales cada pocos ticks (indicadores del ambiente, zonas,
-  estado oculto de la criatura, tensión, luz, actividad).
+  estado oculto de cada criatura en ``ocs``, tensión de la colonia y de cada
+  una, luz, actividad). ``oc``, ``modo``, ``act`` y ``giros_h`` son los de la
+  primera criatura, por compatibilidad; ``viva`` dice si queda alguna.
 - ``campo``: la placa entera, capa por capa (comida, desechos, sal,
   temperatura y cualquier otra variable por celda que tenga el mundo), cada
   media hora de juego y cuando una intervención la cambia. Cada valor va
@@ -43,7 +47,7 @@ from .mundo import VARIABLES
 if TYPE_CHECKING:
     from .partida import Partida
 
-VERSION = 1
+VERSION = 2
 ALFABETO = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_"
 CODIGO_MODO = {"avanzar": "a", "girar": "g", "escapar": "e", "pausa": "p",
                "dormir": "d", "dormir_estres": "s"}
@@ -196,11 +200,10 @@ class Emisor:
         """Llamar después de cada ``sim.paso()``."""
         sim = p.sim
         t = sim.tick - 1                     # el tick que acaba de correr
-        c = sim.criatura
         if not self._mov:
             self._mov_desde = t
-        modo = CODIGO_MODO.get(c.modo.value, "a") if c.viva else "x"
-        self._mov.append((round(c.x, 2), round(c.y, 2), modo))
+        self._mov.append([(round(c.x, 2), round(c.y, 2), CODIGO_MODO.get(c.modo.value, "a") if c.viva else "x")
+                          for c in sim.criaturas])
         if len(self._mov) >= self.lote:
             self._vaciar_mov()
 
@@ -296,26 +299,33 @@ class Emisor:
             "max_reglas": p.max_reglas,
             "velocidad": self.velocidad,
             "perpetuo": bool(p.sim.reaparecer),
+            "criaturas": p.sim.n_criaturas,
         }
         self.escribir(self.linea_inicio)
 
     def _vaciar_mov(self) -> None:
         if not self._mov:
             return
-        xy = [v for x, y, _ in self._mov for v in (x, y)]
-        self.escribir({"t": "mov", "tick": self._mov_desde, "xy": xy, "m": "".join(m for _, _, m in self._mov)})
+        xy = [v for fila in self._mov for x, y, _ in fila for v in (x, y)]
+        modos = "".join(m for fila in self._mov for _, _, m in fila)
+        self.escribir({"t": "mov", "tick": self._mov_desde, "n": len(self._mov[0]), "xy": xy, "m": modos})
         self._mov = []
 
     def _estado(self, p: "Partida", d: float | None) -> None:
+        from .puntaje import tension
         sim = p.sim
         c = sim.criatura
+        ds = [tension(x.estado_oculto(), p.contador.ideal, p.contador.p) if x.viva else p.contador.d_max
+              for x in sim.criaturas]
         if d is None:
-            from .puntaje import tension
-            d = tension(c.estado_oculto(), p.contador.ideal, p.contador.p) if c.viva else p.contador.d_max
-        hora = list(sim.conducta)[-TICKS_POR_HORA:]
-        vivos = [o for o in hora if o["modo"] is not None]
-        actividad = (sum(1 for o in vivos if o["modo"] not in QUIETOS) / len(vivos)) if vivos else 0.0
-        giros = sum(1 for o in vivos if o["giro"]) * (TICKS_POR_HORA / len(vivos)) if vivos else 0.0
+            d = sum(ds) / len(ds)
+        acts, giros_h = [], []
+        for hist in sim.conductas:
+            hora = list(hist)[-TICKS_POR_HORA:]
+            vivos = [o for o in hora if o["modo"] is not None]
+            acts.append((sum(1 for o in vivos if o["modo"] not in QUIETOS) / len(vivos)) if vivos else 0.0)
+            giros_h.append(sum(1 for o in vivos if o["giro"]) * (TICKS_POR_HORA / len(vivos)) if vivos else 0.0)
+        actividad, giros = acts[0], giros_h[0]
         ind = sim.mundo.ultimos_indicadores
         oc = c.estado_oculto()
         self.escribir({
@@ -324,9 +334,15 @@ class Emisor:
             "ind": {k: _r(v) for k, v in ind.items()},
             "z": {k: LETRA_ZONA[str(v)] for k, v in sim.niveles.items()},
             "oc": {k: _r(v) for k, v in oc.items()},
-            "viva": c.viva,
+            "viva": sim.hay_vida(),
             "modo": c.modo.value if c.viva else None,
             "D": _r(d, 4),
+            "ocs": [{k: _r(v) for k, v in x.estado_oculto().items()} for x in sim.criaturas],
+            "vivas": [x.viva for x in sim.criaturas],
+            "modos": [x.modo.value if x.viva else None for x in sim.criaturas],
+            "ds": [_r(v, 4) for v in ds],
+            "acts": [_r(v, 3) for v in acts],
+            "rasgos": [{k: _r(v) for k, v in x.rasgos.items()} for x in sim.criaturas],
             "luz": _r(sim.mundo.luz, 2),
             "modo_luz": sim.mundo.modo_luz,
             "ajuste_temp": _r(sim.mundo.temp_ajuste, 2),
@@ -353,7 +369,7 @@ class Emisor:
     def _accion(self, a: dict) -> dict:
         linea = {"t": "accion", "tick": a.get("tick"), "accion": a["accion"],
                  "tamano": _r(a.get("tamano", 0), 3), "origen": a.get("origen", "agente")}
-        for clave in ("x", "y", "sector", "delta", "modo", "respuesta", "fraccion", "encendido"):
+        for clave in ("x", "y", "sector", "delta", "modo", "respuesta", "fraccion", "encendido", "criatura"):
             if clave in a:
                 linea[clave] = a[clave]
         return linea

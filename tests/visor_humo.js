@@ -39,6 +39,13 @@ for (const t of ticks) {
   SCV.dibujar(ctx, p, t, { ahora: t / 60, camara: { theta: t, phi: 0.3 + (t % 1), zoom: 0.6 + (t % 2) } });
   SCV.dibujar(ctx, p, t + 0.5, { ahora: t / 60, vivo: true });
 }
+// Colonia: una pista por criatura, la lupa puede seguir a cualquiera y cada una tiene su tono.
+for (let c = 0; c < p.criaturas; c++) {
+  if (!p.pos(p.ultimoTick, c)) throw new Error("sin posición de la criatura " + (c + 1));
+  SCV.dibujar(ctx, p, p.ultimoTick, { ahora: 3, elegida: c });
+}
+if (p.criaturas > 1 && SCV.colorCriatura("avanzar", 0, p.criaturas) === SCV.colorCriatura("avanzar", 1, p.criaturas))
+  throw new Error("dos criaturas con el mismo tono");
 // Partículas: nacen según cuánto hay de cada capa, con las capas que traiga el registro.
 const part = new SCV.Particulas(3000);
 part.preparar(p, p.ultimoTick);
@@ -69,4 +76,4 @@ if (cam.actualizar(150).theta !== cam.actualizar(170).theta) throw new Error("gi
 const inc = SCV.incertidumbre(p, p.ultimoTick);
 if (!(inc.sigma > 0 && inc.sigma < 6)) throw new Error("incertidumbre rara: " + inc.sigma);
 if (llamadas.fillText < 50 || llamadas.arc < 100) throw new Error("dibujó muy poco: " + JSON.stringify(llamadas));
-console.log(JSON.stringify({ capas: p.capas.map((c) => c.nombre), particulas: part.activas, lineas: n, despertares: p.despertares.length, lecturas: p.lecturas.length, cuadros: ticks.length * 2 + 1, ...llamadas }));
+console.log(JSON.stringify({ criaturas: p.criaturas, capas: p.capas.map((c) => c.nombre), particulas: part.activas, lineas: n, despertares: p.despertares.length, lecturas: p.lecturas.length, cuadros: ticks.length * 2 + 1, ...llamadas }));
