@@ -256,10 +256,10 @@
     const colorDe = (m, idj, j) => (SCV.colorCriatura ? SCV.colorCriatura(m, colonia ? tonoK(j, idj) : null) : COLOR_MODO[m]);
     const colorModo = colorDe(modo, id, k);
     SCV.orbital(ctx, modo, x + 14, 112, 10, vista.ahora || 0, 14);
-    texto(ctx, (ciano ? NOMBRE_MODO_CIANO : NOMBRE_MODO)[modo] || modo, x + 40, 119, { tam: 24, color: colorModo || C.texto });
+    texto(ctx, (ciano ? NOMBRE_MODO_CIANO : NOMBRE_MODO)[modo] || modo, x + 40, 119, { tam: ciano ? 19 : 24, color: colorModo || C.texto });
     let lado;
     if (est.pob && ficha && ciano) {
-      lado = (est.het && est.het[k] ? "con heterocistos" : "sin heterocistos") + ` · gen. ${ficha.generacion || 1}`;
+      lado = (est.het && est.het[k] ? "fija N2" : "toma N del agua") + ` · gen. ${ficha.generacion || 1}`;
     } else if (est.pob && ficha) {
       const sexo = ficha.sexo === "macho" ? "macho" : "hembra";
       const cria = est.cuerpos && est.cuerpos[k] !== undefined && est.cuerpos[k] < 0.6 * (ficha.sexo === "macho" ? 0.6 : 1);

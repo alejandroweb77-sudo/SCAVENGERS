@@ -641,6 +641,24 @@ generación más alta que llegó a haber:
 | termostato | −0,230 | 0,047 | 69 | 1334 | 16,9 | 0,30 | 45 | 5,0 | 4,5 | 4,7 | 10/10 |
 | sobreactuar | −2,052 | 0,403 | 15 | 1620 | 4,5 | 1,79 | 32 | 12,6 | 2,8 | 32,7 | 0/10 |
 
+Los tres mundos, con `python -m scavengers.evaluar --semillas 10 --mundo todos` (60 días):
+
+| mundo | nunca | termostato | sobreactuar | el termostato gana |
+|---|---|---|---|---|
+| colonia fija | −0,808 (3 de 40 vivas) | −0,129 (36 de 40 vivas) | −1,014 (0 de 40) | 10/10 |
+| pulgas de agua | −1,436 (población media 2,6) | −0,230 (16,9) | −2,052 (4,5) | 10/10 |
+| cianobacterias | −0,183 (22,6) | −0,152 (22,6) | −0,866 (21,3; 43 muertes antes de tiempo) | 9/10 |
+
+Las cianobacterias aguantan mucho más que las pulgas: sin cuidado la floración se sostiene sola (el
+oxígeno lo ponen ellas), y lo que la pone en riesgo es el agua, que pasa solo el 36 % del tiempo en
+zona segura sin cuidado contra el 65 % con el termostato. Sobreactuar la mata: la comida de más se
+pudre, el agua pasa apenas el 6 % del tiempo en zona segura y en 8 de 10 semillas no queda ningún
+filamento al final. La semilla que
+pierde el termostato (la 4) es un mes tranquilo donde no hacer nada da −0,111 y el termostato
+−0,142. Con fijación de nitrógeno sin límite, la floración llega al tope de 24 filamentos en unos 10
+días y ahí se renueva con los virus: unas 125 divisiones y 5 o 6 generaciones en 60 días. En la
+realidad suele frenarla el fósforo, que este modelo no tiene.
+
 Con 30 días (`--dias 30`): nunca −1,188, termostato −0,166 (10/10, población media 15,3, 2,9
 generaciones, ninguna cría de efipio) y sobreactuar −1,415. Por eso la evaluación pasó a 60 días: en
 30 se ven 3 generaciones y, si el cuidador lo hace bien, el ciclo sexual casi no aparece.

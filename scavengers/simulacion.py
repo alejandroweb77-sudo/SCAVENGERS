@@ -396,7 +396,7 @@ class Simulacion:
             obs["tick"] = self.tick
             c.conducta.append(obs)
             if estaba_viva and not c.viva:
-                quien = f"criatura {c.id}, " if varias else ""
+                quien = f"{'filamento' if self.es_ciano else 'criatura'} {c.id}, " if varias else ""
                 self.muertes.append({"tick": self.tick, "criatura": i, "id": c.id, "generacion": c.generacion,
                                      "causa": c.causa_muerte, "juvenil": not c.adulta,
                                      "vejez": any(k in (c.causa_muerte or "") for k in ("vejez", "lisis"))})
