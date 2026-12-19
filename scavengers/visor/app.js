@@ -1,0 +1,189 @@
+// SCAVENGERS · visor: carga los datos, lleva el reloj y atiende teclado, ratón y sonido.
+//
+// Direcciones:
+//   /?vivo                     el mundo perpetuo en vivo (python -m scavengers.perpetuo)
+//   /?partida=archivo.jsonl    repetir una partida (python -m scavengers.ver la sirve como /partida.jsonl)
+//   &velocidad=10              minutos de juego por segundo en una repetición (por defecto 10)
+//   &transmision               para transmitir: sin ayudas ni cursor, el sonido arranca solo
+//   &sonido=0                  sin sonido
+(function () {
+  "use strict";
+  const SCV = window.SCV;
+  const q = new URLSearchParams(location.search);
+  const TRANSMISION = q.has("transmision") || q.has("stream");
+  const lienzo = document.getElementById("lienzo");
+  const ctx = lienzo.getContext("2d");
+  const entrada = document.getElementById("archivo");
+
+  let partida = null;
+  let vivo = false;
+  let tick = 0, tickPrevio = null;
+  let velocidad = parseFloat(q.get("velocidad")) || 10;
+  let pausa = false;
+  let mensaje = "cargando…";
+  let mensajeHasta = 0;
+  const sonido = new SCV.Sonido();
+  let conSonido = q.get("sonido") !== "0";
+  let sonidoListo = false;
+  let acorde = null;
+  let ultimaActualizacionSonido = 0;
+
+  // ---------------------------------------------------------------- tamaño
+  function ajustar() {
+    const k = Math.min(window.innerWidth / SCV.W, window.innerHeight / SCV.H);
+    lienzo.style.width = SCV.W * k + "px";
+    lienzo.style.height = SCV.H * k + "px";
+  }
+  window.addEventListener("resize", ajustar);
+  ajustar();
+  if (TRANSMISION) document.body.classList.add("transmision");
+
+  // ---------------------------------------------------------------- carga
+  async function traer(url) {
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error(`${url}: ${r.status}`);
+    return r.text();
+  }
+
+  function usarPartida(texto) {
+    partida = new SCV.Partida();
+    partida.agregarTexto(texto);
+    if (!partida.inicio) { mensaje = "el archivo no tiene una partida del visor"; partida = null; return; }
+    tick = partida.primerTick || 0;
+    tickPrevio = null;
+    mensaje = "";
+  }
+
+  async function empezarVivo() {
+    vivo = true;
+    mensaje = "conectando con el mundo…";
+    const enEspera = [];
+    let cargado = false;
+    const fuente = new EventSource("/vivo");
+    fuente.onmessage = (e) => {
+      let l;
+      try { l = JSON.parse(e.data); } catch (_) { return; }
+      if (!cargado) enEspera.push(e.data);
+      else partida.agregar(l);
+    };
+    fuente.onerror = () => { mensaje = "sin conexión con el mundo: reintentando…"; };
+    fuente.onopen = () => { if (cargado) mensaje = ""; };
+    const historia = await traer("/historia");
+    partida = new SCV.Partida();
+    partida.agregarTexto(historia);
+    const vistas = new Set(historia.split("\n").slice(-800));
+    for (const t of enEspera) if (!vistas.has(t)) partida.agregar(JSON.parse(t));
+    cargado = true;
+    tick = Math.max(partida.primerTick || 0, partida.ultimoTick - 3);
+    mensaje = partida.inicio ? "" : "esperando al mundo…";
+  }
+
+  async function cargar() {
+    if (q.has("vivo")) return empezarVivo();
+    const url = q.get("partida") || "partida.jsonl";
+    try { usarPartida(await traer(url)); return; } catch (_) { /* sigue */ }
+    try {
+      const r = await fetch("/estado");
+      if (r.ok && (await r.json()).vivo) return empezarVivo();
+    } catch (_) { /* sigue */ }
+    mensaje = "arrastrá acá un archivo .visor.jsonl, o hacé clic para elegirlo";
+  }
+
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const f = e.dataTransfer.files[0];
+    if (f) f.text().then(usarPartida);
+  });
+  entrada.addEventListener("change", () => { const f = entrada.files[0]; if (f) f.text().then(usarPartida); });
+
+  // ---------------------------------------------------------------- sonido
+  function activarSonido() {
+    if (!conSonido || sonidoListo) return;
+    sonidoListo = sonido.iniciar();
+  }
+  if (conSonido && TRANSMISION) activarSonido();   // Chromium con --autoplay-policy=no-user-gesture-required
+
+  function sonarEventos(desde, hasta) {
+    if (!sonidoListo || !partida || hasta <= desde || hasta - desde > 180) return;
+    for (const d of partida.entre(partida.despertares, desde, hasta)) {
+      const ton = sonido.acorde(partida.estEn(d.tick));
+      if (ton) acorde = { t: performance.now() / 1000, indice: ton.indice };
+    }
+    const acc = partida.entre(partida.acciones, desde, hasta);
+    if (acc.length) sonido.campana(String(acc[acc.length - 1].origen).startsWith("regla"));
+    if (partida.entre(partida.eventos, desde, hasta).some((e) => e.tipo === "muerte")) sonido.muerte();
+  }
+
+  // ---------------------------------------------------------------- teclado y ratón
+  function avisar(t) { mensaje = t; mensajeHasta = performance.now() + 1800; }
+  window.addEventListener("keydown", (e) => {
+    activarSonido();
+    if (e.key === " ") { if (!vivo) { pausa = !pausa; avisar(pausa ? "en pausa" : "▶"); } e.preventDefault(); }
+    else if (e.key === "ArrowRight" && !vivo) { velocidad = Math.min(1440, velocidad * 2); avisar(`×${velocidad} min/s`); }
+    else if (e.key === "ArrowLeft" && !vivo) { velocidad = Math.max(0.25, velocidad / 2); avisar(`×${velocidad} min/s`); }
+    else if (e.key === "Home" && partida && !vivo) { tick = partida.primerTick || 0; tickPrevio = null; }
+    else if (e.key === "m") { if (!sonidoListo) { conSonido = true; activarSonido(); } else avisar(sonido.alternarSilencio() ? "sin sonido" : "con sonido"); }
+    else if (e.key === "f") { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); }
+  });
+  lienzo.addEventListener("click", (e) => {
+    activarSonido();
+    if (!partida) { entrada.click(); return; }
+    if (vivo) return;
+    const caja = lienzo.getBoundingClientRect();
+    const x = ((e.clientX - caja.left) / caja.width) * SCV.W, y = ((e.clientY - caja.top) / caja.height) * SCV.H;
+    const z = SCV.ZONA_TENSION;
+    if (x >= z.x && x <= z.x + z.ancho && y >= z.y && y <= z.y + z.alto) {
+      tick = Math.max(partida.primerTick, tick - z.ventana + ((x - z.x) / z.ancho) * z.ventana);
+      tickPrevio = null;
+    }
+  });
+  let quieto;
+  window.addEventListener("mousemove", () => {
+    document.body.classList.remove("sin-cursor");
+    clearTimeout(quieto);
+    quieto = setTimeout(() => document.body.classList.add("sin-cursor"), 2500);
+  });
+
+  // ---------------------------------------------------------------- reloj
+  let antes = performance.now();
+  function cuadro(ahoraMs) {
+    const dt = Math.min(0.25, (ahoraMs - antes) / 1000);
+    antes = ahoraMs;
+    if (partida && partida.inicio) {
+      if (vivo) {
+        const vel = partida.inicio.velocidad || 1;
+        const objetivo = partida.ultimoTick - 2;
+        tick += dt * vel * (objetivo - tick > 6 ? 1.5 : 1);
+        if (objetivo - tick > 30) tick = objetivo - 4;          // se atrasó (pestaña dormida): salta
+        if (tick > objetivo) tick = objetivo;
+        if (partida.ultimoTick - (partida.primerTick || 0) > 3.5 * partida.ticksPorDia)
+          partida.recortar(partida.ultimoTick - 3 * partida.ticksPorDia);
+      } else if (!pausa) {
+        tick = Math.min(partida.ultimoTick, tick + dt * velocidad);
+        if (tick >= partida.ultimoTick && partida.fin && !mensaje)
+          mensaje = `fin · puntaje ${partida.fin.puntaje.toFixed(3).replace(".", ",")} · ${partida.fin.sobrevivio ? "sobrevivió" : "murió"}`;
+      }
+      if (tickPrevio !== null) sonarEventos(tickPrevio, tick);
+      tickPrevio = tick;
+      if (sonidoListo && ahoraMs - ultimaActualizacionSonido > 250) {
+        sonido.actualizar(partida.estEn(tick));
+        ultimaActualizacionSonido = ahoraMs;
+      }
+    }
+    if (mensajeHasta && ahoraMs > mensajeHasta) { mensaje = ""; mensajeHasta = 0; }
+    let ayuda = "";
+    if (!TRANSMISION && partida) {
+      const son = !conSonido ? "" : sonidoListo ? "m: silencio · " : "clic o una tecla: sonido · ";
+      ayuda = vivo ? `${son}f: pantalla completa`
+        : `${pausa ? "❚❚" : "▶"} ×${velocidad} min de juego por segundo · espacio: pausa · ← →: velocidad · ${son}clic en la tensión: saltar · inicio: volver a empezar`;
+    }
+    SCV.dibujar(ctx, partida, tick, {
+      ahora: ahoraMs / 1000, vivo, sonido: sonidoListo && !sonido.silencio, acorde, ayuda, mensaje,
+    });
+    requestAnimationFrame(cuadro);
+  }
+
+  cargar().catch((e) => { mensaje = "no pude cargar: " + e.message; });
+  requestAnimationFrame(cuadro);
+})();

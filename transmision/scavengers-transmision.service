@@ -1,0 +1,17 @@
+# La transmisión a YouTube. Copiar a /etc/systemd/system/ y ajustar User y rutas.
+[Unit]
+Description=SCAVENGERS: transmisión a YouTube
+After=scavengers-mundo.service
+Requires=scavengers-mundo.service
+
+[Service]
+User=scavengers
+WorkingDirectory=/home/scavengers/SCAVENGERS
+EnvironmentFile=/etc/scavengers/youtube.env
+ExecStartPre=/bin/sleep 15
+ExecStart=/home/scavengers/SCAVENGERS/transmision/transmitir.sh
+Restart=always
+RestartSec=20
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCAVENGERS · visor</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; }
+  body.transmision, body.sin-cursor { cursor: none; }
+  #archivo { display: none; }
+</style>
+</head>
+<body>
+<canvas id="lienzo" width="1920" height="1080"></canvas>
+<input id="archivo" type="file" accept=".jsonl,.json,.txt">
+<script src="datos.js"></script>
+<script src="dibujo.js"></script>
+<script src="sonido.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

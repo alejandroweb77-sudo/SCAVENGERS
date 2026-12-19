@@ -1,0 +1,159 @@
+"""Servidor web chico para el visor. Sin dependencias: solo la biblioteca estándar.
+
+Sirve:
+
+- ``/``: el visor (``scavengers/visor/``).
+- ``/partida.jsonl``: la partida a repetir (con ``python -m scavengers.ver``).
+- ``/historia``: lo último del mundo perpetuo (por defecto, el último día de
+  juego), para que un visor recién abierto tenga estela y línea de tensión.
+- ``/vivo``: el mundo perpetuo en vivo, como Server-Sent Events.
+
+Escucha en 127.0.0.1 por defecto: solo lo ve esa máquina. Para la
+transmisión alcanza, porque el navegador que se transmite corre en la misma.
+"""
+
+from __future__ import annotations
+
+import json
+import mimetypes
+import queue
+import threading
+from collections import deque
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+CARPETA_VISOR = Path(__file__).parent / "visor"
+LATIDO_SEGUNDOS = 15
+
+
+class Difusor:
+    """Guarda lo último que pasó y se lo manda a los visores conectados."""
+
+    def __init__(self, ventana_ticks: int = 1440):
+        self.ventana = ventana_ticks
+        self.inicio: str | None = None
+        self._buffer: deque[tuple[int, str, str]] = deque()  # (tick, tipo, texto)
+        self._ultimos: dict[str, str] = {}   # último 'campo' y 'regla' que salieron del buffer
+        self._clientes: set[queue.Queue] = set()
+        self._candado = threading.Lock()
+
+    def enviar(self, linea: dict) -> None:
+        texto = json.dumps(linea, ensure_ascii=False, separators=(",", ":"))
+        tick = int(linea.get("tick") or 0)
+        with self._candado:
+            if linea.get("t") == "inicio":
+                self.inicio = texto
+            else:
+                self._buffer.append((tick, linea.get("t", ""), texto))
+                limite = tick - self.ventana
+                while self._buffer and self._buffer[0][0] < limite:
+                    _, tipo, viejo = self._buffer.popleft()
+                    if tipo in ("campo", "regla", "est"):
+                        self._ultimos[tipo] = viejo
+            clientes = list(self._clientes)
+        for q in clientes:
+            try:
+                q.put_nowait(texto)
+            except queue.Full:   # un visor que no lee: se lo corta
+                self.quitar(q)
+
+    def historia(self) -> str:
+        with self._candado:
+            lineas = ([self.inicio] if self.inicio else []) + list(self._ultimos.values()) \
+                + [t for _, _, t in self._buffer]
+        return "\n".join(lineas) + "\n"
+
+    def agregar(self) -> queue.Queue:
+        q: queue.Queue = queue.Queue(maxsize=5000)
+        with self._candado:
+            self._clientes.add(q)
+        return q
+
+    def quitar(self, q: queue.Queue) -> None:
+        with self._candado:
+            self._clientes.discard(q)
+
+    @property
+    def conectados(self) -> int:
+        return len(self._clientes)
+
+
+def crear_servidor(puerto: int = 8765, host: str = "127.0.0.1", partida: str | Path | None = None,
+                   difusor: Difusor | None = None) -> ThreadingHTTPServer:
+    partida = Path(partida) if partida else None
+
+    class Manejador(BaseHTTPRequestHandler):
+        def log_message(self, formato, *args):  # silencio: el mundo perpetuo ya imprime lo suyo
+            pass
+
+        def _enviar(self, cuerpo: bytes, tipo: str, estado: int = 200) -> None:
+            self.send_response(estado)
+            self.send_header("Content-Type", tipo)
+            self.send_header("Content-Length", str(len(cuerpo)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(cuerpo)
+
+        def do_GET(self):  # noqa: N802 - nombre de http.server
+            ruta = urlparse(self.path).path
+            if ruta == "/partida.jsonl":
+                if partida is None or not partida.exists():
+                    return self.send_error(HTTPStatus.NOT_FOUND, "no hay partida para repetir")
+                return self._enviar(partida.read_bytes(), "application/x-ndjson; charset=utf-8")
+            if ruta == "/historia":
+                if difusor is None:
+                    return self.send_error(HTTPStatus.NOT_FOUND, "no hay mundo en vivo")
+                return self._enviar(difusor.historia().encode("utf-8"), "application/x-ndjson; charset=utf-8")
+            if ruta == "/vivo":
+                if difusor is None:
+                    return self.send_error(HTTPStatus.NOT_FOUND, "no hay mundo en vivo")
+                return self._vivo()
+            if ruta == "/estado":
+                info = {"vivo": difusor is not None, "partida": partida.name if partida else None,
+                        "visores": difusor.conectados if difusor else 0}
+                return self._enviar(json.dumps(info).encode(), "application/json")
+            return self._estatico(ruta)
+
+        def _estatico(self, ruta: str) -> None:
+            nombre = "index.html" if ruta in ("", "/") else ruta.lstrip("/")
+            archivo = (CARPETA_VISOR / nombre).resolve()
+            if CARPETA_VISOR.resolve() not in archivo.parents or not archivo.is_file():
+                return self.send_error(HTTPStatus.NOT_FOUND)
+            tipo = mimetypes.guess_type(archivo.name)[0] or "application/octet-stream"
+            if tipo.startswith("text/") or tipo.endswith("javascript"):
+                tipo += "; charset=utf-8"
+            self._enviar(archivo.read_bytes(), tipo)
+
+        def _vivo(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Accel-Buffering", "no")
+            self.end_headers()
+            q = difusor.agregar()
+            try:
+                self.wfile.write(b": hola\n\n")
+                self.wfile.flush()
+                while True:
+                    try:
+                        texto = q.get(timeout=LATIDO_SEGUNDOS)
+                        self.wfile.write(f"data: {texto}\n\n".encode("utf-8"))
+                    except queue.Empty:
+                        self.wfile.write(b": latido\n\n")
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            finally:
+                difusor.quitar(q)
+
+    servidor = ThreadingHTTPServer((host, puerto), Manejador)
+    servidor.daemon_threads = True
+    return servidor
+
+
+def en_hilo(servidor: ThreadingHTTPServer) -> threading.Thread:
+    hilo = threading.Thread(target=servidor.serve_forever, name="servidor-visor", daemon=True)
+    hilo.start()
+    return hilo

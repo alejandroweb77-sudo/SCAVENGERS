@@ -1,0 +1,16 @@
+# El mundo perpetuo, siempre encendido. Copiar a /etc/systemd/system/ y ajustar
+# User y las rutas (acá: usuario "scavengers", repo en /home/scavengers/SCAVENGERS).
+[Unit]
+Description=SCAVENGERS: mundo perpetuo
+After=network-online.target
+
+[Service]
+User=scavengers
+WorkingDirectory=/home/scavengers/SCAVENGERS
+EnvironmentFile=/etc/scavengers/youtube.env
+ExecStart=/home/scavengers/SCAVENGERS/.venv/bin/python -m scavengers.perpetuo --retomar --jugador haiku --nombre "Terrario uno"
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

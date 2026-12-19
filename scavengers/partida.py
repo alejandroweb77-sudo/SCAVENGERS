@@ -207,13 +207,18 @@ class Partida:
         extra=None,
         despertares_por_dia: int | None = None,
         max_reglas: int = MAX_REGLAS,
+        perpetuo: bool = False,
+        emisor=None,
     ):
         """``despertares_por_dia`` pisa el tope diario del despertador (3 por defecto).
-        ``max_reglas``: cuántas reglas automáticas puede tener el agente a la vez (6 por defecto)."""
+        ``max_reglas``: cuántas reglas automáticas puede tener el agente a la vez (6 por defecto).
+        ``perpetuo``: si la criatura muere, a las 24 h aparece otra (mundo perpetuo).
+        ``emisor``: un ``scavengers.emisor.Emisor`` que escribe la partida para el visor."""
         if max_reglas < 0:
             raise ValueError("max_reglas no puede ser negativo")
         self.max_reglas = int(max_reglas)
-        self.sim = Simulacion(semilla, config, extra=extra)
+        self.sim = Simulacion(semilla, config, extra=extra, reaparecer=perpetuo)
+        self.emisor = emisor
         self.jugador = jugador
         self.total_ticks = int(dias * TICKS_POR_DIA)
         cfg_d = config_despertador or ConfigDespertador()
@@ -290,40 +295,65 @@ class Partida:
 
     # ------------------------------------------------------------------ jugar
     def jugar(self) -> dict:
-        sim = self.sim
+        if self.emisor is not None:
+            self.emisor.empezar(self)
         eventos: list[dict] = []
         for _ in range(self.total_ticks):
-            motivos = self.despertador.revisar(sim, eventos)
-            if motivos and not self.presupuesto.agotado and not getattr(self.jugador, "tope_alcanzado", False):
+            motivos = self.despertador.revisar(self.sim, eventos)
+            if motivos and self.puede_despertar():
                 self._despertar(motivos)
-            self.aplicar_reglas()
-            eventos = sim.paso()
-            self.contador.registrar(sim)
-            self._indicadores.append(dict(sim.mundo.ultimos_indicadores))
-            if sim.tick % TICKS_POR_HORA == 0:
-                self._registrar_hora()
+            eventos = self.avanzar()
         resultado = self.resultado()
         self.registro.escribir({"tipo": "fin", **resultado})
         self.registro.cerrar()
+        if self.emisor is not None:
+            self.emisor.terminar(self, resultado)
         return resultado
 
+    def puede_despertar(self) -> bool:
+        return not self.presupuesto.agotado and not getattr(self.jugador, "tope_alcanzado", False)
+
+    def avanzar(self) -> list[dict]:
+        """Reglas automáticas y un tick de simulación. Devuelve los eventos del tick."""
+        sim = self.sim
+        self.aplicar_reglas()
+        eventos = sim.paso()
+        d = self.contador.registrar(sim)
+        self._indicadores.append(dict(sim.mundo.ultimos_indicadores))
+        if sim.tick % TICKS_POR_HORA == 0:
+            self._registrar_hora()
+        if self.emisor is not None:
+            self.emisor.tick(self, eventos, d)
+        return eventos
+
     def _despertar(self, motivos: list[str]) -> None:
+        inicio = self.preparar_despertar(motivos)
+        self.jugador.despertar(inicio["obs"], self.controles)
+        self.cerrar_despertar(inicio)
+
+    def preparar_despertar(self, motivos: list[str]) -> dict:
+        """Primera mitad de un despertar: arma lo que ve el agente."""
         self.despertares += 1
-        obs = self.observar(motivos)
-        antes = len(self.sim.acciones)
-        tokens_antes = self.presupuesto.usados
-        dolares_antes = self.dolares
-        self.jugador.despertar(obs, self.controles)
+        return {"obs": self.observar(motivos), "motivos": motivos, "antes": len(self.sim.acciones),
+                "tokens_antes": self.presupuesto.usados, "dolares_antes": self.dolares}
+
+    def cerrar_despertar(self, inicio: dict) -> None:
+        """Segunda mitad: registra lo que hizo el agente."""
+        obs = inicio["obs"]
+        acciones = [a for a in self.sim.acciones[inicio["antes"]:]
+                    if not str(a.get("origen", "")).startswith("regla")]
         self.registro.escribir({
             "tipo": "despertar",
             "tick": obs.tick,
             "hora": obs.hora,
-            "motivos": motivos,
+            "motivos": inicio["motivos"],
             "mensaje": obs.texto(),
-            "acciones": self.sim.acciones[antes:],
-            "tokens": round(self.presupuesto.usados - tokens_antes),
-            "costo_usd": round(self.dolares - dolares_antes, 6),
+            "acciones": acciones,
+            "tokens": round(self.presupuesto.usados - inicio["tokens_antes"]),
+            "costo_usd": round(self.dolares - inicio["dolares_antes"], 6),
         })
+        if self.emisor is not None:
+            self.emisor.despertar(self, obs, acciones)
 
     def _registrar_hora(self) -> None:
         sim = self.sim

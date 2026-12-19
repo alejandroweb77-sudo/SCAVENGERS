@@ -1,0 +1,179 @@
+"""Visor web: el emisor, el mundo perpetuo, el servidor y una prueba de humo del dibujo."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from scavengers.config import TICKS_POR_DIA, TICKS_POR_HORA
+from scavengers.emisor import Emisor, codificar, decodificar
+from scavengers.jugadores import crear
+from scavengers.partida import jugar
+from scavengers.perpetuo import MundoPerpetuo, main as perpetuo_main
+from scavengers.perpetuo import ControlesConCandado
+from scavengers.servidor import Difusor, crear_servidor, en_hilo
+
+RAIZ = Path(__file__).parent.parent
+
+
+def leer(ruta: Path) -> list[dict]:
+    return [json.loads(l) for l in ruta.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+@pytest.fixture(scope="module")
+def partida_visor(tmp_path_factory) -> Path:
+    """Una partida de 4 días con el agente simulado y una ola de calor (semilla 1)."""
+    ruta = tmp_path_factory.mktemp("visor") / "simulado.visor.jsonl"
+    jugar(1, crear("simulado"), dias=4, emisor=Emisor(ruta, nombre="prueba"))
+    return ruta
+
+
+def test_codificar_ida_y_vuelta():
+    rng = np.random.default_rng(0)
+    campo = rng.random((32, 32))
+    texto = codificar(campo)
+    assert len(texto) == 1024
+    assert np.abs(decodificar(texto, 32) - campo).max() <= 0.5 / 63 + 1e-9
+
+
+def test_emisor_escribe_todo(partida_visor):
+    lineas = leer(partida_visor)
+    tipos = {l["t"] for l in lineas}
+    assert {"inicio", "mov", "est", "campo", "despertar", "regla", "fin", "ev", "accion"} <= tipos
+    assert lineas[0]["t"] == "inicio" and lineas[0]["nombre"] == "prueba"
+    assert lineas[-1]["t"] == "fin"
+    # Un punto de movimiento por tick, sin huecos.
+    movs = [l for l in lineas if l["t"] == "mov"]
+    esperado = movs[0]["tick"]
+    for m in movs:
+        assert m["tick"] == esperado
+        assert len(m["xy"]) == 2 * len(m["m"])
+        esperado += len(m["m"])
+    assert esperado == 4 * TICKS_POR_DIA
+    # El estado oculto va al público, con la tensión.
+    est = [l for l in lineas if l["t"] == "est"]
+    assert {"energia", "sal", "cansancio", "estres", "salud"} <= set(est[1]["oc"])
+    assert all(0 <= e["D"] < 1 for e in est)
+    # Las acciones de las reglas dicen de qué regla vienen; la ola de calor hace disparar la de enfriar.
+    reglas = [l for l in lineas if l["t"] == "accion" and l["origen"].startswith("regla")]
+    assert reglas and all("delta" in a for a in reglas if a["accion"] == "ajustar_temperatura")
+    # El despertar lleva el mensaje que vio el agente (con ruido), no el estado oculto.
+    d = next(l for l in lineas if l["t"] == "despertar")
+    assert d["mensaje"].startswith("DESPERTAR") and "energia" not in d["mensaje"]
+
+
+def test_emisor_no_cambia_la_partida():
+    sin = jugar(1, crear("termostato"), dias=2)
+    con = jugar(1, crear("termostato"), dias=2, emisor=Emisor(enviar=lambda l: None))
+    assert sin["puntaje"] == con["puntaje"] and sin["acciones"] == con["acciones"]
+
+
+def test_perpetuo_sin_reloj_y_retomar(tmp_path):
+    m = MundoPerpetuo(semilla=1, jugador="simulado", carpeta=tmp_path)
+    m.correr(dias=1.25, reloj=False)
+    assert m.p.sim.tick == int(1.25 * TICKS_POR_DIA)
+    assert (tmp_path / "estado.pickle").exists()
+    assert {p.name for p in tmp_path.glob("dia-*.jsonl")} == {"dia-00000.jsonl", "dia-00001.jsonl"}
+    assert m.p.despertares <= 3 * 2
+
+    otro = MundoPerpetuo(semilla=1, jugador="simulado", carpeta=tmp_path)
+    assert otro.retomar()
+    assert otro.p.sim.tick == m.p.sim.tick and len(otro.p.reglas) == len(m.p.reglas)
+    otro.correr(dias=1, reloj=False)
+    # El día 1 sigue en el mismo archivo, sin huecos en el movimiento.
+    movs = [l for l in leer(tmp_path / "dia-00001.jsonl") if l["t"] == "mov"]
+    for a, b in zip(movs, movs[1:]):
+        assert b["tick"] == a["tick"] + len(a["m"])
+
+
+def test_perpetuo_no_pisa_un_mundo_guardado(tmp_path, capsys):
+    MundoPerpetuo(carpeta=tmp_path).correr(dias=0.1, reloj=False)
+    assert perpetuo_main(["--carpeta", str(tmp_path), "--sin-visor", "--sin-reloj", "--dias", "0.1"]) == 1
+    assert "--retomar" in capsys.readouterr().err
+
+
+def test_perpetuo_a_reloj_no_espera_al_agente(tmp_path):
+    """Mientras el agente piensa (en otro hilo), el mundo sigue."""
+    m = MundoPerpetuo(semilla=0, jugador="termostato", carpeta=tmp_path, velocidad=600)
+    lento = threading.Event()
+
+    class Lento:
+        nombre = "lento"
+
+        def despertar(self, obs, ctl):
+            time.sleep(0.3)               # 0,3 s a 600 min/s son ~3 h de juego
+            ctl.anotar("pensé despacio")
+            lento.set()
+            ctl.esperar()
+
+    m.jugador = m.p.jugador = Lento()
+    m.correr(dias=0.5, reloj=True)
+    assert lento.is_set()
+    assert m.p.bitacora == "pensé despacio"
+    assert m.p.sim.tick == TICKS_POR_DIA // 2
+
+
+def test_controles_con_candado():
+    candado = threading.Lock()
+
+    class Falsos:
+        _p = "partida"
+
+        def esperar(self):
+            assert candado.locked()
+            return {"ok": True}
+
+    c = ControlesConCandado(Falsos(), candado)
+    assert c._p == "partida" and c.esperar() == {"ok": True} and not candado.locked()
+
+
+def test_servidor(tmp_path, partida_visor):
+    difusor = Difusor(ventana_ticks=60)
+    difusor.enviar({"t": "inicio", "tick": 0, "nombre": "x"})
+    for t in range(0, 200, 5):
+        difusor.enviar({"t": "est", "tick": t, "D": 0.1})
+    difusor.enviar({"t": "campo", "tick": 10, "comida": "0"})
+    servidor = crear_servidor(0, partida=partida_visor, difusor=difusor)
+    en_hilo(servidor)
+    base = f"http://127.0.0.1:{servidor.server_address[1]}"
+    try:
+        html = urllib.request.urlopen(base + "/").read().decode()
+        assert "<canvas" in html and "dibujo.js" in html
+        assert b"SCV.dibujar" not in urllib.request.urlopen(base + "/datos.js").read()
+        assert urllib.request.urlopen(base + "/partida.jsonl").read() == partida_visor.read_bytes()
+        historia = [json.loads(l) for l in urllib.request.urlopen(base + "/historia").read().decode().splitlines()]
+        assert historia[0]["t"] == "inicio"
+        ticks = [l["tick"] for l in historia if l["t"] == "est"]
+        assert max(ticks) == 195 and min(ticks) < 195 - 60 <= sorted(ticks)[1]   # ventana + el último que salió
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(base + "/..%2F..%2Fpyproject.toml")
+        # En vivo: lo que se envía llega por /vivo.
+        r = urllib.request.urlopen(base + "/vivo", timeout=5)
+        assert r.readline().startswith(b": hola")
+        r.readline()
+        difusor.enviar({"t": "est", "tick": 300, "D": 0.2})
+        assert json.loads(r.readline().decode()[len("data: "):])["tick"] == 300
+        r.close()
+    finally:
+        servidor.shutdown()
+        servidor.server_close()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="hace falta Node para probar el dibujo")
+def test_visor_dibuja_sin_errores(partida_visor, tmp_path):
+    # Además de la partida, un día del mundo perpetuo (con 'pensando' y rotación de archivos).
+    m = MundoPerpetuo(semilla=1, carpeta=tmp_path)
+    m.correr(dias=1.1, reloj=False)
+    for archivo in (partida_visor, tmp_path / "dia-00001.jsonl"):
+        r = subprocess.run(["node", str(RAIZ / "tests" / "visor_humo.js"), str(archivo)],
+                           capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, r.stderr
+        assert json.loads(r.stdout)["cuadros"] > 0

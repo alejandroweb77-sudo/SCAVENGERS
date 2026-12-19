@@ -118,19 +118,20 @@ class Simulacion:
         return resultado
 
     def poner_comida(self, x: int, y: int, cantidad: float) -> dict:
-        return self._registrar(self.mundo.poner_comida(self.tick, x, y, cantidad))
+        return self._registrar({**self.mundo.poner_comida(self.tick, x, y, cantidad), "x": int(x), "y": int(y)})
 
     def ajustar_sal(self, sx: int, sy: int, delta: float) -> dict:
-        return self._registrar(self.mundo.ajustar_sal(self.tick, sx, sy, delta))
+        return self._registrar({**self.mundo.ajustar_sal(self.tick, sx, sy, delta), "sector": [int(sx), int(sy)],
+                                "delta": round(float(delta), 3)})
 
     def ajustar_temperatura(self, delta: float) -> dict:
-        return self._registrar(self.mundo.ajustar_temperatura(delta))
+        return self._registrar({**self.mundo.ajustar_temperatura(delta), "delta": round(float(delta), 2)})
 
     def luz(self, modo: str) -> dict:
-        return self._registrar(self.mundo.poner_luz(modo))
+        return self._registrar({**self.mundo.poner_luz(modo), "modo": modo})
 
     def limpiar(self, sx: int, sy: int) -> dict:
-        resultado = self.mundo.limpiar(sx, sy)
+        resultado = {**self.mundo.limpiar(sx, sy), "sector": [int(sx), int(sy)]}
         if self.criatura.viva and self.mundo.sector_de(self.criatura.x, self.criatura.y) == (sx, sy):
             self.criatura.estres = min(1.0, self.criatura.estres + 0.1)  # limpiar cerca estresa
         return self._registrar(resultado)

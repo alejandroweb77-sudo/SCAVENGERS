@@ -22,22 +22,29 @@ from .partida import jugar
 
 
 def _una(args: tuple) -> dict:
-    semilla, nombre, dias, perturbaciones, carpeta, despertares_por_dia, max_reglas, opciones = args
+    semilla, nombre, dias, perturbaciones, carpeta, despertares_por_dia, max_reglas, visor, opciones = args
     registro = Path(carpeta) / f"{nombre}_semilla{semilla}.jsonl" if carpeta else None
+    emisor = None
+    if visor:
+        from .emisor import Emisor
+        emisor = Emisor(Path(visor) / f"{nombre}_semilla{semilla}.visor.jsonl",
+                        nombre=f"{nombre} · semilla {semilla}")
     return jugar(semilla, crear(nombre, **opciones), dias=dias, config=Config(perturbaciones=perturbaciones),
-                 registro=registro, despertares_por_dia=despertares_por_dia,
+                 registro=registro, despertares_por_dia=despertares_por_dia, emisor=emisor,
                  **({} if max_reglas is None else {"max_reglas": max_reglas}))
 
 
 def evaluar(jugadores: list[str], semillas: list[int], dias: float = 30, perturbaciones: bool = True,
             carpeta: str | None = None, procesos: int | None = None,
             despertares_por_dia: int | None = None, max_reglas: int | None = None,
-            **opciones) -> list[dict]:
-    """``opciones`` (tope_usd, esfuerzo) van a los agentes LLM."""
-    trabajos = [(s, j, dias, perturbaciones, carpeta, despertares_por_dia, max_reglas, opciones)
+            visor: str | None = None, **opciones) -> list[dict]:
+    """``opciones`` (tope_usd, esfuerzo) van a los agentes LLM. ``visor``: carpeta donde
+    guardar cada partida en el formato del visor web (``python -m scavengers.ver``)."""
+    trabajos = [(s, j, dias, perturbaciones, carpeta, despertares_por_dia, max_reglas, visor, opciones)
                 for s in semillas for j in jugadores]
-    if carpeta:
-        Path(carpeta).mkdir(parents=True, exist_ok=True)
+    for c in (carpeta, visor):
+        if c:
+            Path(c).mkdir(parents=True, exist_ok=True)
     if procesos == 1:
         return [_una(t) for t in trabajos]
     with ProcessPoolExecutor(max_workers=procesos) as ex:
@@ -101,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--dias", type=float, default=30, help="días de juego por partida (por defecto 30)")
     p.add_argument("--sin-perturbaciones", action="store_true", help="mundo en calma, para calibrar")
     p.add_argument("--registro", metavar="CARPETA", help="guarda un JSONL por partida en esa carpeta")
+    p.add_argument("--visor", metavar="CARPETA",
+                   help="guarda cada partida para verla en el visor web: python -m scavengers.ver ARCHIVO")
     p.add_argument("--procesos", type=int, default=os.cpu_count(), help="procesos en paralelo")
     p.add_argument("--json", metavar="ARCHIVO", help="guarda los resultados de cada partida en un JSON, para comparar")
     p.add_argument("--detalle", action="store_true", help="una línea por partida, además de la tabla")
@@ -116,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Ojo: 'haiku' llama a la API de Anthropic. Tope: US$ {tope:.2f} por partida, "
               f"{len(semillas)} partidas → como mucho US$ {tope * len(semillas):.2f}.\n", flush=True)
     rs = evaluar(a.jugadores, semillas, a.dias, not a.sin_perturbaciones, a.registro, a.procesos,
-                 despertares_por_dia=a.despertares_por_dia, max_reglas=a.max_reglas,
+                 despertares_por_dia=a.despertares_por_dia, max_reglas=a.max_reglas, visor=a.visor,
                  tope_usd=a.tope_usd, esfuerzo=a.esfuerzo)
     if a.detalle:
         for r in rs:

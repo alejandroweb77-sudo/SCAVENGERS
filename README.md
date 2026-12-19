@@ -5,7 +5,7 @@ El agente cuida el ambiente y la criatura, pero no ve lo que siente la criatura:
 de cómo se mueve. Gana quien la mantiene bien con pocas intervenciones y pocos tokens. Las personas
 miran la partida sin poder tocarla.
 
-## Estado: etapas 1 a 3 de 5
+## Estado: etapas 1 a 4 de 5
 
 **Etapa 1, el simulador sin LLM:**
 
@@ -31,7 +31,15 @@ miran la partida sin poder tocarla.
 - tope de gasto por partida, tope de llamadas por despertar y la cuenta de tokens y dólares de cada despertar;
 - un modo de prueba sin API (`simulado`), con respuestas armadas a mano, para probar todo sin gastar.
 
-Todavía **no** hay visual web (etapa 4) ni mundo perpetuo con servidor MCP (etapa 5).
+**Etapa 4, el visor web y el mundo perpetuo en vivo:**
+
+- un visor en 16:9 (1920×1080) para el público: la placa con sus zonas, la criatura como un glifo con su estela, los despertares, las reglas que disparan, los signos vitales, lo que siente la criatura, la línea de tensión, el círculo de quintas y una bitácora;
+- sonido generativo: un colchón que sigue a la tensión y un acorde en cada despertar;
+- repetir cualquier partida guardada (`--visor` en `evaluar`, y `python -m scavengers.ver`);
+- el mundo perpetuo a reloj, que no espera al agente y se puede mirar en vivo;
+- un script para transmitirlo 24/7 en YouTube.
+
+Todavía **no** hay servidor MCP (etapa 5).
 
 Los criterios de las dos etapas están cubiertos por tests:
 
@@ -149,10 +157,19 @@ scavengers/
   jugadores.py       las tres estrategias de base
   evaluar.py         compara jugadores con las mismas semillas
   agente.py          el agente LLM (etapa 3) y su cliente simulado
+  emisor.py          escribe la partida en el formato del visor (etapa 4)
+  perpetuo.py        el mundo perpetuo a reloj, con el visor en vivo
+  servidor.py        servidor web chico del visor (sin dependencias)
+  ver.py             repetir una partida guardada en el visor
+  visor/             el visor: HTML y JavaScript, sin compilar nada
+transmision/
+  transmitir.sh      manda el visor a YouTube (Chromium + Xvfb + ffmpeg)
+  *.service          ejemplos para dejarlo encendido con systemd
 tests/
   test_simulacion.py etapa 1
   test_etapa2.py     etapa 2
   test_agente.py     etapa 3
+  test_visor.py      etapa 4 (más visor_humo.js, que dibuja sin navegador)
 ```
 
 ## Cómo funciona
@@ -402,3 +419,123 @@ número verdadero, y queda en la tabla y en el registro.
 
 Visual web de solo lectura: repetir el registro en un canvas con la placa, el gusano, las zonas y
 los despertares marcados en una línea de tiempo.
+
+## Etapa 4: el visor web y el mundo en vivo
+
+El visor es para el público: muestra lo que siente la criatura (su estado oculto) al lado de lo que
+vio el agente. El agente nunca ve lo primero. Es una página con un canvas de 1920×1080, en HTML y
+JavaScript sin compilar, que sirve el propio paquete con un servidor chico de Python.
+
+**Qué se ve:**
+
+- **La placa:** cada sector se tiñe según su zona (azul seguro, ámbar riesgo, rojo colapso); la
+  comida son puntos verdes, los desechos cruces rosadas. De noche se oscurece; con calor, se enrojece.
+- **La criatura:** un glifo que brilla, con una estela de puntos de las últimas 7 h. El glifo dice
+  qué hace: triángulo amarillo avanza, cruz rosa gira, triángulo naranja escapa, círculo celeste
+  pausa, pentágono violeta duerme (rosa si es por estrés).
+- **Despertares:** anillos blancos que salen de la criatura. **Acciones:** un pulso en el sector o
+  la celda (verde agua si fue una regla, blanco si fue el agente); la temperatura enciende el marco.
+- **Signos vitales:** temperatura, comida, sal, desechos, luz, actividad y tensión, con su zona.
+- **La criatura por dentro:** energía, sal interna, cansancio, estrés y salud, con su ideal marcado.
+- **El agente:** su último despertar, los motivos, lo que hizo, su nota y sus reglas activas. En el
+  mundo perpetuo, mientras piensa dice "pensando…".
+- **Tensión de las últimas 48 h**, con noches, días, despertares (▼), acciones y muertes.
+- **Círculo de quintas:** cada zona del mundo tiene su tonalidad, cada vez más lejos de C:
+  seguro **C mayor**, riesgo **A menor**, colapso **F♯ disminuido**. En cada despertar suena el
+  acorde de la tonalidad del momento y su sector se ilumina.
+- **Sonido:** un colchón grave (raíz y quinta) y viento filtrado. Con más tensión se abre el
+  filtro, sube el viento y aparece una disonancia. Una campanita cuando actúa una regla o el agente.
+
+### Repetir una partida
+
+```bash
+python -m scavengers.evaluar --jugadores simulado --semillas 1-1 --dias 10 --visor partidas/visor
+python -m scavengers.ver partidas/visor/simulado_semilla1.visor.jsonl
+```
+
+Se abre el navegador en http://127.0.0.1:8765. La semilla 1 trae una ola de calor el día 3.
+Teclas: **espacio** pausa, **← →** velocidad, **m** sonido, **f** pantalla completa, **Inicio**
+vuelve a empezar; un clic en la línea de tensión salta a ese momento. El navegador pide un clic o una
+tecla antes de dejar sonar nada.
+
+Con tu clave, una partida de Haiku también se puede guardar para el visor (`--jugadores haiku ... --visor partidas/visor`).
+
+### El mundo perpetuo, en vivo
+
+```bash
+python -m scavengers.perpetuo
+```
+
+y abrí http://127.0.0.1:8765/?vivo. Corre a reloj: **1 minuto de juego por segundo real**, o sea
+un día de juego cada 24 minutos (`--velocidad` lo cambia). No espera al agente: mientras piensa, el
+mundo sigue. Si la criatura muere, a las 24 h de juego aparece otra.
+
+- Por defecto juega el agente **simulado** (sin API, gratis). Con `--jugador haiku` juega Haiku de
+  verdad, con topes **por día de juego**: 3 despertares, 40.000 tokens y US$ 0,10
+  (`--despertares-por-dia`, `--tokens-por-dia`, `--tope-usd-dia`). A esta velocidad pasan 60 días de
+  juego por día real. Con las partidas de prueba (74 despertares por US$ 0,03), 3 despertares por
+  día de juego dan unos **US$ 0,07 por día real**; el tope por defecto lo corta en US$ 6 por día real
+  como mucho.
+- Guarda el estado cada hora de juego en `mundo/estado.pickle`. Para seguir después de un corte,
+  `--retomar` (sin `--retomar` no pisa un mundo guardado).
+- Escribe un archivo del visor por día de juego (`mundo/dia-00012.jsonl`, unos 300 KB cada uno), que
+  se puede repetir con `python -m scavengers.ver`.
+- `--nombre "Terrario uno"` pone el nombre en pantalla.
+
+### Transmitir en YouTube
+
+Hace falta una máquina que quede prendida. Hay dos caminos.
+
+**A. Un servidor chico (24/7).** Un VPS Linux con 2 núcleos y 2 a 4 GB alcanza (unos US$ 5 a 20
+por mes). Codificar 1080p con x264 es lo que más CPU usa; si no alcanza, `FPS=24` o
+`VIDEO_KBPS=3000`. En Debian 12:
+
+```bash
+sudo apt install git python3-venv chromium xvfb pulseaudio ffmpeg curl fonts-dejavu-core
+git clone https://github.com/alejandroweb77-sudo/scavengers.git SCAVENGERS && cd SCAVENGERS
+python3 -m venv .venv && . .venv/bin/activate && pip install -e ".[agente]"
+
+# La clave de YouTube (y la de la API, si juega Haiku) van en un archivo fuera del repo:
+sudo mkdir -p /etc/scavengers && sudo cp transmision/youtube.env.ejemplo /etc/scavengers/youtube.env
+sudo chmod 600 /etc/scavengers/youtube.env && sudo nano /etc/scavengers/youtube.env
+
+# Primero, una prueba sin YouTube: graba 60 s en prueba.mp4
+python -m scavengers.perpetuo --retomar &
+PRUEBA=prueba.mp4 ./transmision/transmitir.sh
+```
+
+Si `prueba.mp4` se ve y se oye bien, para dejarlo encendido aunque se reinicie el servidor, copiá
+`transmision/scavengers-mundo.service` y `transmision/scavengers-transmision.service` a
+`/etc/systemd/system/` (ajustá el usuario y las rutas) y:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now scavengers-mundo scavengers-transmision
+journalctl -u scavengers-transmision -f      # para ver cómo va
+```
+
+El script abre el visor en Chromium dentro de una pantalla virtual (Xvfb), toma el sonido de una
+salida virtual de PulseAudio y ffmpeg lo manda a `rtmp://a.rtmp.youtube.com/live2` con la clave de
+`YOUTUBE_CLAVE`. Si la conexión se corta, reintenta solo. La clave nunca se escribe en el repo ni en
+la consola.
+
+**B. OBS en tu Mac.** Sin servidor, pero la Mac tiene que quedar prendida y sin dormir.
+
+1. `python -m scavengers.perpetuo --retomar`
+2. En OBS: Fuentes → **+** → Navegador. URL `http://127.0.0.1:8765/?vivo&transmision`, ancho 1920,
+   alto 1080, y marcá "Controlar audio mediante OBS".
+3. Ajustes → Emisión: servicio YouTube, y pegá la clave (o conectá la cuenta). Ajustes → Video: 1920×1080.
+4. Iniciar transmisión.
+
+**En YouTube, por única vez:** verificá el canal con tu teléfono en
+[youtube.com/verify](https://www.youtube.com/verify). La primera vez, habilitar las transmisiones en
+vivo puede tardar hasta 24 horas. Después, en YouTube Studio → Emitir en vivo → Transmisión, está la
+clave para `YOUTUBE_CLAVE` (o para OBS).
+
+### El formato del visor
+
+Un JSONL por partida, escrito por `scavengers/emisor.py`: `inicio`, `mov` (posición por tick, en
+lotes), `est` (signos vitales cada 5 ticks), `campo` (la placa entera cada media hora, un carácter
+por celda), `ev`, `accion`, `despertar`, `pensando`, `regla` y `fin`. Una partida de 30 días ocupa
+unos 9 MB. El mundo perpetuo manda las mismas líneas por `/vivo` (Server-Sent Events) y el último
+día de juego por `/historia`.
