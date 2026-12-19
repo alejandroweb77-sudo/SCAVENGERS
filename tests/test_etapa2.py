@@ -77,9 +77,11 @@ def test_esperar_hasta_una_hora():
         if obs.tick == 0:
             ctl.esperar(horas=5)
     espia = Espia(pedir)
-    Partida(0, espia, dias=0.5, config=CALMA).jugar()
+    # Sin el tope diario: con la colonia, los despertares por conducta podrían agotarlo antes.
+    Partida(0, espia, dias=0.5, config=CALMA, despertares_por_dia=24).jugar()
     pedidos = [o for o in espia.visto if "la hora que pediste" in o.motivos]
-    assert pedidos and pedidos[0].tick == 5 * TICKS_POR_HORA
+    # Llega a las 5 h, o apenas después si otro despertar fue hace menos de 1 h (mínimo entre despertares).
+    assert pedidos and 5 * TICKS_POR_HORA <= pedidos[0].tick <= 6 * TICKS_POR_HORA
 
 
 def test_tope_diario():

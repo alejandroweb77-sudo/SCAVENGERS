@@ -44,6 +44,22 @@ class Config:
     profundidad_m: float = 0.02       # profundidad del agua (baja si se evapora)
     ticks_por_paso_fisico: int = 5    # calor, química y difusión cada 5 min de juego
 
+    # --- Relieve del fondo ------------------------------------------------------
+    # El fondo no es plano: lomas, cuencas y pendientes, distintas en cada semilla. La
+    # profundidad de cada celda es el nivel del agua menos la altura del fondo ahí.
+    relieve_mm: float = 8.0           # altura máxima del fondo sobre (o bajo) la media: el agua va
+                                      # de unos 12 mm sobre las lomas a unos 28 mm en las cuencas
+    profundidad_minima_m: float = 0.002   # una loma nunca queda del todo seca
+    # Luz en el fondo: Beer-Lambert con el agua turbia de un terrario (Kirk 2011: 1–5 m⁻¹ en lagos
+    # claros, 20–50 en estanques con algas y materia en suspensión).
+    atenuacion_luz_m: float = 30.0
+    # Los restos (desechos, pellets y, más despacio, el sedimento fino) se deslizan cuesta abajo:
+    # cada uno se corre hacia la vecina más baja a una tasa proporcional a la pendiente que
+    # supera la de reposo. Con pendiente 0,15 tarda unas 4 h en pasar de celda.
+    deslizamiento_s: float = 4.6e-4   # por segundo y por unidad de pendiente
+    pendiente_reposo: float = 0.01    # más plano que esto, nada se mueve
+    deslizamiento_sedimento: float = 0.15   # el sedimento fino se mueve así de más lento
+
     # --- Calor (ecuación de difusión + ley de enfriamiento de Newton) -------
     temp_aire: float = 19.0           # sala, °C
     calor_lampara_w_m2: float = 24.0  # calor medio que da la lámpara de día (≈ +2 °C, más en el centro)
@@ -164,6 +180,9 @@ class Config:
     ea_criatura_ev: float = 0.65     # su metabolismo sigue a Arrhenius (Gillooly y otros 2001)
     costo_osmotico: float = 0.03     # gasto extra por cada g/kg de distancia a su sal isosmótica
     o2_hipoxia: float = 3.0          # mg/L: con menos le cuesta moverse y se estresa
+    profundidad_preferida_m: float = 0.017  # le gusta el agua algo baja: más luz y más algas
+    ganancia_profundidad: float = 1.5       # saciada, cuánto gira si se aleja de su profundidad preferida
+    ganancia_cuenca: float = 15.0           # estresada (más de 0,3), cuánto gira si baja hacia una cuenca
 
     # --- Colonia -------------------------------------------------------------------------
     num_criaturas: int = 4           # de 1 a 6, misma especie, cada una con su estado oculto

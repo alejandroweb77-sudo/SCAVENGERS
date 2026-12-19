@@ -14,7 +14,11 @@ inorgánico, alcalinidad y pH. Cada 5 minutos de juego corre un paso físico:
   del carbono inorgánico y la alcalinidad, que cambian con la fotosíntesis,
   la respiración, la nitrificación y el CO2 del aire;
 - **evaporación**: la ley de Dalton baja el nivel del agua y concentra todo lo
-  disuelto; un rellenador automático repone agua dulce.
+  disuelto; un rellenador automático repone agua dulce;
+- **relieve**: el fondo tiene lomas y cuencas. La profundidad de cada celda
+  decide cuánto tarda en calentarse, cuánta luz llega al fondo (Beer-Lambert),
+  cuánto le cambia el gas que entra por la superficie y por dónde se mezcla con
+  sus vecinas; los restos se deslizan cuesta abajo y se juntan en las cuencas.
 
 La masa se conserva: el nitrógeno pasa de una forma a otra pero no aparece ni
 desaparece, salvo lo que entra o sale por las intervenciones (``balance``).
@@ -84,10 +88,29 @@ class EfectoPendiente:
         return f"{self.tipo} {self.datos} listo en el tick {self.tick_listo}"
 
 
+def generar_relieve(rng: np.random.Generator, lado: int, amplitud_m: float) -> np.ndarray:
+    """Altura del fondo (m), media 0: lomas y cuencas grandes con detalle más chico.
+
+    Dos escalas de ruido suave y una inclinación leve, normalizadas para que la
+    loma más alta y la cuenca más honda queden a ``amplitud_m`` de la media."""
+    grande = ruido_suave(rng, lado, celdas=4, pasadas=7)
+    chico = ruido_suave(rng, lado, celdas=8, pasadas=3)
+    ys, xs = np.mgrid[0:lado, 0:lado] / (lado - 1) - 0.5
+    angulo = rng.uniform(0, 2 * np.pi)
+    inclinacion = xs * np.cos(angulo) + ys * np.sin(angulo)
+    z = grande + 0.3 * chico + 0.35 * inclinacion
+    z -= z.mean()
+    tope = np.abs(z).max()
+    return z / tope * amplitud_m if tope > 0 and amplitud_m > 0 else np.zeros((lado, lado))
+
+
 class Mundo:
-    def __init__(self, config: Config, rng: np.random.Generator):
+    def __init__(self, config: Config, rng: np.random.Generator, rng_relieve: np.random.Generator | None = None):
         self.cfg = c = config
         n = c.lado
+        # El relieve sale de su propio generador: no cambia el resto del mapa de la semilla.
+        self.relieve = generar_relieve(rng_relieve if rng_relieve is not None else np.random.default_rng(0),
+                                       n, c.relieve_mm / 1000.0)
         self.fertilidad = ruido_suave(rng, n)
         capacidad = self.capacidad()
         self.comida = capacidad * (0.3 + 0.4 * rng.random((n, n)))
@@ -139,8 +162,28 @@ class Mundo:
         """Temperatura media del agua (°C)."""
         return float(self.temp.mean())
 
-    def litros_celda(self) -> float:
-        return self.cfg.dx_m ** 2 * self.profundidad * 1000.0
+    def prof(self) -> np.ndarray:
+        """Profundidad del agua en cada celda (m): el nivel menos la altura del fondo."""
+        cache = getattr(self, "_prof_cache", None)
+        if cache is None or cache[0] != self.profundidad:
+            cache = self._prof_cache = (self.profundidad,
+                                        np.maximum(self.profundidad - self.relieve, self.cfg.profundidad_minima_m))
+        return cache[1]
+
+    def __setstate__(self, estado: dict) -> None:
+        """Retoma también mundos guardados antes del relieve (fondo plano)."""
+        if "relieve" not in estado:
+            n = estado["cfg"].lado
+            estado["relieve"] = np.zeros((n, n))
+        self.__dict__.update(estado)
+
+    def litros_celda(self) -> np.ndarray:
+        """Litros de agua en cada celda (cambia con el relieve y el nivel)."""
+        return self.cfg.dx_m ** 2 * self.prof() * 1000.0
+
+    def luz_fondo(self) -> np.ndarray:
+        """Luz que llega al fondo, relativa a la de la profundidad de referencia (Beer-Lambert)."""
+        return np.exp(-self.cfg.atenuacion_luz_m * (self.prof() - self.cfg.profundidad_m))
 
     def litros_celda_ref(self) -> float:
         return self.cfg.dx_m ** 2 * self.cfg.profundidad_m * 1000.0
@@ -197,7 +240,7 @@ class Mundo:
 
     def nitrogeno_total_mg(self) -> float:
         """Todo el nitrógeno del agua y las algas, en mg (sin la criatura)."""
-        disuelto = (self.desechos + self.amonio + self.nitrito + self.nitrato).sum() * self.litros_celda()
+        disuelto = ((self.desechos + self.amonio + self.nitrito + self.nitrato) * self.litros_celda()).sum()
         algas = self.comida.sum() * self.cfg.n_algas_por_cobertura * self.litros_celda_ref()
         fondo = (self.rastro + self.sedimento + self.planta).sum() * self.litros_celda_ref()
         return float(disuelto + algas + fondo)
@@ -235,6 +278,7 @@ class Mundo:
         self._gases(dt)
         self._evaporacion(dt)
         self._difundir(dt)
+        self._deslizar(dt)
         self._actualizar_ph()
 
     def _actualizar_ph(self, constantes=None) -> None:
@@ -250,7 +294,7 @@ class Mundo:
         t_aire = c.temp_aire + self.temp_extra
         flujo = c.calor_lampara_w_m2 * self.perfil_lampara * self.luz + h * self.temp_ajuste
         t_eq = t_aire + flujo / h
-        tau = RHO_CP_AGUA * self.profundidad / h
+        tau = RHO_CP_AGUA * self.prof() / h          # lo bajo se calienta y se enfría antes
         self.temp = t_eq + (self.temp - t_eq) * np.exp(-dt / tau)
 
     def _biologia(self, dt: float) -> None:
@@ -267,7 +311,8 @@ class Mundo:
         din = self.amonio + self.nitrato
         f_t_alg = q.arrhenius(self.temp, c.ea_algas_ev)
         sombra = 1.0 - c.planta_sombra * np.minimum(1.0, self.planta / c.planta_maximo)
-        mu = (c.comida_crecimiento / SEGUNDOS_POR_TICK * self.luz * sombra * f_t_alg
+        self._luz_fondo = self.luz_fondo()
+        mu = (c.comida_crecimiento / SEGUNDOS_POR_TICK * self.luz * self._luz_fondo * sombra * f_t_alg
               * din / (c.comida_ks_n + din) * np.maximum(0.0, 1.0 - a / cap))
         crece = np.minimum(mu * a * dt, 0.9 * din / n_a)          # cobertura nueva
         n_toma = crece * n_a                                     # mg N/L tomados del agua
@@ -363,7 +408,7 @@ class Mundo:
         # nitrógeno primero del sedimento (raíces) y el resto del agua (hojas), como las
         # plantas acuáticas enraizadas. Mueren muy despacio.
         p = self.planta
-        mu = (c.planta_crecimiento_dia / DIA_S * self.luz * f_t_alg
+        mu = (c.planta_crecimiento_dia / DIA_S * self.luz * self._luz_fondo * f_t_alg
               * self.sedimento**2 / (c.planta_ks_n**2 + self.sedimento**2)   # echar raíz pide un fondo abonado
               * np.maximum(0.0, 1.0 - p / c.planta_maximo))
         pide = mu * p * dt
@@ -389,11 +434,12 @@ class Mundo:
         k600 = c.k600_aireado_cm_h if self.aireador else c.k600_quieto_cm_h
         k_o2 = q.velocidad_intercambio(k600, q.schmidt_o2(self.temp))
         sat = q.oxigeno_saturacion(self.temp, self.sal)
-        self.oxigeno = sat + (self.oxigeno - sat) * np.exp(-k_o2 * dt / self.profundidad)
+        h = self.prof()           # el gas entra por la superficie y se reparte en toda la columna
+        self.oxigeno = sat + (self.oxigeno - sat) * np.exp(-k_o2 * dt / h)
         k_co2 = q.velocidad_intercambio(k600, q.schmidt_co2(self.temp))
         co2 = q.co2_disuelto(self.dic, self.ph, self.temp, self.sal, self._constantes)
         co2_sat = q.k0_co2(self.temp, self.sal) * c.pco2_aire_uatm * 1e-3     # mmol/kg
-        self.dic += (co2_sat - co2) * (1.0 - np.exp(-k_co2 * dt / self.profundidad))
+        self.dic += (co2_sat - co2) * (1.0 - np.exp(-k_co2 * dt / h))
 
     def _evaporacion(self, dt: float) -> None:
         """Dalton baja el nivel y concentra lo disuelto; el rellenador repone agua dulce."""
@@ -407,27 +453,71 @@ class Mundo:
         self._cambiar_nivel(nueva)
 
     def _cambiar_nivel(self, nueva: float) -> None:
-        factor = self.profundidad / nueva
-        if abs(factor - 1.0) < 1e-12:
+        if abs(self.profundidad / nueva - 1.0) < 1e-12:
             return
+        antes = self.prof()
+        self.profundidad = nueva
+        factor = antes / self.prof()      # el nivel baja parejo: las lomas se concentran más
         for nombre in (*DISUELTOS, "desechos"):
             if nombre == "oxigeno":
                 continue        # el gas se reequilibra con el aire, no se concentra
             setattr(self, nombre, getattr(self, nombre) * factor)
-        self.profundidad = nueva
 
     def _difundir(self, dt: float) -> None:
+        """El agua (calor y disueltos) se mezcla según la profundidad: una cuenca honda
+        intercambia por caras del alto de su borde. Lo del fondo (algas, sedimento,
+        plantas) se extiende por el área, con la base de cosenos exacta."""
         c = self.cfg
         d = self._difusor
-        self.temp = d(self.temp, c.difusividad_termica + c.mezcla_m2_s, dt)
-        pila = np.stack([getattr(self, nombre) for nombre in DISUELTOS])
-        pila = d(pila, c.difusion_solutos + c.mezcla_m2_s, dt)
-        for nombre, campo in zip(DISUELTOS, pila):
+        h = self.prof()
+        self.temp = q.difundir_con_profundidad(self.temp, c.difusividad_termica + c.mezcla_m2_s, dt, c.dx_m, h)
+        pila = np.stack([getattr(self, nombre) for nombre in (*DISUELTOS, "desechos")])
+        pila[:-1] = q.difundir_con_profundidad(pila[:-1], c.difusion_solutos + c.mezcla_m2_s, dt, c.dx_m, h)
+        pila[-1] = q.difundir_con_profundidad(pila[-1], c.difusion_algas, dt, c.dx_m, h)
+        for nombre, campo in zip((*DISUELTOS, "desechos"), pila):
             setattr(self, nombre, np.maximum(campo, 0.0))
         self.comida = np.clip(d(self.comida, c.difusion_algas, dt), 0.0, 1.0)
-        self.desechos = np.maximum(d(self.desechos, c.difusion_algas, dt), 0.0)
         self.sedimento = np.maximum(d(self.sedimento, c.difusion_sedimento, dt), 0.0)
         self.planta = np.maximum(d(self.planta, c.difusion_planta, dt), 0.0)
+
+    def _tasas_deslizamiento(self) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Tasas (1/s) de cada celda hacia la vecina de la derecha, izquierda, abajo y arriba:
+        proporcionales a la pendiente del fondo que pasa la de reposo, solo cuesta abajo."""
+        t = getattr(self, "_tasas_cache", None)
+        if t is None:
+            c = self.cfg
+            z = self.relieve
+            sx = (z[:, :-1] - z[:, 1:]) / c.dx_m          # > 0: de la celda a su vecina de la derecha
+            sy = (z[:-1, :] - z[1:, :]) / c.dx_m
+            k, s0 = c.deslizamiento_s, c.pendiente_reposo
+            t = self._tasas_cache = (k * np.maximum(sx - s0, 0.0), k * np.maximum(-sx - s0, 0.0),
+                                     k * np.maximum(sy - s0, 0.0), k * np.maximum(-sy - s0, 0.0))
+        return t
+
+    def _deslizar(self, dt: float) -> None:
+        """Los restos se corren cuesta abajo y se juntan en las cuencas (conserva la masa)."""
+        if self.cfg.relieve_mm <= 0:
+            return
+        der, izq, aba, arr = self._tasas_deslizamiento()
+        litros = self.litros_celda()
+        for nombre, f in (("desechos", 1.0), ("rastro", 1.0), ("sedimento", self.cfg.deslizamiento_sedimento)):
+            campo = getattr(self, nombre)
+            masa = campo * litros if nombre == "desechos" else campo.copy()   # el fondo ya va por área
+            sale = np.zeros_like(masa)
+            sale[:, :-1] += der
+            sale[:, 1:] += izq
+            sale[:-1, :] += aba
+            sale[1:, :] += arr
+            total = sale * f * dt
+            escala = np.where(total > 0.5, 0.5 / np.maximum(total, 1e-30), 1.0) * f * dt
+            m = masa * escala
+            nueva = masa - m * sale
+            nueva[:, 1:] += m[:, :-1] * der
+            nueva[:, :-1] += m[:, 1:] * izq
+            nueva[1:, :] += m[:-1, :] * aba
+            nueva[:-1, :] += m[1:, :] * arr
+            nueva = np.maximum(nueva, 0.0)
+            setattr(self, nombre, nueva / litros if nombre == "desechos" else nueva)
 
     # ------------------------------------------------------------------ la criatura en el agua
     def criatura_come(self, fila: int, col: int, cobertura: float) -> float:
@@ -449,7 +539,7 @@ class Mundo:
             return
         ys, xs = vecindad(self.cfg.lado, fila, col)
         celdas = (ys.stop - ys.start) * (xs.stop - xs.start)
-        conc = n_mg / self.litros_celda() / celdas                # mg N/L en cada celda
+        conc = n_mg / self.litros_celda()[ys, xs] / celdas        # mg N/L en cada celda
         self.amonio[ys, xs] += conc
         mmol_n = conc / q.MASA_N
         self.alcalinidad[ys, xs] += mmol_n
@@ -561,18 +651,20 @@ class Mundo:
         if fraccion <= 0:
             return
         nueva = self._agua_nueva(sal_nueva, forma)
+        litros = self.litros_celda()
+        litros = litros[forma] if forma is not None else litros
         sale = 0.0
         for nombre in DISUELTOS:
             campo = getattr(self, nombre)
             vista = campo[forma] if forma is not None else campo
             if nombre in ("amonio", "nitrito", "nitrato"):
-                sale += float(vista.sum()) * fraccion
+                sale += float((vista * litros).sum()) * fraccion
             vista = vista * (1.0 - fraccion) + nueva[nombre] * fraccion
             if forma is not None:
                 campo[forma] = vista
             else:
                 setattr(self, nombre, vista)
-        self.balance["n_sale_mg"] += sale * self.litros_celda()
+        self.balance["n_sale_mg"] += sale
         self._constantes = q.constantes_carbonato(self.temp, self.sal)
         self._actualizar_ph()
 
@@ -581,9 +673,10 @@ class Mundo:
 
         Es la perturbación de la medición exacta (conserva la cantidad total)."""
         ys, xs = self.rebanada_sector(sx, sy)
+        h = self.prof()[ys, xs]
         for nombre in (*DISUELTOS, "temp", "desechos"):
             campo = getattr(self, nombre)
-            campo[ys, xs] = campo[ys, xs].mean()
+            campo[ys, xs] = (campo[ys, xs] * h).sum() / h.sum()   # media pesada por el agua de cada celda
         self._constantes = q.constantes_carbonato(self.temp, self.sal)
         self._actualizar_ph()
 
@@ -643,7 +736,7 @@ class Mundo:
             raise ValueError(f"sector fuera de la placa: ({sx}, {sy})")
         ys, xs = self.rebanada_sector(sx, sy)
         sacado = float(self.desechos_totales()[ys, xs].sum() * 0.8)
-        self.balance["n_sale_mg"] += sacado * self.litros_celda()
+        self.balance["n_sale_mg"] += float((self.desechos_totales()[ys, xs] * self.litros_celda()[ys, xs]).sum() * 0.8)
         self.desechos[ys, xs] *= 0.2
         self.rastro[ys, xs] *= 0.2
         self._renovar((ys, xs), 0.2, self.cfg.sal_agua_nueva)

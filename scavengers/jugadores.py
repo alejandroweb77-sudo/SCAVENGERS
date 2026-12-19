@@ -53,11 +53,14 @@ class Termostato(Jugador):
             for x, y in celdas:
                 ctl.poner_comida(x, y, 0.3)
         else:
-            # En una colonia compiten: siembra junto a la que se ve con hambre (gira mucho más que su
-            # promedio), aunque al resto le alcance.
+            # En una colonia compiten: siembra junto a la que se ve con hambre, aunque al resto le
+            # alcance: gira mucho más que su promedio, o está casi todo el tiempo quieta sin
+            # comida debajo (agotada).
             for c in obs.colonia:
                 cd = c["conducta"]
-                if c["viva"] and (cd.get("giros_contra_su_promedio") or 0) > 1.5:
+                modos = cd.get("porcentaje_por_modo") or {}
+                agotada = not cd.get("sobre_comida", True) and modos.get("pausa", 0) > 50
+                if c["viva"] and ((cd.get("giros_contra_su_promedio") or 0) > 1.5 or agotada):
                     ctl.poner_comida(*c["celda"], 0.2)
         if amb["sal"]["zona"] != "seguro":
             sx, sy = obs.sector_criatura

@@ -526,7 +526,11 @@
     muestra([0.7, 0.65, 1], x);
     texto(ctx, "nube del agente", x + 18, y, { tam: 12, color: C.tenue }); x += 136;
     ctx.strokeStyle = C.regla; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 14, y - 5); ctx.stroke(); ctx.setLineDash([]);
-    texto(ctx, "regla", x + 20, y, { tam: 12, color: C.tenue });
+    texto(ctx, "regla", x + 20, y, { tam: 12, color: C.tenue }); x += 66;
+    if (partida.relieve) {
+      ctx.strokeStyle = "#6b5cff"; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 14, y - 5); ctx.stroke(); ctx.setLineDash([]);
+      texto(ctx, "curva de nivel (2 mm)", x + 20, y, { tam: 12, color: C.tenue });
+    }
     if (vista.ayuda) texto(ctx, vista.ayuda, MUNDO.x, 1062, { tam: 12, color: C.muy });
   }
 

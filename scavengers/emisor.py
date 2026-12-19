@@ -5,7 +5,9 @@ sirve para repetir una partida guardada y para seguir el mundo perpetuo en
 vivo. Tipos de línea (campo ``t``):
 
 - ``inicio``: nombre del mundo, semilla, jugador, tamaño de la placa, bandas
-  de cada zona y ritmo (minutos de juego por segundo real).
+  de cada zona, ritmo (minutos de juego por segundo real) y el relieve del
+  fondo (``relieve``: altura en mm sobre la media, un carácter por celda entre
+  ``min_mm`` y ``max_mm``, y la profundidad media ``profundidad_mm``).
 - ``mov``: posiciones de las criaturas, en lotes. Por cada tick, ``n`` pares
   (x, y) seguidos en ``xy`` (uno por criatura) y ``n`` letras de modo en ``m``.
   Sin ``n`` es una sola criatura (archivos de la versión 1).
@@ -300,8 +302,23 @@ class Emisor:
             "velocidad": self.velocidad,
             "perpetuo": bool(p.sim.reaparecer),
             "criaturas": p.sim.n_criaturas,
+            "relieve": self._relieve(p.sim.mundo),
         }
         self.escribir(self.linea_inicio)
+
+    @staticmethod
+    def _relieve(mundo) -> dict | None:
+        """La altura del fondo (mm sobre la media) en un carácter por celda, y el nivel del agua."""
+        z = getattr(mundo, "relieve", None)
+        if z is None:
+            return None
+        mm = np.asarray(z, dtype=float) * 1000.0
+        lo, hi = float(mm.min()), float(mm.max())
+        if hi - lo < 1e-9:
+            return {"min_mm": lo, "max_mm": hi, "valores": None,
+                    "profundidad_mm": _r(mundo.cfg.profundidad_m * 1000, 2)}
+        return {"min_mm": _r(lo, 3), "max_mm": _r(hi, 3), "valores": codificar((mm - lo) / (hi - lo)),
+                "profundidad_mm": _r(mundo.cfg.profundidad_m * 1000, 2)}
 
     def _vaciar_mov(self) -> None:
         if not self._mov:

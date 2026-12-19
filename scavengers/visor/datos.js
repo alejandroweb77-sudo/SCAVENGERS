@@ -33,6 +33,7 @@
       this.est = []; this.campos = []; this.eventos = []; this.acciones = [];
       this.despertares = []; this.pensando = []; this.lecturas = []; this.reglas = []; this.fin = null;
       this.ultimoTick = 0; this.primerTick = null;
+      this.relieve = null;
       this._cache = new Map();
     }
 
@@ -53,6 +54,26 @@
       return this.pistas[c];
     }
 
+    // El fondo: altura en mm sobre la media en cada celda (null si es plano o es un registro viejo).
+    _leerRelieve(r) {
+      this.relieve = null;
+      if (!r || !r.valores) return;
+      const v = decodificar(r.valores), mm = new Float32Array(v.length);
+      for (let i = 0; i < v.length; i++) mm[i] = r.min_mm + v[i] * (r.max_mm - r.min_mm);
+      this.relieve = { mm, min: r.min_mm, max: r.max_mm, profundidad: r.profundidad_mm || 20 };
+    }
+
+    // Altura del fondo (mm) en un punto, interpolada entre los centros de las celdas.
+    alturaFondo(x, y) {
+      const r = this.relieve;
+      if (!r) return 0;
+      const n = this.lado;
+      const fx = Math.min(n - 1, Math.max(0, x - 0.5)), fy = Math.min(n - 1, Math.max(0, y - 0.5));
+      const i = Math.min(n - 2, Math.floor(fx)), j = Math.min(n - 2, Math.floor(fy)), u = fx - i, w = fy - j;
+      const a = r.mm[j * n + i], b = r.mm[j * n + i + 1], c = r.mm[(j + 1) * n + i], d = r.mm[(j + 1) * n + i + 1];
+      return (a * (1 - u) + b * u) * (1 - w) + (c * (1 - u) + d * u) * w;
+    }
+
     get ticksPorDia() { return (this.inicio && this.inicio.ticks_por_dia) || 1440; }
     get lado() { return (this.inicio && this.inicio.lado) || 32; }
 
@@ -69,7 +90,7 @@
       const tick = l.tick || 0;
       switch (l.t) {
         case "inicio":
-          if (!this.inicio) this.inicio = l;
+          if (!this.inicio) { this.inicio = l; this._leerRelieve(l.relieve); }
           return;
         case "mov": {
           if (this.t0 === null) this.t0 = l.tick;

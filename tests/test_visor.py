@@ -55,6 +55,8 @@ def test_emisor_escribe_todo(partida_visor):
     esperado = movs[0]["tick"]
     n = lineas[0]["criaturas"]
     assert n == 4
+    rel = lineas[0]["relieve"]                       # el fondo va una vez, en la línea de inicio
+    assert len(rel["valores"]) == 32 * 32 and rel["min_mm"] < 0 < rel["max_mm"]
     for m in movs:
         assert m["tick"] == esperado and m["n"] == n
         assert len(m["xy"]) == 2 * len(m["m"]) and len(m["m"]) % n == 0
@@ -230,6 +232,7 @@ def test_visor_dibuja_sin_errores(partida_visor, tmp_path):
         for l in leer(partida_visor):
             if l["t"] == "inicio":
                 l.pop("criaturas")
+                l.pop("relieve")
             elif l["t"] == "mov":
                 n = l.pop("n")
                 l["xy"] = [v for k in range(len(l["m"]) // n) for v in l["xy"][2 * n * k: 2 * n * k + 2]]

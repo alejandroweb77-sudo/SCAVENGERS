@@ -90,9 +90,9 @@ def test_el_calor_se_difunde_entre_celdas():
     m = sim.mundo
     m.temp[:, :16] += 5.0                                         # mitad caliente
     salto = m.temp[:, 15].mean() - m.temp[:, 16].mean()
-    total = m.temp.sum()
+    total = (m.temp * m.prof()).sum()
     m._difundir(1800.0)
-    assert m.temp.sum() == pytest.approx(total)                  # la difusión conserva el calor
+    assert (m.temp * m.prof()).sum() == pytest.approx(total)     # la difusión conserva el calor
     assert m.temp[:, 15].mean() - m.temp[:, 16].mean() < 0.5 * salto
 
 
@@ -179,15 +179,15 @@ def test_la_evaporacion_concentra_y_el_rellenador_repone():
     falla = Perturbacion("evaporacion", 0, TICKS_POR_DIA, 0.06)     # el rellenador sin agua 24 h
     sim = Simulacion(0, CALMA, extra=[falla])
     m = sim.mundo
-    sal_total = m.sal.sum() * m.profundidad
+    sal_total = (m.sal * m.prof()).sum()
     sal_media = m.sal.mean()
     sim.correr(TICKS_POR_DIA)
     assert m.profundidad < sim.cfg.profundidad_m * 0.92
     assert m.sal.mean() > sal_media * 1.08
-    assert m.sal.sum() * m.profundidad == pytest.approx(sal_total, rel=1e-9)   # la sal no se evapora
+    assert (m.sal * m.prof()).sum() == pytest.approx(sal_total, rel=1e-9)   # la sal no se evapora
     sim.correr(3 * TICKS_POR_HORA)       # vuelve el rellenador
     assert m.profundidad == pytest.approx(sim.cfg.profundidad_m)
-    assert m.sal.mean() == pytest.approx(sal_media, rel=1e-6)
+    assert (m.sal * m.prof()).sum() == pytest.approx(sal_total, rel=1e-9)   # misma agua, misma sal
 
 
 def test_sobrealimentar_pudre_comida_y_sube_el_amonio():
@@ -208,7 +208,7 @@ def test_medir_es_fino_cuesta_y_perturba():
     p.sim.correr(6 * TICKS_POR_HORA)
     m = p.sim.mundo
     ys, xs = m.rebanada_sector(1, 1)
-    sal_total = m.sal.sum()
+    sal_total = (m.sal * m.prof()).sum()
     assert m.comida[ys, xs].std() > 0
     antes = m.valores_sector(1, 1)
     usados = p.presupuesto.usados
@@ -221,7 +221,7 @@ def test_medir_es_fino_cuesta_y_perturba():
         assert r["incertidumbre"][k] < INCERTIDUMBRE_KIT[k][0] * abs(v) + INCERTIDUMBRE_KIT[k][1]
     # Revolver el sector lo deja parejo, sin crear ni perder nada.
     assert m.sal[ys, xs].std() == pytest.approx(0.0, abs=1e-12)
-    assert m.sal.sum() == pytest.approx(sal_total)
+    assert (m.sal * m.prof()).sum() == pytest.approx(sal_total)     # la cantidad de sal no cambia
 
 
 def test_leer_con_el_kit_no_toca_nada():
@@ -236,7 +236,7 @@ def test_leer_con_el_kit_no_toca_nada():
 
 # ---------------------------------------------------------------- el rastro de la criatura
 def test_el_rastro_se_pudre_en_un_halo_y_hace_crecer_plantas():
-    sim = Simulacion(0, CALMA)
+    sim = Simulacion(0, Config(perturbaciones=False, relieve_mm=0.0))   # fondo plano: el halo queda en su lugar
     m = sim.mundo
     for c in sim.criaturas:
         c.viva = False                  # solo el pellet, sin la criatura

@@ -230,3 +230,38 @@ class Difusor:
             e = self._cache[clave] = np.exp(-d_m2_s * self.lam2d * dt_s)
         c = self.c
         return c.T @ ((c @ campo @ c.T) * e) @ c
+
+
+def difundir_con_profundidad(campo: np.ndarray, d_m2_s: float, dt_s: float, dx_m: float,
+                             h: np.ndarray, paso_max: float = 0.2) -> np.ndarray:
+    """Difusión de una concentración en agua de profundidad variable (volúmenes finitos).
+
+    Cada celda tiene una columna de agua de alto ``h``; entre dos celdas el agua
+    pasa por una cara del alto de la más baja de las dos (el fondo más alto tapa
+    el resto). Así una cuenca profunda se mezcla poco con lo que la rodea:
+
+        h_i · dc_i/dt = (D / dx²) · Σ_j min(h_i, h_j) · (c_j − c_i)
+
+    Conserva exactamente Σ h_i·c_i (la masa). Euler explícito con los subpasos
+    que pide la estabilidad (D·dt/dx² ≤ ``paso_max`` por subpaso). ``campo``
+    puede traer varias capas apiladas en el primer eje. Con fondo plano es la
+    difusión de siempre.
+    """
+    r = d_m2_s * dt_s / dx_m**2
+    if r <= 0:
+        return campo
+    m = max(1, int(np.ceil(r / paso_max)))
+    r /= m
+    hx = np.minimum(h[:, :-1], h[:, 1:])
+    hy = np.minimum(h[:-1, :], h[1:, :])
+    c = np.array(campo, dtype=float, copy=True)
+    for _ in range(m):
+        fx = hx * (c[..., :, 1:] - c[..., :, :-1])
+        fy = hy * (c[..., 1:, :] - c[..., :-1, :])
+        d = np.zeros_like(c)
+        d[..., :, :-1] += fx
+        d[..., :, 1:] -= fx
+        d[..., :-1, :] += fy
+        d[..., 1:, :] -= fy
+        c += r * d / h
+    return c

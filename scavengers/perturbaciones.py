@@ -120,7 +120,7 @@ def aplicar(perturbaciones: list[Perturbacion], mundo: Mundo, tick: int) -> list
             muerta = mundo.comida[ys, xs] * matar
             mundo.comida[ys, xs] -= muerta
             mundo.desechos[ys, xs] += (muerta * cfg.n_algas_por_cobertura
-                                       * mundo.litros_celda_ref() / mundo.litros_celda())
+                                       * mundo.litros_celda_ref() / mundo.litros_celda()[ys, xs])
         elif p.tipo == "evaporacion":
             rellenador = False
         elif p.tipo == "contaminacion":
@@ -128,7 +128,7 @@ def aplicar(perturbaciones: list[Perturbacion], mundo: Mundo, tick: int) -> list
             ys, xs = mundo.rebanada_sector(*p.sector)
             agregado = 10.0 * p.intensidad * fraccion
             mundo.desechos[ys, xs] += agregado
-            mundo.balance["n_entra_mg"] += agregado * mundo.desechos[ys, xs].size * mundo.litros_celda()
+            mundo.balance["n_entra_mg"] += agregado * float(mundo.litros_celda()[ys, xs].sum())
     if tick % cfg.ticks_por_paso_fisico == 0:
         if calor is None:
             mundo.temp_extra.fill(0.0)

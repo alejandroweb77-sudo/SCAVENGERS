@@ -66,6 +66,7 @@ class Criatura:
         self._recuerdo_comida: deque[float] = deque(maxlen=cfg.ventana_gradiente)
         self._recuerdo_sal: deque[float] = deque(maxlen=cfg.ventana_gradiente)
         self._recuerdo_planta: deque[float] = deque(maxlen=cfg.ventana_gradiente)
+        self._recuerdo_prof: deque[float] = deque(maxlen=cfg.ventana_gradiente)
         # Variación individual: misma especie, cada una un poco distinta.
         sd = cfg.variacion_individual
         if cfg.num_criaturas > 1 and sd > 0:
@@ -73,10 +74,15 @@ class Criatura:
         else:
             f = np.ones(3)
         self.rasgos = {"velocidad": float(f[0]), "apetito": float(f[1]), "metabolismo": float(f[2])}
+        # Cada una prefiere una profundidad un poco distinta (±2 mm alrededor de la de la especie).
+        variacion_prof = float(np.clip(rng.normal(0.0, 0.002), -0.004, 0.004)) if cfg.num_criaturas > 1 else 0.0
+        self.prof_preferida = cfg.profundidad_preferida_m + variacion_prof
 
     def __setstate__(self, estado: dict) -> None:
         estado.setdefault("indice", 0)
         estado.setdefault("rasgos", {"velocidad": 1.0, "apetito": 1.0, "metabolismo": 1.0})
+        estado.setdefault("prof_preferida", estado["cfg"].profundidad_preferida_m)
+        estado.setdefault("_recuerdo_prof", deque(maxlen=estado["cfg"].ventana_gradiente))
         self.__dict__.update(estado)
 
     # ------------------------------------------------------------------ utilidades
@@ -187,6 +193,11 @@ class Criatura:
         d_planta = (planta_aca - antes_pl) / max(antes_pl, cfg.planta_semillas)
         self._recuerdo_planta.append(planta_aca)
         refugio = planta_aca > cfg.refugio_umbral
+        # Profundidad: siente si baja o sube (la presión y la luz cambian con el fondo).
+        prof_aca = float(mundo.prof()[fila, col])
+        antes_prof = self._recuerdo_prof[0] if self._recuerdo_prof else prof_aca
+        d_prof = (prof_aca - antes_prof) / cfg.profundidad_m        # > 0: va hacia lo hondo
+        self._recuerdo_prof.append(prof_aca)
         # Las vecinas: cuántas despiertas están encima y dónde, y si alguna duerme cerca.
         r2 = cfg.radio_amontonamiento ** 2
         cerca_despiertas: list[tuple[float, float]] = []
@@ -228,7 +239,15 @@ class Criatura:
             d_sal_deseada = busca_sal * d_sal
             p_girar = 0.01 + cfg.ganancia_quimiotaxis * (
                 nec_comida * max(0.0, -d_comida) + nec_sal * max(0.0, -d_sal_deseada))
-            saciada = _acotar((self.energia - 0.35) / 0.3)   # con hambre, comer va primero
+            # Se aleja de su profundidad preferida: gira más. Estresada, además evita bajar
+            # a las cuencas, donde el agua se estanca (menos oxígeno, más amoníaco).
+            # Con hambre, buscar comida va primero.
+            saciada = _acotar((self.energia - 0.35) / 0.3)
+            lejos_antes = abs(antes_prof - self.prof_preferida)
+            lejos_ahora = abs(prof_aca - self.prof_preferida)
+            p_girar += (cfg.ganancia_profundidad * saciada
+                        * max(0.0, lejos_ahora - lejos_antes) / cfg.profundidad_m)
+            p_girar += cfg.ganancia_cuenca * max(0.0, self.estres - 0.3) * max(0.0, d_prof)
             if de_noche or self.cansancio > 0.4:
                 # Cansada, busca refugio: gira si se aleja de las plantas.
                 p_girar += cfg.ganancia_refugio * self.cansancio * saciada * max(0.0, -d_planta)

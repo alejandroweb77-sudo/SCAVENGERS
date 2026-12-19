@@ -215,7 +215,7 @@
     const p = enLienzo(e);
     if (enMundo(p)) {
       // Clic sobre una criatura de la colonia: la lupa pasa a seguirla.
-      const pr = SCV.proyector(camara.actual, partida.lado);
+      const pr = SCV.proyectorConSuelo(camara.actual, partida);
       if (partida.criaturas > 1) {
         let mejor = -1, dmin = 34 * 34;
         for (let k = 0; k < partida.criaturas; k++) {

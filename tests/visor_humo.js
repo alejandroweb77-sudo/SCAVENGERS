@@ -46,6 +46,12 @@ for (let c = 0; c < p.criaturas; c++) {
 }
 if (p.criaturas > 1 && SCV.colorCriatura("avanzar", 0, p.criaturas) === SCV.colorCriatura("avanzar", 1, p.criaturas))
   throw new Error("dos criaturas con el mismo tono");
+// Relieve: la altura del fondo se interpola entre celdas y las curvas de nivel salen cerradas o de borde a borde.
+if (p.relieve) {
+  const h = p.alturaFondo(10.5, 20.5), r = p.relieve;
+  if (!(h >= r.min - 1e-6 && h <= r.max + 1e-6)) throw new Error("altura del fondo rara: " + h);
+  if (!SCV.curvasDeNivel(p, 2).some((c) => c.segs.length > 0)) throw new Error("sin curvas de nivel");
+}
 // Partículas: nacen según cuánto hay de cada capa, con las capas que traiga el registro.
 const part = new SCV.Particulas(3000);
 part.preparar(p, p.ultimoTick);
@@ -76,4 +82,4 @@ if (cam.actualizar(150).theta !== cam.actualizar(170).theta) throw new Error("gi
 const inc = SCV.incertidumbre(p, p.ultimoTick);
 if (!(inc.sigma > 0 && inc.sigma < 6)) throw new Error("incertidumbre rara: " + inc.sigma);
 if (llamadas.fillText < 50 || llamadas.arc < 100) throw new Error("dibujó muy poco: " + JSON.stringify(llamadas));
-console.log(JSON.stringify({ criaturas: p.criaturas, capas: p.capas.map((c) => c.nombre), particulas: part.activas, lineas: n, despertares: p.despertares.length, lecturas: p.lecturas.length, cuadros: ticks.length * 2 + 1, ...llamadas }));
+console.log(JSON.stringify({ relieve: !!p.relieve, criaturas: p.criaturas, capas: p.capas.map((c) => c.nombre), particulas: part.activas, lineas: n, despertares: p.despertares.length, lecturas: p.lecturas.length, cuadros: ticks.length * 2 + 1, ...llamadas }));

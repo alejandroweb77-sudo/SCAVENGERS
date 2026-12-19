@@ -14,6 +14,7 @@ a Arrhenius. La masa de nitrógeno se conserva.
 
 **Etapa 1, el simulador sin LLM:**
 
+- un fondo con relieve propio de cada semilla (lomas, cuencas y pendientes) donde se juntan los restos (ver [El fondo con relieve](#el-fondo-con-relieve));
 - la placa de 32×32 (una bandeja de agua salobre de 32 × 32 cm) con comida (algas), sal, desechos, temperatura, oxígeno, amonio, nitrito, nitrato, pH y luz, que evoluciona sola;
 - las zonas seguro / riesgo / colapso de cada variable, con histéresis;
 - una colonia de 4 criaturas (de 1 a 6, con `--criaturas`), cada una con su estado oculto (energía, sal interna, cansancio, estrés, salud), sus seis modos de conducta y su propio rastro (ver [La colonia](#la-colonia));
@@ -302,6 +303,37 @@ en `config.py`, sección «Rastro de la criatura».
 moléculas, y ya está adentro de las constantes de arriba. Donde sí aparece, con honestidad, es en la
 medición: medir tiene un costo, tiene incertidumbre real y perturba lo que mide.
 
+### El fondo con relieve
+
+El fondo de la bandeja no es plano. Cada semilla tiene su relieve (`generar_relieve` en `mundo.py`,
+con su propio generador al azar, así no cambia el resto del mapa): lomas y cuencas grandes, detalle
+más chico y una inclinación leve, de ±8 mm alrededor de la media (`relieve_mm`). El agua va de unos
+12 mm sobre las lomas a unos 28 mm en las cuencas. Con `Config(relieve_mm=0)` el fondo es plano.
+
+Lo que cambia con la profundidad de cada celda, todo con física simple:
+
+| Qué | Cómo | Resultado |
+|---|---|---|
+| Volumen | cada celda tiene su columna de agua; la masa es concentración × volumen | la cuenta de nitrógeno y de sal cierra con el relieve |
+| Calor | la constante de tiempo de Newton es ρ·c·h / coeficiente: proporcional a la profundidad | lo bajo se calienta antes con la lámpara y se enfría antes de noche |
+| Luz en el fondo | Beer-Lambert con agua turbia (30 m⁻¹, `atenuacion_luz_m`) | más algas en lo bajo, menos en lo hondo |
+| Gases | el O2 y el CO2 entran por la superficie y se reparten en toda la columna (k / h) | en las cuencas el agua se reoxigena más despacio |
+| Mezcla con las vecinas | volúmenes finitos: el agua pasa entre dos celdas por una cara del alto de la más baja de las dos | una cuenca rodeada de lomas casi no se mezcla: se estanca |
+| Evaporación | el nivel baja parejo | las lomas se concentran más que las cuencas |
+| Restos | desechos, pellets y (más despacio) sedimento se corren cuesta abajo, a una tasa proporcional a la pendiente que pasa la de reposo (0,01); con pendiente 0,15 tardan unas 4 h en pasar de celda | se juntan en las cuencas, se pudren ahí y de ahí crecen las praderas |
+
+En una partida del termostato (semilla 3, día 27), el 20 % más hondo de la placa tenía 3 veces más
+desechos, 100 veces más pellets, 3,6 veces más plantas, menos algas y medio mg/L menos de oxígeno que
+el 20 % más alto.
+
+**Las criaturas** prefieren el agua algo baja (17 mm, cada una con ±2 mm propios): saciadas, giran
+más si se alejan de esa profundidad. Estresadas (más de 0,3), giran si bajan hacia una cuenca. Con
+hambre, buscar comida va primero.
+
+**El agente** ve la profundidad donde está cada criatura en el mensaje de despertar ("a 23 mm de
+profundidad") y tiene `profundidad(x, y)`: el agua de esa celda y la media, el mínimo y el máximo de
+su sector. Es un mapa, así que no cuesta tokens ni toca nada.
+
 ### La colonia
 
 Por defecto viven 4 criaturas (`Config(num_criaturas=4)`, de 1 a 6; en la consola, `--criaturas N` en
@@ -379,7 +411,13 @@ sal interna, cansancio, estrés, salud, de 0 a 1), `vivas`, `modos`, `ds` (tensi
 de la colonia y `viva` dice si queda alguna. `oc`, `modo`, `act` y `giros_h` son los de la primera,
 como antes. `inicio` trae `criaturas` (cuántas son) y cada línea `mov` trae `n`: por tick, `n` pares
 (x, y) seguidos en `xy` y `n` letras de modo en `m`. Un archivo sin `n` es de una sola criatura (la
-versión 1) y el visor lo lee igual. Las acciones nuevas llegan como `accion` con `cambiar_agua` (`fraccion`) y `aireador`
+versión 1) y el visor lo lee igual. `inicio` trae también `relieve`: la altura del fondo en mm
+sobre la media, un carácter por celda entre `min_mm` y `max_mm`, y la profundidad media
+`profundidad_mm`. El visor dibuja el fondo como un campo de alturas (exagerado: 1 mm son 0,4 celdas
+de alto), con curvas de nivel punteadas cada 2 mm (violeta en lo hondo, verde agua en las lomas), una
+malla de puntos tenue sobre el terreno y un velo de barro donde se juntaron los restos. Todo lo que
+está en el piso (partículas, criaturas, pellets, halos, plantas) sigue la altura del fondo, y la lupa
+dice cuánta agua hay en su celda. Las acciones nuevas llegan como `accion` con `cambiar_agua` (`fraccion`) y `aireador`
 (`encendido`).
 
 ## Decisiones tomadas en la etapa 1
@@ -465,9 +503,16 @@ señal observable del hambre). «Vivas» cuenta criaturas al final, de las 40 de
 
 | jugador | puntaje | tensión | % seguro | acciones | despertares | vivas | muertes por partida | ganó |
 |---|---|---|---|---|---|---|---|---|
-| nunca | −0,715 | 0,414 | 59 | 0 | 90 | 3/40 | 3,7 | 0/10 |
-| termostato | −0,073 | 0,045 | 90 | 189 | 90 | 40/40 | 0 | 10/10 |
-| sobreactuar | −0,783 | 0,365 | 34 | 810 | 90 | 4/40 | 3,6 | 0/10 |
+| nunca | −0,699 | 0,406 | 59 | 0 | 90 | 4/40 | 3,6 | 1/10 |
+| termostato | −0,110 | 0,069 | 88 | 176 | 90 | 38/40 | 0,2 | 9/10 |
+| sobreactuar | −0,811 | 0,357 | 21 | 810 | 90 | 5/40 | 3,5 | 0/10 |
+
+Con el fondo con relieve. La semilla que no gana el termostato (la 4) es un mes tranquilo donde no
+hacer nada da −0,068 y el termostato −0,071: le cuestan sus propias acciones. En las semillas 1 y 5
+pierde una criatura de hambre: la más débil de la colonia se agota lejos de las algas entre dos
+despertares, cuando el tope de 3 por día ya se gastó (con el fondo plano la semilla 1 también la
+pierde). Antes del relieve, con la colonia, la tabla era: nunca −0,715, termostato −0,073 (40/40,
+10/10) y sobreactuar −0,783.
 
 Sin esa siembra junto a la que tiene hambre, el termostato perdía una criatura en 3 de las 10
 semillas (−0,120, y sobreactuar le ganaba una): con la colonia compiten, y la más lenta o la de menos

@@ -190,6 +190,7 @@ class Observacion:
     # Con una colonia: una entrada por criatura (número desde 1, viva, celda,
     # sector y su conducta). Con una sola criatura queda vacío.
     colonia: list[dict] = field(default_factory=list)
+    prof_criatura_mm: float | None = None     # profundidad del agua donde está (la primera viva)
 
     def texto(self) -> str:
         """El mensaje de despertar, como en el ejemplo del diseño."""
@@ -214,10 +215,13 @@ class Observacion:
                 criaturas.append(
                     f"Criatura {x['numero']} (últimas {_num(x['conducta'].get('ventana_horas', 2), 0)} h): "
                     + (f"{texto_conducta(x['conducta'])} · está en la celda {x['celda']} (sector {x['sector']})"
+                       + (f", a {_num(x['prof_mm'], 0)} mm de profundidad" if x.get("prof_mm") is not None else "")
                        if x["viva"] or x["conducta"].get("porcentaje_por_modo") else "no se ve ningún movimiento"))
         else:
             criaturas = [f"Criatura (últimas {_num(c.get('ventana_horas', 2), 0)} h): {texto_conducta(c)} · "
-                         f"está en la celda {self.celda_criatura} (sector {self.sector_criatura})"]
+                         f"está en la celda {self.celda_criatura} (sector {self.sector_criatura})"
+                         + (f", a {_num(self.prof_criatura_mm, 0)} mm de profundidad"
+                            if self.prof_criatura_mm is not None else "")]
         lineas = [
             f"DESPERTAR {self.hora} · motivo: {'; '.join(self.motivos)}",
             "Ambiente: " + " · ".join(amb),
@@ -330,6 +334,7 @@ class Partida:
             for i, cr in enumerate(sim.criaturas):
                 colonia.append({"numero": i + 1, "viva": cr.viva, "celda": (int(cr.x), int(cr.y)),
                                 "sector": sim.mundo.sector_de(cr.x, cr.y),
+                                "prof_mm": round(float(sim.mundo.prof()[cr.celda()]) * 1000, 1),
                                 "conducta": sim.resumen_conducta(ventana, i)})
         primera = self.criatura_de_referencia()
         return Observacion(
@@ -348,6 +353,7 @@ class Partida:
             tokens_restantes=self.presupuesto.restantes,
             despertares_restantes_hoy=self.despertador.restantes_hoy(sim.tick),
             colonia=colonia,
+            prof_criatura_mm=round(float(sim.mundo.prof()[sim.criaturas[primera].celda()]) * 1000, 1),
         )
 
     def criatura_de_referencia(self) -> int:
@@ -545,6 +551,20 @@ class Controles:
                 "perturbacion": "revolví el sector para la muestra" + (
                     ("; la criatura estaba ahí y se sobresaltó" if self._sim.n_criaturas == 1
                      else "; las criaturas que estaban ahí se sobresaltaron") if sobresalto else "")}
+
+    def profundidad(self, x: int, y: int) -> dict:
+        """Cuánta agua hay en la celda (x, y) y en su sector (mm). El fondo tiene lomas y
+        cuencas: es un mapa, así que leerlo no cuesta nada ni toca nada."""
+        m = self._sim.mundo
+        n = self._sim.cfg.lado
+        if not (0 <= x < n and 0 <= y < n):
+            raise ValueError(f"celda fuera de la placa: ({x}, {y})")
+        h = m.prof() * 1000
+        ys, xs = m.rebanada_sector(*m.sector_de(x, y))
+        return {"celda": (int(x), int(y)), "profundidad_mm": round(float(h[y, x]), 1),
+                "sector": m.sector_de(x, y), "sector_media_mm": round(float(h[ys, xs].mean()), 1),
+                "sector_min_mm": round(float(h[ys, xs].min()), 1), "sector_max_mm": round(float(h[ys, xs].max()), 1),
+                "nivel_mm": round(m.profundidad * 1000, 1)}
 
     # --- actuar --------------------------------------------------------------------
     def tocar_suave(self, criatura: int = 1) -> dict:

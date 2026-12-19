@@ -42,8 +42,8 @@ class Simulacion:
         self.cfg = config or Config()
         self.semilla = semilla
         ss = np.random.SeedSequence(semilla)
-        rng_mundo, self._rng_criatura, rng_pert = (np.random.default_rng(s) for s in ss.spawn(3))
-        self.mundo = Mundo(self.cfg, rng_mundo)
+        rng_mundo, self._rng_criatura, rng_pert, rng_relieve = (np.random.default_rng(s) for s in ss.spawn(4))
+        self.mundo = Mundo(self.cfg, rng_mundo, rng_relieve)
         self.criaturas = [Criatura(self.cfg, self._rng_criatura, generacion=i + 1, indice=i)
                           for i in range(self.cfg.num_criaturas)]
         self.perturbaciones = pert.calendario(self.cfg, rng_pert) + list(extra or [])

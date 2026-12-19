@@ -74,6 +74,100 @@
     return p;
   }
 
+  // ---------------------------------------------------------------- relieve
+  // El fondo tiene lomas y cuencas: todo lo que se dibuja "en el piso" sigue su altura.
+  // Exagerado para que se lea (8 mm de loma → 3 celdas de alto).
+  const EXAGERACION = 0.4;    // celdas de alto por mm
+  function conSuelo(base, partida) {
+    if (!partida || !partida.relieve) return base;
+    const p = (x, y, z) => base(x, y, (z || 0) + EXAGERACION * partida.alturaFondo(x, y));
+    p.escala = base.escala; p.camara = base.camara; p.base = base;
+    p.invertir = base.invertir;     // aproximado: invierte sobre el piso medio
+    return p;
+  }
+  function proyectorConSuelo(camara, partida) { return conSuelo(proyector(camara, partida.lado), partida); }
+
+  // Curvas de nivel (marching squares sobre los centros de las celdas), cada ``paso`` mm.
+  const CURVAS = new WeakMap();
+  function curvasDeNivel(partida, paso) {
+    let c = CURVAS.get(partida);
+    if (c && c.relieve === partida.relieve) return c.lineas;
+    const r = partida.relieve, n = partida.lado, lineas = [];
+    if (r) {
+      const v = (i, j) => r.mm[j * n + i];
+      for (let nivel = Math.ceil(r.min / paso) * paso; nivel <= r.max; nivel += paso) {
+        const segs = [];
+        for (let j = 0; j < n - 1; j++)
+          for (let i = 0; i < n - 1; i++) {
+            const a = v(i, j), b = v(i + 1, j), cc = v(i + 1, j + 1), d = v(i, j + 1);
+            const pts = [];
+            const corte = (p, q, x0, y0, x1, y1) => {
+              if ((p < nivel) !== (q < nivel)) { const t = (nivel - p) / (q - p); pts.push([x0 + (x1 - x0) * t + 0.5, y0 + (y1 - y0) * t + 0.5]); }
+            };
+            corte(a, b, i, j, i + 1, j); corte(b, cc, i + 1, j, i + 1, j + 1);
+            corte(cc, d, i + 1, j + 1, i, j + 1); corte(d, a, i, j + 1, i, j);
+            if (pts.length >= 2) segs.push([pts[0], pts[1]]);
+            if (pts.length === 4) segs.push([pts[2], pts[3]]);
+          }
+        lineas.push({ nivel, segs });
+      }
+    }
+    CURVAS.set(partida, { relieve: r, lineas });
+    return lineas;
+  }
+
+  // El terreno: curvas de nivel tenues (las cuencas en violeta, las lomas en verde agua) y,
+  // en lo hondo, el barro de lo que se juntó (desechos y pellets) como un velo cálido.
+  const C_HONDO = "#6b5cff", C_LOMA = "#3fb8a0", C_BARRO = "#a86a3c";
+  function dibujarTerreno(ctx, partida, campo, pr, noche) {
+    const r = partida.relieve, n = partida.lado;
+    if (!r) return;
+    const luz = 1 - 0.4 * noche;
+    ctx.save();
+    // Lo hondo, apenas teñido de violeta: las cuencas se ven sin encender el piso.
+    for (let i = 0; i < n * n; i++) {
+      const hondo = acotar((r.max - r.mm[i]) / Math.max(1e-6, r.max - r.min), 0, 1);
+      if (hondo < 0.45) continue;
+      const x = i % n, y = Math.floor(i / n);
+      cuadrilatero(ctx, pr, x, y, x + 1, y + 1, 0.01);
+      ctx.fillStyle = rgba(C_HONDO, 0.07 * (hondo - 0.45) / 0.55 * luz); ctx.fill();
+    }
+    // Barro: celdas con muchos restos, más visibles cuanto más hondo.
+    const rd = (partida.capas || []).find((k) => k.nombre === "desechos");
+    const rr = (partida.capas || []).find((k) => k.nombre === "rastro");
+    if (campo && rd) {
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < n * n; i++) {
+        const d = rd.min + valorCampo(campo, "desechos", i) * (rd.max - rd.min)
+          + (rr ? rr.min + valorCampo(campo, "rastro", i) * (rr.max - rr.min) : 0);
+        if (d < 0.4) continue;
+        const hondo = acotar((r.max - r.mm[i]) / Math.max(1e-6, r.max - r.min), 0, 1);
+        const f = acotar((d - 0.4) / 2, 0, 1);
+        const x = i % n, y = Math.floor(i / n);
+        cuadrilatero(ctx, pr, x, y, x + 1, y + 1, 0.03);
+        ctx.fillStyle = rgba(C_BARRO, (0.03 + 0.16 * f) * (0.5 + 0.5 * hondo) * luz); ctx.fill();
+      }
+      ctx.globalCompositeOperation = "source-over";
+    }
+    // Curvas de nivel cada 2 mm.
+    const lineas = curvasDeNivel(partida, 2);
+    ctx.lineWidth = 1;
+    for (const { nivel, segs } of lineas) {
+      const f = acotar((nivel - r.min) / Math.max(1e-6, r.max - r.min), 0, 1);   // 0 = lo más hondo
+      const color = f < 0.5 ? C_HONDO : C_LOMA;
+      ctx.strokeStyle = rgba(color, (0.16 + 0.3 * Math.abs(f - 0.5) * 2) * luz);
+      ctx.setLineDash(Math.abs(nivel) < 1e-6 ? [] : [3, 3]);
+      ctx.beginPath();
+      for (const [a, b] of segs) {
+        const p = pr(a[0], a[1], 0.02), q = pr(b[0], b[1], 0.02);
+        ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
   // ---------------------------------------------------------------- azar fijo
   const AZAR = new Float32Array(8192);
   { let s = 7; for (let i = 0; i < AZAR.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; AZAR[i] = s / 0x7fffffff; } }
@@ -426,8 +520,9 @@
 
   function dibujarEscena(ctx, partida, tick, est, vista) {
     const n = partida.lado, s = (partida.inicio && partida.inicio.lado_sector) || 8, k = n / s;
-    const pr = proyector(vista.camara, n);
+    const pr = conSuelo(proyector(vista.camara, n), partida);
     const campo = partida.campoEn(tick);
+    const relieve = !!partida.relieve;
     const ahora = vista.ahora || 0;
 
     ctx.save();
@@ -440,17 +535,32 @@
     halo.addColorStop(0, rgba(ZONA[peor], peor === "s" ? 0.05 : 0.1)); halo.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = halo; ctx.fillRect(MUNDO.x, MUNDO.y, MUNDO.ancho, MUNDO.alto);
 
-    // Piso: sectores teñidos por su zona, retícula, borde y eje central.
+    // Piso: sectores teñidos por su zona (en baldosas de 2×2 que siguen el relieve), una malla
+    // de puntos sobre el terreno, el borde y el eje central.
+    const baldosa = relieve ? 2 : s;
     for (let sy = 0; sy < k; sy++)
       for (let sx = 0; sx < k; sx++) {
         const z = campo ? zonaSector(campo, n, s, sx, sy) : "s";
         const pulso = z === "s" ? 1 : 0.75 + 0.25 * Math.sin(ahora * 1.6 + sx + sy);
-        cuadrilatero(ctx, pr, sx * s + 0.25, sy * s + 0.25, (sx + 1) * s - 0.25, (sy + 1) * s - 0.25, 0);
-        ctx.fillStyle = rgba(ZONA[z], ({ s: 0.018, r: 0.07, c: 0.13 })[z] * pulso); ctx.fill();
+        ctx.fillStyle = rgba(ZONA[z], ({ s: 0.018, r: 0.07, c: 0.13 })[z] * pulso);
+        for (let by = sy * s; by < (sy + 1) * s; by += baldosa)
+          for (let bx = sx * s; bx < (sx + 1) * s; bx += baldosa) {
+            const m0 = 0.25 * (bx === sx * s), m1 = 0.25 * (bx + baldosa === (sx + 1) * s);
+            const n0 = 0.25 * (by === sy * s), n1 = 0.25 * (by + baldosa === (sy + 1) * s);
+            cuadrilatero(ctx, pr, bx + m0, by + n0, bx + baldosa - m1, by + baldosa - n1, 0); ctx.fill();
+          }
       }
-    ctx.fillStyle = "#1c1a28";
-    for (let y = 0; y <= n; y += 4) for (let x = 0; x <= n; x += 2) { const q = pr(x, y, 0); ctx.fillRect(q.x - 0.6, q.y - 0.6, 1.2, 1.2); }
-    cuadrilatero(ctx, pr, 0, 0, n, n, 0); ctx.strokeStyle = "#34314a"; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = relieve ? "#26233a" : "#1c1a28";
+    const pasoMalla = relieve ? 1 : 2;
+    for (let y = 0; y <= n; y += relieve ? 2 : 4) for (let x = 0; x <= n; x += pasoMalla) { const q = pr(x, y, 0); ctx.fillRect(q.x - 0.6, q.y - 0.6, 1.2, 1.2); }
+    ctx.beginPath();
+    for (let i = 0; i <= 4 * n; i++) {
+      const lado = Math.floor(i / n), t = i % n;
+      const [x, y] = lado === 0 ? [t, 0] : lado === 1 ? [n, t] : lado === 2 ? [n - t, n] : lado === 3 ? [0, n - t] : [0, 0];
+      const q = pr(x, y, 0);
+      if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
+    }
+    ctx.strokeStyle = "#34314a"; ctx.lineWidth = 1; ctx.stroke();
     const ejeA = pr(n / 2, n / 2, 0), ejeB = pr(n / 2, n / 2, 9.5);
     ctx.setLineDash([2, 6]); ctx.strokeStyle = rgba(P.violeta, 0.22);
     ctx.beginPath(); ctx.moveTo(ejeA.x, ejeA.y); ctx.lineTo(ejeB.x, ejeB.y); ctx.stroke(); ctx.setLineDash([]);
@@ -458,8 +568,13 @@
     // Noche: oscurece el piso (los puntos siguen brillando).
     if (est) {
       const noche = 1 - acotar(est.luz, 0, 1);
-      if (noche > 0) { cuadrilatero(ctx, pr, 0, 0, n, n, 0); ctx.fillStyle = `rgba(3,2,18,${(0.45 * noche).toFixed(3)})`; ctx.fill(); }
+      if (noche > 0) {
+        ctx.fillStyle = `rgba(3,2,18,${(0.45 * noche).toFixed(3)})`;
+        const b = relieve ? 4 : n;
+        for (let y = 0; y < n; y += b) for (let x = 0; x < n; x += b) { cuadrilatero(ctx, pr, x, y, x + b, y + b, 0); ctx.fill(); }
+      }
     }
+    dibujarTerreno(ctx, partida, campo, pr, est ? 1 - acotar(est.luz, 0, 1) : 0);
     dibujarHabitat(ctx, partida, campo, pr, ahora, est ? 1 - acotar(est.luz, 0, 1) : 0);
 
     // Partículas del mundo, estela y nube de probabilidad: todo en un solo lote de puntos.
@@ -596,7 +711,10 @@
     ctx.save();
     ctx.fillStyle = "rgba(8,7,16,0.88)"; ctx.fillRect(L.x, L.y, L.ancho, L.alto);
     ctx.strokeStyle = "#2c2a40"; ctx.lineWidth = 1; ctx.strokeRect(L.x + 0.5, L.y + 0.5, L.ancho - 1, L.alto - 1);
-    SCV.texto(ctx, `LUPA · celda (${celda.x}, ${celda.y})`, L.x + 14, L.y + 22, { tam: 12, color: P.texto, espacio: 2 });
+    const r = partida.relieve, nivel = est && est.nivel_mm ? est.nivel_mm : (r ? r.profundidad : 0);
+    const agua = r ? Math.max(2, nivel - r.mm[celda.y * partida.lado + celda.x]) : null;
+    SCV.texto(ctx, `LUPA · (${celda.x}, ${celda.y})${agua !== null ? ` · ${agua.toFixed(0)} mm` : ""}`,
+      L.x + 14, L.y + 22, { tam: 12, color: P.texto, espacio: 2 });
     SCV.texto(ctx, celda.fija ? "fija · Esc: soltar" : total > 1 ? `sigue a la criatura ${elegida + 1}` : "sigue a la criatura",
       L.x + L.ancho - 14, L.y + 22, { tam: 10, color: P.muy, alinear: "right" });
 
@@ -755,6 +873,7 @@
   }
 
   Object.assign(SCV, { PALETA: P, ZONA_COLOR: ZONA, COLOR_MODO, MUNDO_3D: MUNDO, dibujarEscena, orbital, proyector,
-    Camara, CAMARA_INICIAL, incertidumbre, rgba, CODIGO_A_MODO, LUPA, TONO_CRIATURA, colorCriatura });
+    Camara, CAMARA_INICIAL, incertidumbre, rgba, CODIGO_A_MODO, LUPA, TONO_CRIATURA, colorCriatura,
+    proyectorConSuelo, EXAGERACION, curvasDeNivel });
   if (typeof module !== "undefined") module.exports = SCV;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -76,6 +76,13 @@ temperatura. El pH sube de día con la fotosíntesis y baja con la respiración.
 - La sal cuesta energía a la criatura si se aleja de 10 g/kg. La evaporación \
 concentra todo lo disuelto; un rellenador repone agua dulce, salvo que falle.
 - Su metabolismo se acelera con el calor (come y respira más).
+- El fondo no es plano: tiene lomas (agua de unos 12 mm) y cuencas (unos 28 mm). \
+En lo bajo el agua se calienta antes de día, llega más luz y crecen más algas. \
+Los desechos, los pellets y el sedimento se deslizan cuesta abajo y se juntan \
+en las cuencas; ahí el agua se mezcla poco con la de alrededor y el gas entra \
+más despacio, así que puede faltar oxígeno y juntarse amoníaco. A las \
+criaturas les gusta el agua algo baja y, estresadas, evitan bajar a las \
+cuencas. profundidad(x, y) te dice cuánta agua hay en una celda y su sector.
 
 Zonas seguras: temperatura 18 a 22 °C; sal 6 a 12 g/kg; O2 más de 5 mg/L; \
 NH3 menos de 0,05 mg N/L; nitrito menos de 1; nitrato menos de 20; pH 6,5 a \
@@ -163,6 +170,10 @@ HERRAMIENTAS = [
     _herramienta("medir", "Medición de laboratorio de un sector: 10 veces más fina, con su incertidumbre. "
                  "Descuenta 300 tokens, revuelve el sector y sobresalta a las criaturas que estén ahí.", SECTOR,
                  ["sx", "sy"]),
+    _herramienta("profundidad", "Cuánta agua hay en la celda (x, y) y en su sector (media, mínimo y "
+                 "máximo, en mm): muestra lomas y cuencas. Es un mapa: no cuesta nada ni toca nada.",
+                 {"x": {"type": "integer", "minimum": 0, "maximum": 31},
+                  "y": {"type": "integer", "minimum": 0, "maximum": 31}}, ["x", "y"]),
     _herramienta("tocar_suave", "Toca a una criatura (su número, desde 1; por defecto la 1) para ver si "
                  "responde. Le sube el estrés.",
                  {"criatura": {"type": "integer", "minimum": 1, "maximum": 6}}),
@@ -391,6 +402,8 @@ def _llamar_herramienta(nombre: str, e: dict, ctl: Controles) -> dict:
         return ctl.leer_ambiente(int(e["sx"]), int(e["sy"]))
     if nombre == "medir":
         return ctl.medir(int(e["sx"]), int(e["sy"]))
+    if nombre == "profundidad":
+        return ctl.profundidad(int(e["x"]), int(e["y"]))
     if nombre == "tocar_suave":
         return ctl.tocar_suave(int(e.get("criatura", 1)))
     if nombre == "poner_comida":
