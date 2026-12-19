@@ -1,7 +1,10 @@
 """La criatura: un gusano simple inspirado en C. elegans, sin conectoma.
 
 Tiene un estado oculto (energía, sal interna, cansancio, estrés, salud) y una
-conducta observable de seis modos. La regla central viene de la biología
+conducta observable de seis modos. Vive en el agua del terrario: siente la
+temperatura, el oxígeno, el amoníaco libre, el nitrito y el pH de su celda.
+Su metabolismo sigue a Arrhenius, respira O2 y excreta amonio; lo que come y
+lo que quema conserva la energía y el nitrógeno. La regla central viene de la biología
 real: el gusano se orienta con piruetas, y la probabilidad de girar sigue a
 la tasa de cambio de lo que necesita (Pierce-Shimomura y otros, 1999). Con
 hambre y alejándose de la comida gira mucho; saciado casi no gira.
@@ -15,6 +18,7 @@ from enum import Enum
 
 import numpy as np
 
+from . import quimica as q
 from .config import Config
 from .mundo import Mundo
 
@@ -75,8 +79,11 @@ class Criatura:
             "salud": self.salud,
         }
 
-    def extremos(self, desecho_celda: float) -> list[str]:
-        """Necesidades en extremo: cada una resta salud mientras dure."""
+    def extremos(self, local: dict[str, float]) -> list[str]:
+        """Necesidades en extremo: cada una resta salud mientras dure.
+
+        ``local`` es el agua de su celda: oxígeno, amoníaco libre, nitrito
+        efectivo y pH."""
         e = []
         if self.energia < 0.15:
             e.append("hambre")
@@ -88,9 +95,27 @@ class Criatura:
             e.append("agotamiento")
         if self.estres > 0.8:
             e.append("estres")
-        if desecho_celda > 0.6:
-            e.append("desechos")
+        if local.get("oxigeno", 9.0) < 2.0:
+            e.append("hipoxia")
+        if local.get("amoniaco", 0.0) > 0.3:
+            e.append("amoniaco")
+        if local.get("nitrito", 0.0) > 5.0:
+            e.append("nitrito")
+        ph = local.get("ph", 8.0)
+        if ph < 6.0 or ph > 9.5:
+            e.append("ph")
         return e
+
+    def n_por_energia(self, mundo: Mundo) -> float:
+        """mg de nitrógeno que hay en una unidad de energía de reserva.
+
+        Una unidad de energía es lo que asimila de comer una celda entera de
+        algas: la energía y el nitrógeno van juntos (la reserva es biomasa)."""
+        return self.cfg.asimilacion * self.cfg.n_algas_por_cobertura * mundo.litros_celda_ref()
+
+    def nitrogeno_mg(self, mundo: Mundo) -> float:
+        """El nitrógeno de su reserva (para la cuenta de conservación)."""
+        return self.energia * self.n_por_energia(mundo) if self.viva else 0.0
 
     # ------------------------------------------------------------------ toque
     def tocar_suave(self) -> str:
@@ -115,10 +140,19 @@ class Criatura:
         rng = self.rng
         fila, col = self.celda()
         comida_aca = float(mundo.comida[fila, col])
-        sal_aca = float(mundo.sal[fila, col])
+        sal_gkg = float(mundo.sal[fila, col])
+        sal_aca = sal_gkg / cfg.sal_escala             # en la escala de su sal interna
         desecho_aca = float(mundo.desechos[fila, col])
-        temp = mundo.temperatura
+        temp = float(mundo.temp[fila, col])
+        o2 = float(mundo.oxigeno[fila, col])
+        nh3 = float(mundo.nh3[fila, col])
+        # El cloruro compite con el nitrito en las branquias y lo hace menos tóxico
+        # (Russo y Thurston 1977): con 10 g/kg de sal, el nitrito pesa la mitad.
+        nitrito = float(mundo.nitrito[fila, col]) / (1.0 + sal_gkg / 10.0)
+        ph = float(mundo.ph[fila, col])
+        local = {"oxigeno": o2, "amoniaco": nh3, "nitrito": nitrito, "ph": ph}
         de_noche = mundo.luz == 0
+        f_met = float(q.arrhenius(temp, cfg.ea_criatura_ev))
 
         # Tasa de cambio de lo que siente (contra hace unos ticks).
         d_comida = comida_aca - self._recuerdo_comida[0] if self._recuerdo_comida else 0.0
@@ -131,8 +165,8 @@ class Criatura:
         self._toque_pendiente = False
         if temp > 25.0 and rng.random() < 0.03:
             estimulo_malo = True
-        if desecho_aca > 0.5 and rng.random() < 0.2:
-            estimulo_malo = True
+        if (desecho_aca > 5.0 or nh3 > 0.1) and rng.random() < 0.2:
+            estimulo_malo = True      # evita el amoníaco y la materia en descomposición
 
         anterior = self.modo
         giro = False
@@ -176,21 +210,34 @@ class Criatura:
             vel = cfg.velocidad_lenta if self.energia > 0.85 else cfg.velocidad
             if self.modo == Modo.ESCAPAR:
                 vel *= 1.5
+            if o2 < cfg.o2_hipoxia:
+                vel *= max(0.3, o2 / cfg.o2_hipoxia)   # sin oxígeno no le da el cuerpo
             self.rumbo += float(rng.normal(0, 0.15))
             self._mover(vel)
 
         # --- Fisiología -----------------------------------------------------------
+        # Metabolismo: Arrhenius con la temperatura de su celda, más el costo de
+        # regular su sal interna cuando el agua no es isosmótica.
         duerme = self.modo in MODOS_DORMIDOS
-        self.energia -= 0.0006 if se_mueve else 0.0002
+        iso = cfg.sal_isosmotica
+        gasto = (0.0006 if se_mueve else 0.0002) * f_met * (1.0 + cfg.costo_osmotico * abs(sal_gkg - iso))
         if not duerme and self.modo != Modo.ESCAPAR:
             # Con comida muy densa sigue comiendo aunque esté llena: así
             # sobrealimentar la empacha (energía > 0,85 la pone lenta).
             umbral = 0.9 + 0.4 * max(0.0, comida_aca - 0.6)
             apetito = _acotar((umbral - self.energia) / 0.3)
             comido = cfg.tasa_comer * comida_aca * apetito
-            mundo.comida[fila, col] -= comido
-            mundo.desechos[fila, col] += cfg.desecho_por_comida * comido
-            self.energia += comido
+            if comido > 0:
+                mundo.criatura_come(fila, col, comido, cfg.asimilacion)
+                self.energia += comido
+        quema = min(gasto, max(self.energia, 0.0))
+        self.energia -= quema
+        # Quemar reserva respira O2 y suelta CO2 y amonio (excreción amoniotélica).
+        mundo.criatura_libera(fila, col, quema * self.n_por_energia(mundo))
+        if self.energia > 1.0:
+            # Lo que no le entra sale como heces (no se pierde nitrógeno).
+            mundo.criatura_deja_desechos(fila, col, (self.energia - 1.0) * self.n_por_energia(mundo))
+            self.energia = 1.0
         self.sal += 0.002 * (sal_aca - self.sal)
         if se_mueve:
             self.cansancio += 0.0008
@@ -199,8 +246,16 @@ class Criatura:
         self.cansancio += 0.0003 * self.estres
         self.estres *= 0.99 if duerme else 0.995
         self.estres += 0.002 * max(0.0, temp - 25.0) + 0.002 * max(0.0, 15.0 - temp)
-        if desecho_aca > 0.3:
-            self.estres += 0.001 * (desecho_aca - 0.3) / 0.3
+        if nh3 > 0.05:
+            self.estres += 0.001 * (nh3 - 0.05) / 0.05
+        if nitrito > 1.0:
+            self.estres += 0.0005 * (nitrito - 1.0)
+        if o2 < cfg.o2_hipoxia:
+            falta = (cfg.o2_hipoxia - o2) / cfg.o2_hipoxia
+            self.estres += 0.002 * falta
+            self.cansancio += 0.001 * falta
+        if ph < 6.5 or ph > 9.0:
+            self.estres += 0.001 * (max(6.5 - ph, ph - 9.0)) / 0.5
         if anterior != self.modo and anterior in MODOS_QUIETOS and self.modo == Modo.ESCAPAR:
             self.estres += 0.02  # despertar de golpe estresa
 
@@ -209,7 +264,7 @@ class Criatura:
         self.cansancio = _acotar(self.cansancio)
         self.estres = _acotar(self.estres)
 
-        extremos = self.extremos(desecho_aca)
+        extremos = self.extremos(local)
         if extremos:
             self.salud -= 0.001 * len(extremos)
         elif self.modo == Modo.DORMIR:
@@ -218,6 +273,8 @@ class Criatura:
         if self.salud <= 0.0:
             self.viva = False
             self.causa_muerte = ", ".join(extremos)
+            # Su cuerpo se descompone: la reserva vuelve al agua como desechos.
+            mundo.criatura_deja_desechos(fila, col, self.energia * self.n_por_energia(mundo))
 
         return {
             "modo": self.modo.value,

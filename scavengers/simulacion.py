@@ -89,6 +89,7 @@ class Simulacion:
         if self._tick_reaparicion is not None and self.tick >= self._tick_reaparicion:
             self.generaciones += 1
             self.criatura = Criatura(self.cfg, self._rng_criatura, generacion=self.generaciones)
+            self.mundo.balance["n_entra_mg"] += self.criatura.nitrogeno_mg(self.mundo)  # trae su reserva
             self._tick_reaparicion = None
             self._evento("reaparicion", f"generación {self.generaciones}")
 
@@ -135,6 +136,12 @@ class Simulacion:
         if self.criatura.viva and self.mundo.sector_de(self.criatura.x, self.criatura.y) == (sx, sy):
             self.criatura.estres = min(1.0, self.criatura.estres + 0.1)  # limpiar cerca estresa
         return self._registrar(resultado)
+
+    def cambiar_agua(self, fraccion: float) -> dict:
+        return self._registrar({**self.mundo.cambiar_agua(fraccion), "fraccion": round(float(fraccion), 3)})
+
+    def aireador(self, encendido: bool) -> dict:
+        return self._registrar({**self.mundo.poner_aireador(encendido), "encendido": bool(encendido)})
 
     def tocar_suave(self) -> dict:
         respuesta = self.criatura.tocar_suave()
@@ -193,8 +200,9 @@ class Simulacion:
             return f"{nombre[:4]} {valor:.{dec}f}{marca}"
 
         amb = "  ".join([
-            fmt("comida", ind["comida"]), fmt("sal", ind["sal"]),
-            fmt("temperatura", ind["temperatura"], 1), fmt("desechos", ind["desechos"]),
+            fmt("comida", ind["comida"]), fmt("sal", ind["sal"], 1),
+            fmt("temperatura", ind["temperatura"], 1), fmt("desechos", ind["desechos"], 1),
+            fmt("oxigeno", ind["oxigeno"], 1), fmt("amoniaco", ind["amoniaco"], 3), fmt("ph", ind["ph"], 2),
         ])
         if c.viva:
             cri = (f"{c.modo.value:<13} E {c.energia:.2f} S {c.sal:.2f} "
@@ -202,6 +210,10 @@ class Simulacion:
         else:
             cri = f"muerta ({c.causa_muerte})"
         return f"{self.hora_texto():<15} {amb}  |  {cri}"
+
+    def nitrogeno_total_mg(self) -> float:
+        """Nitrógeno del agua, las algas y la reserva de la criatura (mg)."""
+        return self.mundo.nitrogeno_total_mg() + self.criatura.nitrogeno_mg(self.mundo)
 
     # ------------------------------------------------------------------ guardar
     def guardar(self, ruta: str | Path) -> None:

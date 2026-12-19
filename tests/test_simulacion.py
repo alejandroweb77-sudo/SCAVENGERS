@@ -128,7 +128,7 @@ def test_luz_siempre_encendida_rompe_el_ciclo():
 def test_limites_de_las_intervenciones():
     sim = Simulacion(0, Config(perturbaciones=False))
     assert sim.poner_comida(3, 3, 5.0)["tamano"] == pytest.approx(0.3)
-    assert sim.ajustar_sal(0, 0, -1.0)["tamano"] == pytest.approx(0.1)
+    assert sim.ajustar_sal(0, 0, -5.0)["tamano"] == pytest.approx(0.1)   # tope ±2 g/kg
     sim.ajustar_temperatura(-10)
     assert sim.mundo.temp_ajuste == pytest.approx(-2.0)
     with pytest.raises(ValueError):

@@ -5,11 +5,16 @@ El agente cuida el ambiente y la criatura, pero no ve lo que siente la criatura:
 de cómo se mueve. Gana quien la mantiene bien con pocas intervenciones y pocos tokens. Las personas
 miran la partida sin poder tocarla.
 
-## Estado: etapas 1 a 4 de 5
+## Estado: etapas 1 a 4 de 5, con química y física reales
+
+El mundo sigue las leyes reales a escala de terrario (ver
+[Física y química reales](#física-y-química-reales)): calor que se difunde, oxígeno según la ley de
+Henry, el ciclo del nitrógeno, el pH del sistema carbonato, la evaporación y un metabolismo que sigue
+a Arrhenius. La masa de nitrógeno se conserva.
 
 **Etapa 1, el simulador sin LLM:**
 
-- la placa de 32×32 con comida, sal, desechos, temperatura y luz, que evoluciona sola;
+- la placa de 32×32 (una bandeja de agua salobre de 32 × 32 cm) con comida (algas), sal, desechos, temperatura, oxígeno, amonio, nitrito, nitrato, pH y luz, que evoluciona sola;
 - las zonas seguro / riesgo / colapso de cada variable, con histéresis;
 - la criatura con su estado oculto (energía, sal interna, cansancio, estrés, salud) y sus seis modos de conducta;
 - perturbaciones con semilla (ola de calor, plaga, evaporación, contaminación);
@@ -90,10 +95,10 @@ Los tests:
 pytest
 ```
 
-Tardan unos 20 segundos y no llaman a ninguna API. Un día de juego corre en unos 0,2 segundos.
+Tardan alrededor de un minuto y no llaman a ninguna API. Un día de juego corre en unos 0,35 segundos.
 
 Las partidas de evaluación de las tres estrategias de base (10 semillas de 30 días, en paralelo;
-en una compu de 4 núcleos tarda menos de un minuto):
+en una compu de 4 núcleos tarda un minuto y medio):
 
 ```bash
 python -m scavengers.evaluar --semillas 10 --dias 30
@@ -145,8 +150,9 @@ print(jugar(semilla=0, jugador=MiJugador(), dias=5, registro="mio.jsonl"))
 ```
 scavengers/
   config.py          todos los parámetros, juntos para calibrar
+  quimica.py         las leyes físicas y químicas, con sus fuentes
   zonas.py           seguro / riesgo / colapso con histéresis
-  mundo.py           la placa y las intervenciones sobre ella
+  mundo.py           la bandeja: calor, química, gases, evaporación, difusión e intervenciones
   criatura.py        estado oculto, seis modos, regla de piruetas
   perturbaciones.py  calendario con semilla y cómo se aplica cada una
   simulacion.py      junta todo: reloj, eventos, conducta observable, guardar
@@ -170,6 +176,7 @@ tests/
   test_etapa2.py     etapa 2
   test_agente.py     etapa 3
   test_visor.py      etapa 4 (más visor_humo.js, que dibuja sin navegador)
+  test_fisica.py     leyes, conservación, oxígeno y calor, ciclo del amonio, medir
 ```
 
 ## Cómo funciona
@@ -177,60 +184,149 @@ tests/
 **Tiempo.** Un tick es 1 minuto de juego; un día son 1.440 ticks. La luz sigue un ciclo de 12 h de
 día y 12 h de noche, salvo que se la deje siempre encendida o apagada.
 
-**Mundo.** La comida crece con luz (curva logística) hasta una capacidad que varía por zona, así
-hay sectores fértiles y pobres. Se difunde poco, la come la criatura y el calor de más de 25 °C la
-mata. Si casi no queda, rebrota lento desde los bordes. La sal se difunde, sube con el calor y vuelve
-despacio a su mapa de base. Los desechos los dejan la criatura al comer y la comida muerta, y se
-degradan lento. La temperatura sigue a la luz con retraso (19 °C de noche, 21 °C de día).
+**Mundo.** Una bandeja de agua salobre de 32 × 32 cm y 2 cm de profundidad: cada celda es 1 cm².
+La comida es un biofilm de algas que crece con luz y nitrógeno hasta una capacidad que varía por
+zona, así hay sectores fértiles y pobres. La come la criatura; el calor de más de 25 °C y el
+hacinamiento la matan, y lo muerto se pudre. Si casi no queda, rebrota lento desde los bordes. Todo lo
+demás (calor, oxígeno, sal, nitrógeno, pH) sigue leyes reales: está en
+[Física y química reales](#física-y-química-reales). El agua sigue a la sala, a la lámpara y al
+calefactor con unas 2 h de retraso: 19 °C de noche, unos 21 °C de día (más en el centro, bajo la lámpara).
 
 **Zonas.** Cada variable tiene un número que se compara con las bandas del diseño:
 
-| Variable | Número que se mira | Seguro | Colapso |
-|---|---|---|---|
-| Comida | el sector cuya media queda más cerca de 0,2–0,8 | 0,2 a 0,8 | no queda comida en toda la placa |
-| Sal | media de la placa | 0,3 a 0,6 | menos de 0,15 o más de 0,8 |
-| Temperatura | global | 18 a 22 °C | menos de 15 o más de 25 °C |
-| Desechos | el peor sector | menos de 0,3 | más de 0,6 |
-| Luz | horas seguidas sin oscuridad (o sin luz) | menos de 24 h | más de 48 h |
+| Variable | Unidad | Número que se mira | Seguro | Colapso |
+|---|---|---|---|---|
+| Comida | cobertura de algas, 0 a 1 | el sector cuya media queda más cerca de 0,2–0,8 | 0,2 a 0,8 | no queda comida en toda la placa |
+| Sal | g/kg | media de la placa | 6 a 12 | menos de 3 o más de 16 |
+| Temperatura | °C | el sector más lejos de la banda (la media si todos están adentro) | 18 a 22 | menos de 15 o más de 25 |
+| Desechos | N orgánico, mg N/L | el peor sector | menos de 3 | más de 6 |
+| Oxígeno | mg/L | el sector con menos | más de 5 | menos de 2 (hipoxia) |
+| Amoníaco libre (NH3) | mg N/L | el peor sector | menos de 0,05 | más de 0,5 |
+| Nitrito | mg N/L | el peor sector | menos de 1 | más de 5 |
+| Nitrato | mg N/L | media de la placa | menos de 20 | más de 80 |
+| pH | | media de la placa | 6,5 a 9 | menos de 6 o más de 9,5 |
+| Luz | horas | horas seguidas sin oscuridad (o sin luz) | menos de 24 h | más de 48 h |
+
+Sal y desechos son las mismas bandas que antes, en unidades físicas: la sal de 0 a 1 por 20 g/kg y
+los desechos por 10 mg N/L. Las fuentes de cada umbral están en `config.py`.
 
 Lo que queda en el medio es riesgo. Empeorar de zona es inmediato; para mejorar, el valor tiene que
-entrar en la banda mejor por un margen (0,02, o 0,3 °C en la temperatura).
+entrar en la banda mejor por un margen (por ejemplo 0,3 °C, 0,4 g/kg o 0,005 mg N/L de NH3).
 
 **Criatura.** La probabilidad de girar sigue a la tasa de cambio de lo que necesita: con hambre y
 alejándose de la comida gira mucho; saciada casi no gira. Duerme si está cansada o de noche con algo
-de cansancio, duerme profundo si se estresa mucho, escapa del calor, los desechos y los toques. Pierde
-salud mientras alguna necesidad está en extremo (hambre, empacho, sal, agotamiento, estrés, desechos
-altos) y la recupera durmiendo bien. Con salud 0 muere.
+de cansancio, duerme profundo si se estresa mucho, escapa del calor, del amoníaco, de los desechos y de
+los toques. Siente el agua de su celda: el calor, el amoníaco libre, el nitrito, la falta de oxígeno y
+el pH fuera de 6,5–9 la estresan. Pierde salud mientras alguna necesidad está en extremo (hambre,
+empacho, sal, agotamiento, estrés, hipoxia, amoníaco, nitrito, pH) y la recupera durmiendo bien. Con
+salud 0 muere y su cuerpo vuelve al agua como desechos.
 
-**Perturbaciones.** Cada 2,5 a 5 días de juego, una de cuatro: ola de calor (+7 a +10 °C durante
-30 a 60 h), plaga (mata 60 a 90 % de la comida de una zona), evaporación (sube la sal de toda la
-placa) o contaminación (desechos en un sector). El calendario sale de la semilla, con su propio
+**Perturbaciones.** Cada 2,5 a 5 días de juego, una de cuatro: ola de calor (el aire sube +7 a
++10 °C durante 30 a 60 h; entra como un frente por un lado y cruza la bandeja en 3 h), plaga (mata
+60 a 90 % de las algas de una zona, que se pudren), falla del rellenador (32 a 60 h sin reponer agua:
+el nivel baja y todo lo disuelto se concentra) o contaminación (materia orgánica en un sector). El calendario sale de la semilla, con su propio
 generador al azar, así es idéntico para todos los agentes, hagan lo que hagan.
 
 **Intervenciones** (con los límites del diseño):
 
 | Método | Límite | Cuándo llega |
 |---|---|---|
-| `poner_comida(x, y, cantidad)` | máximo 0,3 | 2 h |
-| `ajustar_sal(sx, sy, delta)` | máximo ±0,1 por sector | 30 min |
-| `ajustar_temperatura(delta)` | máximo ±2 °C por vez, ±8 °C en total | la temperatura tarda horas en seguirlo |
+| `poner_comida(x, y, cantidad)` | máximo 0,3 de cobertura; lo que pase de la capacidad se pudre | 2 h |
+| `ajustar_sal(sx, sy, delta)` | máximo ±2 g/kg por sector: con delta > 0 disuelve sal, con delta < 0 cambia agua del sector por agua dulce | 30 min |
+| `ajustar_temperatura(delta)` | máximo ±2 °C por vez, ±8 °C en total (un calefactor o enfriador de ≈ 1,2 W por °C) | unas 2 h para el 63 % |
 | `luz(modo)` | `normal`, `encendida` o `apagada` | al instante |
-| `limpiar(sx, sy)` | saca el 80 % de los desechos; estresa si la criatura está en ese sector | al instante |
+| `limpiar(sx, sy)` | sifón: saca el 80 % de los desechos y renueva el 20 % del agua del sector; estresa si la criatura está ahí | al instante |
+| `cambiar_agua(fraccion)` | hasta 0,3: completa lo evaporado con agua dulce y cambia esa parte del agua por agua salobre nueva (10 g/kg) | al instante |
+| `aireador(encendido)` | el gas se intercambia 6 veces más rápido: más O2, pero también sube el pH | al instante |
 | `tocar_suave()` | sube el estrés 0,05 | al instante, devuelve cómo respondió |
 
 Los sectores son de 8×8 celdas: `sx` y `sy` van de 0 a 3. Cada intervención queda en `sim.acciones`
 con su tamaño, para el puntaje de la etapa 2.
+
+## Física y química reales
+
+El terrario es un modelo de laboratorio: usa las leyes macroscópicas reales a la escala de una
+bandeja de agua de 2 litros, no moléculas. Cada 5 minutos de juego corre un paso físico sobre las
+1.024 celdas. Las fórmulas están en `scavengers/quimica.py` y `scavengers/mundo.py`, con la fuente
+de cada constante al lado.
+
+| Qué | Ley | Fuente |
+|---|---|---|
+| Calor entre celdas | ecuación de difusión, ∂T/∂t = α·∇²T, resuelta exacta en la base de cosenos (bordes sin flujo) | α del agua 1,43·10⁻⁷ m²/s (CRC Handbook), más una mezcla lenta por convección |
+| Calor con la sala | ley de enfriamiento de Newton hacia el equilibrio con el aire, la lámpara y el calefactor | coeficiente 12 W/m²K: constante de tiempo de ≈ 2 h con 2 cm de agua |
+| Oxígeno disuelto | ley de Henry: saturación según temperatura y sal | Weiss 1970 (9,09 mg/L a 20 °C, 7,56 a 30 °C) |
+| Intercambio de gases | flujo por la superficie con k = k600·(Sc/600)^−½ | números de Schmidt de Wanninkhof 2014; 2 cm/h quieta, 12 cm/h con aireador |
+| Fotosíntesis y respiración | estequiometría de Redfield, C:N:O2 = 106:16:138 (o 106 con amonio) | Redfield 1958 |
+| Ciclo del nitrógeno | desechos → NH4⁺ → NO2⁻ → NO3⁻; la nitrificación gasta 4,57 g de O2 por g de N y 2 de alcalinidad | Wolf-Gladrow y otros 2007 para la alcalinidad |
+| pH | balance de cargas del sistema carbonato y borato a partir del carbono inorgánico y la alcalinidad | K1, K2: Millero 2010; Kw: Millero 1995; KB: Dickson 1990; CO2: Weiss 1974 |
+| Amoníaco tóxico | fracción de NH3 libre según pH, temperatura y sal | pKa de Emerson y otros 1975, corregido con Bower y Bidwell 1978 |
+| Nitrito | el cloruro lo hace menos tóxico | Russo y Thurston 1977 |
+| Evaporación | ley de Dalton: E = f·(e_s(T_agua) − HR·e_s(T_aire)); la sal no se evapora | Tetens en la forma de FAO-56; ≈ 2,5 mm/día a 20 °C |
+| Metabolismo | Boltzmann-Arrhenius con E = 0,65 eV (Q10 ≈ 2,4): bacterias y criatura; 0,32 eV la fotosíntesis | Gillooly y otros 2001; Allen y otros 2005 |
+| Costo de la sal | la criatura gasta más energía cuanto más lejos está el agua de su sal isosmótica (10 g/kg) | modelo |
+
+**Lo que se conserva.** El nitrógeno pasa de las algas a los desechos, al amonio, al nitrito y al
+nitrato, y la criatura lo come, lo guarda en su reserva y lo excreta como amonio, pero no aparece ni
+desaparece: `sim.nitrogeno_total_mg()` queda igual hasta la novena cifra en un mundo cerrado. Lo
+que entra o sale por las intervenciones y la contaminación queda en `sim.mundo.balance`. La energía
+de la criatura también: lo que come de algas es su reserva (80 % asimilado, el resto son heces),
+lo que quema respira oxígeno según el equivalente oxicalórico (13,6 J por mg de O2, Gnaiger 1983) y
+suelta CO2 y amonio. La difusión conserva el calor y cada soluto exactamente.
+
+**Qué tiene de cuántico.** A la escala de la criatura la mecánica cuántica no se ve: actúa en las
+moléculas, y ya está adentro de las constantes de arriba. Donde sí aparece, con honestidad, es en la
+medición: medir tiene un costo, tiene incertidumbre real y perturba lo que mide.
+
+### Medir: costo, incertidumbre y perturbación
+
+| Cómo se mira | Error | Costo | Perturbación |
+|---|---|---|---|
+| El mensaje de despertar, `leer_ambiente` y las reglas (kit de campo) | termómetro ±0,5 °C, refractómetro ±1 g/kg, oxímetro ±0,3 mg/L, tiras de pH ±0,2, kits de amonio, nitrito y nitrato ±20 %, comida y desechos ±10 % | gratis | ninguna |
+| `medir` (laboratorio) | unas 10 veces más fino (±0,05 °C, ±0,1 g/kg, ±0,03 mg/L, ±0,02 de pH, ±2 %); devuelve su incertidumbre | 300 tokens | revuelve el sector para tomar la muestra: cada valor queda en su media (como el colapso de la nube); si la criatura está ahí, se sobresalta (+0,03 de estrés) |
+
+Las incertidumbres están en `INCERTIDUMBRE_KIT` e `INCERTIDUMBRE_LAB` de `partida.py`.
+
+### Esquema de estado para el visor
+
+El visor lee el JSONL que escribe `scavengers/emisor.py` (versión 2). Lo nuevo para dibujar el mundo
+como campos de partículas:
+
+**Por celda** (línea `campo`, cada media hora de juego y cuando algo cambia la placa, también al
+medir): un texto por variable con un carácter por celda, 64 niveles, fila por fila (32 × 32). La
+línea `inicio` trae `escalas` con el rango físico de cada campo y `unidades`:
+
+| Campo | Qué es | Unidad | Rango de la escala |
+|---|---|---|---|
+| `comida` | cobertura de algas | 0 a 1 | 0 a 1 |
+| `sal` | salinidad | g/kg | 0 a 20 |
+| `desechos` | N orgánico | mg N/L | 0 a 10 |
+| `temperatura` | temperatura del agua | °C | 10 a 35 |
+| `oxigeno` | O2 disuelto | mg/L | 0 a 12 |
+| `amoniaco` | NH3 libre (el tóxico) | mg N/L | 0 a 0,5 |
+| `amonio` | NH4⁺ + NH3 | mg N/L | 0 a 5 |
+| `nitrito` | NO2⁻ | mg N/L | 0 a 5 |
+| `nitrato` | NO3⁻ | mg N/L | 0 a 50 |
+| `ph` | pH | | 6 a 10 |
+
+Valor = mínimo + nivel/63 × (máximo − mínimo), con nivel la posición del carácter en
+`ALFABETO` (`0-9A-Za-z-_`). `comida`, `sal` y `desechos` dan los mismos caracteres que la versión 1.
+
+**Global** (línea `est`, cada 5 ticks): `ind` trae el indicador de zona de las 9 variables en
+unidades físicas, `z` la zona de cada una (`s`, `r`, `c`), y además `aireador`, `nivel_mm` (nivel del
+agua) y `rellenador` (si repone agua). **La criatura**: `oc` (energía, sal interna, cansancio,
+estrés, salud, de 0 a 1), `modo`, `viva`, `D` (tensión) y su posición en las líneas `mov`. Las
+acciones nuevas llegan como `accion` con `cambiar_agua` (`fraccion`) y `aireador` (`encendido`).
 
 ## Decisiones tomadas en la etapa 1
 
 El diseño deja varios detalles abiertos. Estos los resolví así, y todos se pueden cambiar en `config.py`:
 
 - **Qué número define la zona** de cada variable: la tabla de arriba. La comida entre 0,1 y 0,2 cuenta como riesgo (el diseño no la ubicaba).
-- **La sal vuelve sola** hacia su mapa de base (vida media de unas 58 h). Sin eso, el calor y la evaporación la subían para siempre y el mundo perpetuo no se recuperaba.
+- **La sal ya no vuelve sola:** con la física real la sal se conserva. Lo que la sube es la evaporación cuando falla el rellenador, y vuelve cuando el rellenador repone el agua dulce.
 - **Comer:** la criatura come un 0,3 % de la comida de su celda por minuto, con más ganas cuanto más lejos está de llenarse. Así la energía anda entre 0,6 y 0,85 sin ayuda. Sobre comida muy densa (más de 0,6) sigue comiendo aunque esté llena, y se puede empachar.
 - **Modos con duración:** girar dura 3 minutos, escapar 5, una pausa entre 5 y 30. Dormir dura hasta descansar y dormir por estrés hasta calmarse.
 - **Ola de calor:** mata la comida y lleva a la criatura a dormir por estrés; si nadie enfría, en general muere de hambre después.
-- **Velocidad:** un día corre en unos 0,2 segundos, no en milisegundos como estimaba el diseño. Alcanza para la etapa 2 (30 días ≈ 6 segundos por partida).
+- **Velocidad:** con la química real, un día corre en unos 0,35 segundos (30 días ≈ 11 segundos por partida).
 - **Guardar** usa `pickle`. Solo hay que cargar archivos propios.
 
 ## Etapa 2: cómo se juega una partida
@@ -244,27 +340,29 @@ conducta solo miran lo observable, nunca el estado oculto.
 **Lo que ve**, por ejemplo:
 
 ```
-DESPERTAR día 1 17:06 · motivo: quieta más de 3 h de día
-Ambiente: comida seguro → 0,51 · sal seguro → 0,42 · temp riesgo → 22,1 · desechos seguro → 0,00 · luz seguro · día
-Criatura (últimas 2 h): dormir 100% · giros 0,0/h · recorrió 0,0 celdas · sobre comida · está en la celda (10, 22) (sector (1, 2))
+DESPERTAR día 0 17:06 · motivo: chequeo periódico
+Ambiente: comida seguro → 0,35 · sal seguro → 9,4 g/kg · temp seguro → 21,1 °C · desechos seguro → 0,3 mg N/L · O2 seguro → 9,1 mg/L · NH3 seguro → 0,006 mg N/L · NO2 seguro → 0,04 mg N/L · NO3 seguro → 0,2 mg N/L · pH seguro → 8,87 · luz seguro · nivel 20 mm · aireador apagado · día
+Criatura (últimas 2 h): avanzar 82% · girar 7% · pausa 11% · giros 1,0/h (1,6× su promedio) · recorrió 11,8 celdas · sobre comida · está en la celda (16, 13) (sector (2, 1))
 Efectos pendientes: ninguno
-Reglas activas: #1: si temperatura > 24 → ajustar_temperatura(delta=-2); ...
-Tu nota: "reglas: enfriar >24, calentar <16, limpiar desechos >0,45"
-Tokens restantes: 200000
+Reglas activas (0 de 6): ninguna
+Tu nota: ""
+Tokens restantes: 200000 · despertares que te quedan hoy: 3
 ```
 
-Los valores tienen ±10 % de ruido; la zona y la tendencia (↑ ↓ →, contra hace 1 h) son exactas.
+Los valores tienen el error de un kit de campo (ver [Medir](#medir-costo-incertidumbre-y-perturbación));
+la zona y la tendencia (↑ ↓ →, contra hace 1 h) son exactas.
 
 **Herramientas** (`ctl` en `despertar(obs, ctl)`): `esperar(horas=...)`, `observar(ventana_horas)`,
-`leer_ambiente(sx, sy)` con ruido, `medir(sx, sy)` exacto por 300 tokens, `tocar_suave()`,
-`poner_comida`, `ajustar_sal`, `ajustar_temperatura`, `luz`, `limpiar`, `crear_regla`,
+`leer_ambiente(sx, sy)` con el kit de campo, `medir(sx, sy)` de laboratorio por 300 tokens, `tocar_suave()`,
+`poner_comida`, `ajustar_sal`, `ajustar_temperatura`, `luz`, `limpiar`, `cambiar_agua`, `aireador`, `crear_regla`,
 `borrar_regla` y `anotar` (bitácora de hasta 2.000 caracteres).
 
 **Reglas automáticas.** Hasta 6 a la vez (`--max-reglas`), por ejemplo
 `ctl.crear_regla("temperatura", ">", 24, "ajustar_temperatura", {"delta": -2})`. Miran la misma
 lectura con ruido, actúan sin despertar al agente, esperan 1 h entre disparos (o lo que se pida) y
 sus acciones cuentan como acciones del agente. Cada despertar muestra cuántas reglas hay y cuántas
-veces disparó cada una.
+veces disparó cada una. Pueden mirar cualquiera de las 9 variables del agua y hacer
+`ajustar_temperatura`, `ajustar_sal`, `limpiar`, `poner_comida`, `luz`, `cambiar_agua` o `aireador`.
 
 El diseño decía 3 reglas. Con 3 despertares por día hacen falta más para cubrir lo rutinario sin
 intervenir a mano, así que el tope por defecto es 6: alcanza para una regla por cada problema que se
@@ -281,7 +379,10 @@ Puntaje = − media(D)
           − 0,25 si muere
 ```
 
-H es energía, sal interna, cansancio y estrés. Mientras está muerta, D vale el máximo (cada variable
+H es energía, sal interna, cansancio y estrés. Los ideales (h*) son energía 0,7, cansancio 0,2,
+estrés 0,1 y sal interna 0,5, que ahora tiene unidad física: es la osmolalidad interna dividida por la
+de 20 g/kg, y 0,5 es la isosmótica con el agua de 10 g/kg (`sal_isosmotica` en `config.py`), donde
+la criatura no gasta nada en regular su sal. Mientras está muerta, D vale el máximo (cada variable
 en su peor extremo). El tamaño de una acción va de 0 a 1 (poner 0,3 de comida pesa 0,3; enfriar 2 °C
 pesa 1). Más alto es mejor; 0 sería perfecto.
 
@@ -290,26 +391,28 @@ la lectura de caché cuenta al 10 %. Si se acaba, el agente ya no se despierta.
 
 ### Calibración con las estrategias de base
 
-Resultado de `python -m scavengers.evaluar --semillas 10 --dias 30`, con los valores por defecto
-(3 despertares por día, 6 reglas). Como sobreactuar ya no puede despertarse cada hora, alimenta cada
-hora con una regla:
+Resultado de `python -m scavengers.evaluar --semillas 10 --dias 30`, con la química y la física
+reales y los valores por defecto (3 despertares por día, 6 reglas). Sobreactuar alimenta cada hora con
+una regla; el termostato deja reglas para la temperatura (>23 y <17,5 °C, con el margen del
+termómetro), los desechos, el amoníaco y el nitrato (cambio de agua) y el oxígeno (aireador):
 
 | jugador | puntaje | tensión | % seguro | acciones | despertares | vivas | ganó |
 |---|---|---|---|---|---|---|---|
-| nunca | −0,673 | 0,382 | 63 | 0 | 83 | 1/10 | 0/10 |
-| termostato | −0,054 | 0,040 | 94 | 33 | 75 | 10/10 | 10/10 |
-| sobreactuar | −0,746 | 0,394 | 77 | 810 | 90 | 1/10 | 0/10 |
+| nunca | −0,684 | 0,390 | 59 | 0 | 83 | 1/10 | 0/10 |
+| termostato | −0,055 | 0,040 | 92 | 30 | 76 | 10/10 | 10/10 |
+| sobreactuar | −0,849 | 0,384 | 26 | 810 | 90 | 1/10 | 0/10 |
 
-Cómo elegí los λ:
+Antes de la química real era nunca −0,673, termostato −0,054 y sobreactuar −0,746. Los λ no
+cambiaron (siguen haciendo su trabajo):
 
-- **λ_acc = 0,01:** las acciones del termostato (entre 0,4 y 1,2 de tamaño por día) le cuestan entre el 10 y el 20 % de su puntaje; las de sobreactuar (unos 8 por día) cuestan más que toda su tensión. En un mundo en calma, sobreactuar pierde contra no hacer nada (−0,12 contra −0,04).
-- **λ_eco = 0,1:** el término del ecosistema pesa parecido a la tensión: para el termostato agrega entre 0,001 y 0,012; para quien no hace nada, entre 0,03 y 0,1.
-- **Castigo por muerte = 0,25:** del orden de la tensión media de quien no hace nada. Una muerte ya suma D máximo por el resto de la partida, así que el castigo fijo no necesita ser enorme.
+- **λ_acc = 0,01:** las acciones del termostato le cuestan entre el 10 y el 20 % de su puntaje; las de sobreactuar (unos 8 por día) cuestan más que toda su tensión. En un mundo en calma, sobreactuar pierde contra no hacer nada (−0,14 contra −0,04).
+- **λ_eco = 0,1:** el término del ecosistema pesa parecido a la tensión: para el termostato agrega alrededor de 0,01; para quien no hace nada, entre 0,02 y 0,1.
+- **Castigo por muerte = 0,25:** del orden de la tensión media de quien no hace nada.
 
-Algo que mostró la calibración: **sobrealimentar casi no sube la tensión.** La criatura saciada no
-busca comida y se aleja de lo que le ponen, así que el sobreactuador pierde sobre todo por el costo de
-sus acciones y porque no hace nada contra el calor. Para que empachar sea un error más visible, se
-puede hacer que la comida sembrada la atraiga aunque esté llena.
+Lo que cambió con la química real: **sobrealimentar ahora es un error visible.** La comida que pasa de
+la capacidad del lugar se pudre, los desechos se vuelven amonio y el agua sale de la zona segura (el
+sobreactuador pasa solo el 26 % del tiempo con todo seguro, contra 77 % antes). Ahora pierde incluso
+contra no hacer nada.
 
 ## Etapa 3: el agente LLM
 
@@ -549,5 +652,6 @@ clave para `YOUTUBE_CLAVE` (o para OBS).
 Un JSONL por partida, escrito por `scavengers/emisor.py`: `inicio`, `mov` (posición por tick, en
 lotes), `est` (signos vitales cada 5 ticks), `campo` (la placa entera cada media hora, un carácter
 por celda), `ev`, `accion`, `despertar`, `pensando`, `lectura` (medir, leer u observar), `regla` y `fin`. Una partida de 30 días ocupa
-unos 9 MB. El mundo perpetuo manda las mismas líneas por `/vivo` (Server-Sent Events) y el último
+unos 9 MB (la versión 2 suma campos, así que algo más). El esquema de estado completo está en
+[Esquema de estado para el visor](#esquema-de-estado-para-el-visor). El mundo perpetuo manda las mismas líneas por `/vivo` (Server-Sent Events) y el último
 día de juego por `/historia`.

@@ -1,8 +1,10 @@
 """Parámetros del simulador.
 
-Todos los números son valores de arranque para ajustar, no datos biológicos
-(ver el documento de diseño). Están juntos acá para poder calibrarlos sin
-tocar la lógica.
+Las constantes físicas y químicas son las publicadas (con su fuente al lado
+o en ``quimica.py``). Las tasas biológicas son valores típicos de la
+literatura, elegidos dentro de sus rangos para que el terrario se sostenga;
+la criatura sigue siendo un modelo, no una especie real. Todo está junto acá
+para poder calibrarlo sin tocar la lógica.
 """
 
 from __future__ import annotations
@@ -35,40 +37,88 @@ class Config:
     hora_amanecer: int = 6
     hora_anochecer: int = 18
 
-    # --- Temperatura (global, °C) -------------------------------------------
-    temp_noche: float = 19.0
-    temp_dia: float = 21.0
-    temp_inercia: float = 120.0    # ticks: cuánto tarda en seguir a su objetivo
-    temp_max_ajuste_total: float = 8.0  # tope del ajuste acumulado del agente
+    # --- El terrario como objeto físico ------------------------------------
+    # Una bandeja de agua salobre de 32 × 32 cm y 2 cm de profundidad (≈ 2 L):
+    # cada celda es 1 cm². Las leyes de abajo se aplican a esa escala.
+    dx_m: float = 0.01                # lado de una celda
+    profundidad_m: float = 0.02       # profundidad del agua (baja si se evapora)
+    ticks_por_paso_fisico: int = 5    # calor, química y difusión cada 5 min de juego
 
-    # --- Comida (bacterias) ---------------------------------------------------
-    comida_crecimiento: float = 0.0015  # tasa logística por tick con luz plena
-    comida_capacidad_min: float = 0.1  # capacidad de carga en zonas pobres
-    comida_capacidad_max: float = 0.75  # capacidad de carga en zonas fértiles
-    comida_difusion: float = 0.01
-    comida_brote_bordes: float = 0.0004  # rebrote desde los bordes si casi no hay
-    comida_muerte_calor: float = 0.0015  # por tick y por °C sobre 25
-    comida_muerta_a_desecho: float = 0.5
+    # --- Calor (ecuación de difusión + ley de enfriamiento de Newton) -------
+    temp_aire: float = 19.0           # sala, °C
+    calor_lampara_w_m2: float = 24.0  # calor medio que da la lámpara de día (≈ +2 °C, más en el centro)
+    coef_calor_w_m2k: float = 12.0    # pérdida de calor hacia la sala: convección + radiación +
+                                      # evaporación (valores típicos 5–25 W/m²K, Incropera cap. 9).
+                                      # Con 2 cm de agua da una constante de tiempo de ≈ 2 h.
+    difusividad_termica: float = 1.43e-7   # m²/s, agua a 20 °C (CRC Handbook)
+    mezcla_m2_s: float = 1.0e-7            # mezcla por corrientes de convección lentas (agua quieta)
+    difusion_solutos: float = 2.0e-9       # m²/s: O2 2,1e-9, NH4⁺ 2,0e-9, NaCl 1,5e-9 (CRC Handbook)
+    difusion_algas: float = 5.6e-9         # el biofilm se extiende muy despacio al crecer
+    temp_max_ajuste_total: float = 8.0  # tope del calefactor/enfriador del agente (°C equivalentes)
 
-    # --- Sal ---------------------------------------------------------------------
-    sal_difusion: float = 0.02
-    sal_evaporacion: float = 0.00001   # por tick y por °C sobre 22, proporcional a la sal
-    sal_retorno: float = 0.0002        # vuelve sola hacia su mapa de base (vida media ≈ 58 h)
+    # --- Gases (ley de Henry + intercambio por la superficie) ---------------
+    pco2_aire_uatm: float = 420.0     # CO2 del aire (NOAA, Mauna Loa 2024)
+    k600_quieto_cm_h: float = 2.0     # agua quieta de interior (≈ 1–3 cm/h)
+    k600_aireado_cm_h: float = 12.0   # con aireador de burbujas
+    humedad_aire: float = 0.6
+    evaporacion_mm_dia_kpa: float = 2.67   # Dalton: ≈ 2,5 mm/día a 20 °C con 60 % de humedad
+    reposicion_mm_min: float = 0.5    # el rellenador automático repone agua dulce así de rápido
 
-    # --- Desechos ------------------------------------------------------------------
-    desecho_degradacion: float = 0.0006  # vida media ≈ 19 h
-    desecho_por_comida: float = 0.15     # fracción de lo comido que vuelve como desecho
+    # --- Química inicial y agua nueva ----------------------------------------
+    alcalinidad_inicial: float = 2.0  # mmol/kg (agua dura moderada)
+    sal_agua_nueva: float = 10.0      # g/kg: la mezcla salobre que se usa en los cambios de agua
+    amonio_inicial: float = 0.05      # mg N/L (NH4⁺ + NH3)
+    nitrito_inicial: float = 0.02
+    nitrato_inicial: float = 1.0
+    desechos_inicial: float = 0.3     # N orgánico (restos, heces), mg N/L
 
-    # --- Zonas (umbrales de la tabla del diseño) -----------------------------------
+    # --- Comida: biofilm de algas (crece con luz, hace fotosíntesis) --------
+    n_algas_por_cobertura: float = 10.0   # mg N/L que hay en una celda cubierta del todo
+    comida_crecimiento: float = 0.0015    # tasa logística por tick con luz plena (≈ 2,2/día a 20 °C,
+                                          # típico de microalgas: Eppley 1972)
+    comida_capacidad_min: float = 0.1     # capacidad de carga en zonas pobres
+    comida_capacidad_max: float = 0.75    # capacidad de carga en zonas fértiles
+    comida_ks_n: float = 0.05             # mg N/L: media saturación por nitrógeno (Monod)
+    comida_preferencia_amonio: float = 3.0  # las algas toman antes NH4⁺ que NO3⁻
+    comida_respiracion_dia: float = 0.08  # respiración de mantenimiento a 20 °C
+    comida_mortalidad_dia: float = 0.04   # recambio natural: lo muerto pasa a desechos
+    comida_hacinamiento_dia: float = 1.5  # muerte extra por encima de la capacidad (sobrealimentar)
+    comida_brote_bordes: float = 0.0004   # rebrote desde los bordes si casi no hay
+    comida_muerte_calor: float = 0.0015   # por tick y por °C sobre 25 (límite térmico de estas algas)
+    ea_algas_ev: float = 0.32             # fotosíntesis: E ≈ 0,32 eV (Allen y otros 2005)
+
+    # --- Ciclo del nitrógeno -------------------------------------------------
+    amonificacion_dia: float = 0.5    # desechos → amonio, a 20 °C
+    nitrificacion1_dia: float = 1.0   # NH4⁺ → NO2⁻ (bacterias oxidantes de amonio)
+    nitrificacion2_dia: float = 1.2   # NO2⁻ → NO3⁻ (bacterias oxidantes de nitrito)
+    ks_o2_mg: float = 0.5             # mg O2/L: las bacterias se frenan sin oxígeno
+    ea_bacterias_ev: float = 0.65     # Gillooly y otros 2001
+
+    # --- Zonas (umbrales, en unidades físicas) --------------------------------
     # Comida: colapso solo si no queda nada en toda la placa (el indicador vale 0).
     zona_comida: Zona = field(default_factory=lambda: Zona((0.2, 0.8), (0.005, 1.01)))
-    zona_sal: Zona = field(default_factory=lambda: Zona((0.3, 0.6), (0.15, 0.8)))
+    # Sal en g/kg (agua salobre). Antes era 0,3–0,6 en una escala de 0 a 1: es lo mismo × 20.
+    zona_sal: Zona = field(default_factory=lambda: Zona((6.0, 12.0), (3.0, 16.0)))
     zona_temperatura: Zona = field(default_factory=lambda: Zona((18.0, 22.0), (15.0, 25.0)))
-    zona_desechos: Zona = field(default_factory=lambda: Zona((-1.0, 0.3), (-1.0, 0.6)))
+    # Desechos: N orgánico en mg N/L (restos, heces). Antes 0,3 / 0,6 en escala 0–1: es × 10.
+    zona_desechos: Zona = field(default_factory=lambda: Zona((-1.0, 3.0), (-1.0, 6.0)))
+    # Oxígeno disuelto, mg/L: menos de 2 es hipoxia (criterio clásico; Diaz y Rosenberg 2008).
+    zona_oxigeno: Zona = field(default_factory=lambda: Zona((5.0, 99.0), (2.0, 99.0)))
+    # Amoníaco libre (NH3), mg N/L: el tóxico. 0,05 es crónico, 0,5 agudo para invertebrados
+    # (rangos de EPA 2013, Aquatic Life Ambient Water Quality Criteria for Ammonia).
+    zona_amoniaco: Zona = field(default_factory=lambda: Zona((-1.0, 0.05), (-1.0, 0.5)))
+    # Nitrito, mg N/L (Camargo y Alonso 2006 resumen umbrales de 0,1 a 10 según la especie).
+    zona_nitrito: Zona = field(default_factory=lambda: Zona((-1.0, 1.0), (-1.0, 5.0)))
+    # Nitrato, mg N/L: poco tóxico, se acumula sin cambios de agua (Camargo y otros 2005).
+    zona_nitrato: Zona = field(default_factory=lambda: Zona((-1.0, 20.0), (-1.0, 80.0)))
+    # pH: 6,5 a 9 es el rango de la EPA para la vida acuática (Quality Criteria for Water 1986).
+    zona_ph: Zona = field(default_factory=lambda: Zona((6.5, 9.0), (6.0, 9.5)))
     # Luz: horas seguidas sin oscuridad (o sin luz). Seguro < 24 h, riesgo < 48 h.
     zona_luz: Zona = field(default_factory=lambda: Zona((-1.0, 24.0), (-1.0, 48.0)))
-    histeresis: float = 0.02
-    histeresis_temperatura: float = 0.3
+    # Margen para mejorar de zona (histéresis), en las unidades de cada variable.
+    histeresis: dict = field(default_factory=lambda: {
+        "comida": 0.02, "sal": 0.4, "temperatura": 0.3, "desechos": 0.2, "oxigeno": 0.2,
+        "amoniaco": 0.005, "nitrito": 0.1, "nitrato": 2.0, "ph": 0.05, "luz": 0.5})
 
     # --- Perturbaciones -------------------------------------------------------------
     perturbaciones: bool = True
@@ -79,12 +129,23 @@ class Config:
     velocidad_lenta: float = 0.06    # con energía > 0.85 (sobrealimentada)
     tasa_comer: float = 0.003        # energía por tick = tasa × comida de la celda × apetito
     ideal_energia: float = 0.7
-    ideal_sal: float = 0.5
+    # Sal interna normalizada: osmolalidad interna / la de 20 g/kg. El ideal es la
+    # isosmótica: la sal del agua con la que no gasta nada en regularse (10 g/kg).
+    ideal_sal: float = 0.5           # se recalcula: sal_isosmotica / sal_escala
+    sal_escala: float = 20.0         # g/kg que equivalen a sal interna 1
+    sal_isosmotica: float = 10.0     # g/kg
     ideal_cansancio: float = 0.2
     ideal_estres: float = 0.1
     ganancia_quimiotaxis: float = 25.0  # cuánto pesa el gradiente en la prob. de girar
     ventana_gradiente: int = 8          # ticks hacia atrás para medir la tasa de cambio
     respawn_ticks: int = TICKS_POR_DIA  # mundo perpetuo: otra criatura a las 24 h
+    asimilacion: float = 0.8         # lo que aprovecha de lo que come; el resto son heces
+    ea_criatura_ev: float = 0.65     # su metabolismo sigue a Arrhenius (Gillooly y otros 2001)
+    costo_osmotico: float = 0.03     # gasto extra por cada g/kg de distancia a su sal isosmótica
+    o2_hipoxia: float = 3.0          # mg/L: con menos le cuesta moverse y se estresa
 
     # --- Registro de conducta observable ------------------------------------------------
     historial_conducta_ticks: int = 3 * TICKS_POR_DIA
+
+    def __post_init__(self):
+        self.ideal_sal = self.sal_isosmotica / self.sal_escala

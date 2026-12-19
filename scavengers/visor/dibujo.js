@@ -162,8 +162,9 @@
     fila(ctx, y, "TEMPERATURA", `${num(i.temperatura, 1)} °C`, est.z.temperatura, rango(i.temperatura, 12, 30),
       [rango(z.temperatura.seguro[0], 12, 30), rango(z.temperatura.seguro[1], 12, 30)], x, ancho); y += paso;
     fila(ctx, y, "COMIDA", num(i.comida, 2), est.z.comida, i.comida, z.comida.seguro, x, ancho); y += paso;
-    fila(ctx, y, "SAL", num(i.sal, 2), est.z.sal, i.sal, z.sal.seguro, x, ancho); y += paso;
-    fila(ctx, y, "DESECHOS", num(i.desechos, 2), est.z.desechos, i.desechos, [0, z.desechos.seguro[1]], x, ancho); y += paso;
+    // Sal en g/kg (barra de 0 a 20) y desechos en mg N/L (barra de 0 a 10): unidades físicas.
+    fila(ctx, y, "SAL", `${num(i.sal, 1)} g/kg`, est.z.sal, i.sal / 20, z.sal.seguro.map(v => v / 20), x, ancho); y += paso;
+    fila(ctx, y, "DESECHOS", `${num(i.desechos, 1)} mg/L`, est.z.desechos, i.desechos / 10, [0, z.desechos.seguro[1] / 10], x, ancho); y += paso;
     const dia = est.luz > 0.5;
     const luz = (dia ? "día" : "noche") + (est.modo_luz && est.modo_luz !== "normal" ? ` · ${est.modo_luz}` : "");
     fila(ctx, y, "LUZ", luz, est.z.luz, i.luz / 48, [0, 0.5], x, ancho); y += paso;
@@ -259,7 +260,9 @@
     const n = NOMBRE_ACCION[a.accion] || a.accion;
     if (a.accion === "poner_comida") return `puso comida en (${a.x}, ${a.y})`;
     if (a.accion === "ajustar_temperatura") return `temperatura ${a.delta > 0 ? "+" : ""}${num(a.delta || 0, 1)} °C`;
-    if (a.accion === "ajustar_sal") return `sal ${a.delta > 0 ? "+" : ""}${num(a.delta || 0, 2)} en sector (${a.sector})`;
+    if (a.accion === "ajustar_sal") return `sal ${a.delta > 0 ? "+" : ""}${num(a.delta || 0, 1)} g/kg en sector (${a.sector})`;
+    if (a.accion === "cambiar_agua") return `cambió ${Math.round((a.fraccion || 0) * 100)} % del agua`;
+    if (a.accion === "aireador") return `aireador ${a.encendido ? "encendido" : "apagado"}`;
     if (a.accion === "limpiar") return `limpió el sector (${a.sector})`;
     if (a.accion === "luz") return `luz ${a.modo}`;
     if (a.accion === "tocar_suave") return `la tocó: ${a.respuesta || ""}`;

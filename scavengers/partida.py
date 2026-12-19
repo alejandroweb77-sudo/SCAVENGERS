@@ -17,14 +17,50 @@ import numpy as np
 
 from .config import TICKS_POR_HORA, TICKS_POR_DIA, Config
 from .despertador import ConfigDespertador, Despertador
+from .mundo import VARIABLES
 from .puntaje import Contador, ParametrosPuntaje
 from .simulacion import Simulacion
 
 if TYPE_CHECKING:
     from .jugadores import Jugador
 
-VARIABLES_SENSOR = ("comida", "sal", "temperatura", "desechos")
-ACCIONES_REGLA = ("ajustar_temperatura", "ajustar_sal", "limpiar", "poner_comida", "luz")
+VARIABLES_SENSOR = VARIABLES
+ACCIONES_REGLA = ("ajustar_temperatura", "ajustar_sal", "limpiar", "poner_comida", "luz", "cambiar_agua", "aireador")
+
+# Incertidumbre de los instrumentos: (relativa, absoluta). La lectura cae al azar
+# dentro de ± (relativa × valor + absoluta).
+# - Kit de campo, el de todos los días (``lectura``, ``leer_ambiente``, reglas):
+#   termómetro ±0,5 °C, refractómetro ±1 g/kg, oxímetro ±0,3 mg/L, tiras de pH ±0,2,
+#   kits colorimétricos de amonio, nitrito y nitrato ±20 %.
+# - Medición de laboratorio (``medir``): sonda y fotómetro, unas 10 veces más fina.
+INCERTIDUMBRE_KIT = {
+    "comida": (0.10, 0.0), "sal": (0.0, 1.0), "temperatura": (0.0, 0.5), "desechos": (0.10, 0.05),
+    "oxigeno": (0.0, 0.3), "amoniaco": (0.20, 0.002), "nitrito": (0.20, 0.01), "nitrato": (0.20, 0.2),
+    "ph": (0.0, 0.2),
+}
+INCERTIDUMBRE_LAB = {
+    "comida": (0.01, 0.0), "sal": (0.0, 0.1), "temperatura": (0.0, 0.05), "desechos": (0.01, 0.005),
+    "oxigeno": (0.0, 0.03), "amoniaco": (0.02, 0.0002), "nitrito": (0.02, 0.001), "nitrato": (0.02, 0.02),
+    "ph": (0.0, 0.02),
+}
+# Cuánto tiene que cambiar una variable en 1 h para que la tendencia sea ↑ o ↓
+# (≈ 3 % del ancho de su banda segura).
+UMBRAL_TENDENCIA = {
+    "comida": 0.018, "sal": 0.18, "temperatura": 0.12, "desechos": 0.09, "oxigeno": 0.15,
+    "amoniaco": 0.0015, "nitrito": 0.03, "nitrato": 0.6, "ph": 0.03,
+}
+UNIDADES = {"sal": "g/kg", "temperatura": "°C", "desechos": "mg N/L", "oxigeno": "mg/L",
+            "amoniaco": "mg N/L", "nitrito": "mg N/L", "nitrato": "mg N/L"}
+NOMBRE_CORTO = {"temperatura": "temp", "oxigeno": "O2", "amoniaco": "NH3", "nitrito": "NO2",
+                "nitrato": "NO3", "ph": "pH"}
+DECIMALES = {"comida": 2, "sal": 1, "temperatura": 1, "desechos": 1, "oxigeno": 1, "amoniaco": 3,
+             "nitrito": 2, "nitrato": 1, "ph": 2}
+
+
+def con_ruido(valor: float, variable: str, rng: np.random.Generator, tabla: dict | None = None) -> float:
+    rel, ab = (tabla or INCERTIDUMBRE_KIT)[variable]
+    margen = rel * abs(valor) + ab
+    return float(valor + rng.uniform(-margen, margen))
 # Reglas automáticas por agente. El diseño decía 3; con 3 despertares por día
 # hacen falta más para cubrir lo rutinario sin intervenir a mano: una por
 # cada lado de la temperatura (calor y frío), dos para la sal (alta y baja),
@@ -141,10 +177,15 @@ class Observacion:
         amb = []
         for nombre in VARIABLES_SENSOR:
             a = self.ambiente[nombre]
-            dec = 1 if nombre == "temperatura" else 2
-            amb.append(f"{nombre[:4] if nombre == 'temperatura' else nombre} {a['zona']} "
-                       f"{FLECHAS[a['tendencia']]} {_num(a['aprox'], dec)}")
+            unidad = UNIDADES.get(nombre)
+            amb.append(f"{NOMBRE_CORTO.get(nombre, nombre)} {a['zona']} "
+                       f"{FLECHAS[a['tendencia']]} {_num(a['aprox'], DECIMALES[nombre])}"
+                       + (f" {unidad}" if unidad else ""))
         amb.append(f"luz {self.ambiente['luz']['zona']}")
+        agua = self.ambiente.get("agua")
+        if agua:
+            amb.append(f"nivel {_num(agua['nivel_mm'], 0)} mm" + ("" if agua["rellenador"] else " (bajando)"))
+            amb.append(f"aireador {'encendido' if agua['aireador'] else 'apagado'}")
         amb.append("día" if self.de_dia else "noche")
         c = self.conducta
         if c.get("porcentaje_por_modo"):
@@ -243,16 +284,13 @@ class Partida:
 
     # ------------------------------------------------------------------ sensores
     def lectura(self, variable: str) -> float:
-        """Lectura con ruido (±10 %) de un indicador global."""
-        v = self.sim.mundo.ultimos_indicadores[variable]
-        return float(v * (1.0 + self.rng_sensores.uniform(-0.1, 0.1)))
+        """Lectura de un indicador con la incertidumbre del kit de campo."""
+        return con_ruido(self.sim.mundo.ultimos_indicadores[variable], variable, self.rng_sensores)
 
     def tendencia(self, variable: str) -> int:
         ahora = self._indicadores[-1][variable]
         antes = self._indicadores[0][variable]
-        zona = getattr(self.sim.cfg, f"zona_{variable}")
-        ancho = zona.seguro[1] - max(zona.seguro[0], 0.0)
-        if abs(ahora - antes) < 0.03 * ancho:
+        if abs(ahora - antes) < UMBRAL_TENDENCIA[variable]:
             return 0
         return 1 if ahora > antes else -1
 
@@ -261,6 +299,8 @@ class Partida:
         ambiente = {v: {"zona": str(sim.niveles[v]), "tendencia": self.tendencia(v), "aprox": self.lectura(v)}
                     for v in VARIABLES_SENSOR}
         ambiente["luz"] = {"zona": str(sim.niveles["luz"]), "modo": sim.mundo.modo_luz}
+        ambiente["agua"] = {"nivel_mm": sim.mundo.profundidad * 1000, "rellenador": sim.mundo.rellenador,
+                            "aireador": sim.mundo.aireador}
         pendientes = [
             f"{ef.tipo} {ef.datos} llega en ~{max(0, ef.tick_listo - sim.tick) / TICKS_POR_HORA:.1f} h"
             for ef in sim.mundo.pendientes
@@ -420,26 +460,33 @@ class Controles:
         return self._sim.resumen_conducta(int(ventana_horas * TICKS_POR_HORA))
 
     def leer_ambiente(self, sx: int, sy: int) -> dict:
-        """Detalle de un sector, con ruido (±10 %)."""
+        """Detalle de un sector con el kit de campo: no toca nada, pero tiene su error."""
         self._p.registrar_lectura("leer", (sx, sy))
-        return {k: v * (1.0 + self._p.rng_sensores.uniform(-0.1, 0.1)) if k != "sector" else v
-                for k, v in self._sector(sx, sy).items()}
+        rng = self._p.rng_sensores
+        return {"sector": (sx, sy), **{k: round(con_ruido(v, k, rng), DECIMALES[k])
+                                       for k, v in self._sim.mundo.valores_sector(sx, sy).items()}}
 
     def medir(self, sx: int, sy: int) -> dict:
-        """Valor exacto de un sector. Descuenta 300 tokens del presupuesto."""
-        self._p.presupuesto.cargo(COSTO_MEDIR)
-        self._p.registrar_lectura("medir", (sx, sy))
-        return self._sector(sx, sy)
-
-    def _sector(self, sx: int, sy: int) -> dict:
+        """Medición de laboratorio de un sector: mucho más fina, pero cuesta 300 tokens y
+        perturba lo que mide. Para tomar la muestra hay que revolver el sector, que queda
+        parejo (cada valor en su media), y si la criatura está ahí se sobresalta."""
+        p = self._p
         m = self._sim.mundo
-        k = m.cfg.lado // m.cfg.lado_sector
-        if not (0 <= sx < k and 0 <= sy < k):
-            raise ValueError(f"sector fuera de la placa: ({sx}, {sy})")
-        ys, xs = m.rebanada_sector(sx, sy)
-        return {"sector": (sx, sy), "comida": float(m.comida[ys, xs].mean()),
-                "sal": float(m.sal[ys, xs].mean()), "desechos": float(m.desechos[ys, xs].mean()),
-                "temperatura": float(m.temperatura)}
+        valores = m.valores_sector(sx, sy)            # antes de revolver: la muestra
+        p.presupuesto.cargo(COSTO_MEDIR)
+        p.registrar_lectura("medir", (sx, sy))
+        m.mezclar_sector(sx, sy)
+        c = self._sim.criatura
+        sobresalto = c.viva and m.sector_de(c.x, c.y) == (sx, sy)
+        if sobresalto:
+            c.estres = min(1.0, c.estres + 0.03)
+        incert = {k: float(f"{INCERTIDUMBRE_LAB[k][0] * abs(v) + INCERTIDUMBRE_LAB[k][1]:.1g}")
+                  for k, v in valores.items()}
+        return {"sector": (sx, sy), **{k: round(con_ruido(v, k, p.rng_sensores, INCERTIDUMBRE_LAB),
+                                                DECIMALES[k] + 1) for k, v in valores.items()},
+                "incertidumbre": incert,
+                "perturbacion": "revolví el sector para la muestra" + (
+                    "; la criatura estaba ahí y se sobresaltó" if sobresalto else "")}
 
     # --- actuar --------------------------------------------------------------------
     def tocar_suave(self) -> dict:
@@ -461,6 +508,12 @@ class Controles:
     def limpiar(self, sx: int, sy: int) -> dict:
         return self._ejecutar("limpiar", {"sector": (sx, sy)})
 
+    def cambiar_agua(self, fraccion: float) -> dict:
+        return self._ejecutar("cambiar_agua", {"fraccion": fraccion})
+
+    def aireador(self, encendido: bool) -> dict:
+        return self._ejecutar("aireador", {"encendido": encendido})
+
     def _ejecutar(self, accion: str, args: dict, origen: str = "agente") -> dict:
         """Ejecuta una acción. ``"criatura"`` y ``"peor"`` se resuelven acá (útil en reglas)."""
         sim = self._sim
@@ -479,6 +532,10 @@ class Controles:
         elif accion == "limpiar":
             sx, sy = self._resolver_sector(args.get("sector", "peor"))
             r = sim.limpiar(sx, sy)
+        elif accion == "cambiar_agua":
+            r = sim.cambiar_agua(float(args.get("fraccion", 0.1)))
+        elif accion == "aireador":
+            r = sim.aireador(bool(args.get("encendido", True)))
         else:
             raise ValueError(f"acción desconocida: {accion!r}")
         return self._marcar(r, origen)

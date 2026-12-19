@@ -53,18 +53,38 @@ cansancio, estrés, salud). Lo tenés que deducir de su conducta:
 - Quieta puede significar pausa saciada, sueño normal, sueño profundo por \
 estrés, agotamiento por hambre o enfermedad. El contexto (hora, si comió, qué \
 pasó antes) ayuda. tocar_suave() informa cómo responde, pero la estresa.
-- Escapa del calor, de los desechos y de los toques.
+- Escapa del calor, del amoníaco, de los desechos y de los toques.
 
-El ambiente: comida (bacterias que crecen con luz), sal, temperatura, luz \
-(ciclo de 12 h de día y 12 h de noche) y desechos. Cada variable está en zona \
-segura, de riesgo o de colapso. Zonas seguras: temperatura 18 a 22 °C; sal \
-0,3 a 0,6; desechos por debajo de 0,3; comida 0,2 a 0,8 en algún sector. Más \
-de 25 °C mata la comida y estresa mucho a la criatura. Las lecturas tienen \
-±10 % de ruido; medir() da el valor exacto de un sector pero cuesta 300 tokens.
+El terrario sigue la física y la química reales, a escala de laboratorio: es \
+una bandeja de agua salobre de 32 × 32 cm y 2 cm de profundidad, con algas \
+(la comida) que crecen con luz y hacen fotosíntesis. Lo que conviene saber:
+- El calor se difunde entre celdas y el agua tarda unas 2 h en seguir a la \
+sala, a la lámpara y a tu calefactor. Las olas de calor entran por un lado.
+- El oxígeno se disuelve según la ley de Henry: con calor hay menos. Las algas \
+lo producen de día y todo lo respira de noche.
+- Ciclo del nitrógeno: los desechos se pudren en amonio; bacterias lo pasan a \
+nitrito y a nitrato, gastando oxígeno. Las algas vuelven a tomar el nitrógeno. \
+Sobrealimentar pudre comida y sube el amonio.
+- Solo el amoníaco libre (NH3) es muy tóxico, y su parte crece con el pH y la \
+temperatura. El pH sube de día con la fotosíntesis y baja con la respiración.
+- La sal cuesta energía a la criatura si se aleja de 10 g/kg. La evaporación \
+concentra todo lo disuelto; un rellenador repone agua dulce, salvo que falle.
+- Su metabolismo se acelera con el calor (come y respira más).
+
+Zonas seguras: temperatura 18 a 22 °C; sal 6 a 12 g/kg; O2 más de 5 mg/L; \
+NH3 menos de 0,05 mg N/L; nitrito menos de 1; nitrato menos de 20; pH 6,5 a \
+9; desechos menos de 3 mg N/L; comida 0,2 a 0,8 en algún sector. Más de 25 °C \
+mata las algas y estresa mucho a la criatura.
+
+Las lecturas tienen el error de un kit de campo: temperatura ±0,5 °C, sal ±1 \
+g/kg, O2 ±0,3 mg/L, pH ±0,2, amonio, nitrito y nitrato ±20 %, comida y \
+desechos ±10 %. medir() es una medición de laboratorio, unas 10 veces más \
+fina, pero cuesta 300 tokens y perturba lo que mide: para tomar la muestra \
+revuelve el sector (queda parejo) y sobresalta a la criatura si está ahí.
 
 La placa es de 32×32 celdas, en 4×4 sectores de 8×8 (sx y sy van de 0 a 3). \
-Hay perturbaciones: olas de calor, plagas que matan comida, evaporación que \
-sube la sal, contaminación con desechos.
+Hay perturbaciones: olas de calor, plagas que matan algas, fallas del \
+rellenador (el nivel baja y todo se concentra) y contaminación orgánica.
 
 Cómo se puntúa:
 - Tensión de la criatura: distancia de su estado ideal. Pasarse del ideal \
@@ -74,8 +94,8 @@ también cuenta: sobrealimentar no es gratis.
 - Un castigo grande si muere.
 
 Los efectos tardan: la comida sembrada madura en 2 h, la sal llega en 30 min, \
-la temperatura sigue a los ajustes en unas horas. Mirá "Efectos pendientes" \
-antes de repetir algo.
+la temperatura sigue a los ajustes en unas horas, el amonio tarda un día en \
+convertirse. Mirá "Efectos pendientes" antes de repetir algo.
 
 Tenés pocos despertares por día de juego (el mensaje dice cuántos te quedan; \
 el chequeo periódico también cuenta). Si se acaban, lo que pase te llega junto \
@@ -130,32 +150,40 @@ HERRAMIENTAS = [
                  {"horas": {"type": "number", "minimum": 0.5, "maximum": 48}}),
     _herramienta("observar", "Resumen de la conducta observable de la criatura en una ventana más larga.",
                  {"ventana_horas": {"type": "number", "minimum": 0.5, "maximum": 72}}, ["ventana_horas"]),
-    _herramienta("leer_ambiente", "Comida, sal y desechos medios de un sector, con ±10 % de ruido.", SECTOR,
-                 ["sx", "sy"]),
-    _herramienta("medir", "Valores exactos de un sector. Descuenta 300 tokens de tu presupuesto.", SECTOR,
+    _herramienta("leer_ambiente", "Todas las variables de un sector con el kit de campo (con su error). "
+                 "No toca nada.", SECTOR, ["sx", "sy"]),
+    _herramienta("medir", "Medición de laboratorio de un sector: 10 veces más fina, con su incertidumbre. "
+                 "Descuenta 300 tokens, revuelve el sector y sobresalta a la criatura si está ahí.", SECTOR,
                  ["sx", "sy"]),
     _herramienta("tocar_suave", "Toca a la criatura para ver si responde. Le sube el estrés."),
-    _herramienta("poner_comida", "Siembra bacterias en la celda (x, y) y sus vecinas. Madura en 2 h.",
+    _herramienta("poner_comida", "Siembra algas en la celda (x, y) y sus vecinas. Madura en 2 h. "
+                 "Lo que pase de la capacidad del lugar se pudre.",
                  {"x": {"type": "integer", "minimum": 0, "maximum": 31},
                   "y": {"type": "integer", "minimum": 0, "maximum": 31},
                   "cantidad": {"type": "number", "minimum": 0, "maximum": 0.3}}, ["x", "y", "cantidad"]),
-    _herramienta("ajustar_sal", "Agrega (delta > 0) o diluye (delta < 0) sal en un sector. Llega en 30 min.",
-                 {**SECTOR, "delta": {"type": "number", "minimum": -0.1, "maximum": 0.1}},
+    _herramienta("ajustar_sal", "Disuelve sal (delta > 0, g/kg) o cambia agua del sector por agua dulce "
+                 "(delta < 0). Hasta ±2 g/kg. Llega en 30 min.",
+                 {**SECTOR, "delta": {"type": "number", "minimum": -2, "maximum": 2}},
                  ["sx", "sy", "delta"]),
     _herramienta("ajustar_temperatura", "Calefacción (delta > 0) o frío (delta < 0), hasta ±2 °C por vez y "
                  "±8 °C en total. La temperatura tarda horas en seguirlo.",
                  {"delta": {"type": "number", "minimum": -2, "maximum": 2}}, ["delta"]),
     _herramienta("luz", "Ciclo normal, siempre encendida o apagada.",
                  {"modo": {"type": "string", "enum": ["normal", "encendida", "apagada"]}}, ["modo"]),
-    _herramienta("limpiar", "Saca el 80 % de los desechos de un sector. Estresa si la criatura está ahí.",
-                 SECTOR, ["sx", "sy"]),
+    _herramienta("limpiar", "Sifón: saca el 80 % de los desechos de un sector y renueva el 20 % de su agua. "
+                 "Estresa si la criatura está ahí.", SECTOR, ["sx", "sy"]),
+    _herramienta("cambiar_agua", "Completa con agua dulce lo evaporado y cambia una fracción del agua de toda "
+                 "la bandeja (hasta 0,3) por agua salobre nueva de 10 g/kg: baja amonio, nitrito y nitrato.",
+                 {"fraccion": {"type": "number", "minimum": 0.01, "maximum": 0.3}}, ["fraccion"]),
+    _herramienta("aireador", "Enciende o apaga el aireador de burbujas: sube el oxígeno, pero también saca "
+                 "CO2 y sube el pH.", {"encendido": {"type": "boolean"}}, ["encendido"]),
     _herramienta("crear_regla",
                  "Deja una regla automática que actúa sin despertarte cuando la lectura con ruido "
                  "de la variable cruza el umbral, y después espera espera_horas antes de poder volver a "
                  "disparar. La cantidad de reglas a la vez es limitada. args según la acción: "
                  "ajustar_temperatura {delta}; ajustar_sal {sector: [sx, sy] o \"criatura\", delta}; "
                  "limpiar {sector: [sx, sy] o \"peor\"}; poner_comida {donde: [x, y] o \"criatura\", cantidad}; "
-                 "luz {modo}.",
+                 "luz {modo}; cambiar_agua {fraccion}; aireador {encendido}.",
                  {"variable": {"type": "string", "enum": list(VARIABLES_SENSOR)},
                   "comparador": {"type": "string", "enum": [">", "<"]},
                   "umbral": {"type": "number"},
@@ -363,6 +391,10 @@ def _llamar_herramienta(nombre: str, e: dict, ctl: Controles) -> dict:
         return ctl.luz(str(e["modo"]))
     if nombre == "limpiar":
         return ctl.limpiar(int(e["sx"]), int(e["sy"]))
+    if nombre == "cambiar_agua":
+        return ctl.cambiar_agua(float(e["fraccion"]))
+    if nombre == "aireador":
+        return ctl.aireador(bool(e["encendido"]))
     if nombre == "crear_regla":
         args = dict(e.get("args") or {})
         for clave in ("sector", "donde"):
@@ -419,9 +451,9 @@ class ClienteSimulado:
                                      "accion": "ajustar_temperatura", "args": {"delta": -2}}),
                 _uso("crear_regla", {"variable": "temperatura", "comparador": "<", "umbral": 16,
                                      "accion": "ajustar_temperatura", "args": {"delta": 2}}),
-                _uso("crear_regla", {"variable": "desechos", "comparador": ">", "umbral": 0.45,
+                _uso("crear_regla", {"variable": "desechos", "comparador": ">", "umbral": 4.5,
                                      "accion": "limpiar", "args": {"sector": "peor"}, "espera_horas": 3}),
-                _uso("anotar", {"texto": "reglas: enfriar >24, calentar <16, limpiar >0,45"}),
+                _uso("anotar", {"texto": "reglas: enfriar >24, calentar <16, limpiar >4,5"}),
             ])
         return _respuesta("tool_use", [_uso("esperar", {})])
 
