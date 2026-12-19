@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deja un servidor Debian 12 recién creado listo para transmitir SCAVENGERS a YouTube.
+# Deja un servidor Debian 12 recién creado (o una compu con Debian 12) listo para transmitir SCAVENGERS a YouTube.
 #
 # Correr una sola vez, como root, en el servidor:
 #   curl -fsSL https://raw.githubusercontent.com/alejandroweb77-sudo/SCAVENGERS/claude/project-thread-rlyltu/transmision/instalar.sh | sudo bash
@@ -21,6 +21,10 @@ CASA=/home/$USUARIO
 CODIGO=$CASA/SCAVENGERS
 
 [[ $EUID -eq 0 ]] || { echo "Correlo como root: sudo bash $0" >&2; exit 1; }
+if ! grep -q '^ID=debian' /etc/os-release 2>/dev/null; then
+  echo "Este instalador es para Debian 12 (en Ubuntu, Chromium viene como snap y no anda igual)." >&2
+  exit 1
+fi
 
 echo "1/6 Paquetes del sistema…"
 export DEBIAN_FRONTEND=noninteractive
@@ -56,6 +60,16 @@ if [[ ! -f /etc/scavengers/youtube.env ]]; then
 fi
 
 echo "6/6 Servicios…"
+# Que no se duerma nunca, ni al cerrar la tapa (para una notebook usada como servidor).
+install -d /etc/systemd/logind.conf.d
+cat > /etc/systemd/logind.conf.d/scavengers.conf <<'LOGIND'
+[Login]
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+HandleLidSwitchDocked=ignore
+IdleAction=ignore
+LOGIND
+systemctl mask -q sleep.target suspend.target hibernate.target hybrid-sleep.target
 install -m 644 "$CODIGO/transmision/scavengers-mundo.service" /etc/systemd/system/
 install -m 644 "$CODIGO/transmision/scavengers-transmision.service" /etc/systemd/system/
 systemctl daemon-reload

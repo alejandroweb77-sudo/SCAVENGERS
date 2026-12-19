@@ -1017,6 +1017,22 @@ acumule memoria. La clave nunca se escribe en el repo ni en la consola.
 Para actualizar el servidor a la última versión: `sudo bash ~scavengers/SCAVENGERS/transmision/instalar.sh`
 (baja los cambios de la rama y reinicia el mundo, que sigue desde donde estaba).
 
+**C. Una compu propia con Debian (gratis, 24/7).** Una notebook o PC que pueda quedar prendida
+sirve igual que un servidor. Hace falta un procesador de 4 núcleos para 1080p (2 núcleos: 720p),
+8 GB de RAM, cable de red y una subida de internet estable de al menos 10 Mbps para 1080p (unos
+6 Mbps para 720p), en un plan sin tope mensual: la transmisión sube unos 2 TB por mes.
+
+1. Guardá lo que tengas en esa compu: instalar Debian borra el disco.
+2. Bajá la imagen `debian-12…-amd64-netinst.iso` de [debian.org](https://www.debian.org/distrib/) y
+   grabala en un pendrive de 4 GB o más con [balenaEtcher](https://etcher.balena.io/) desde la Mac.
+3. Enchufá el pendrive y el cable de red, prendé la compu y apretá F12 (en Dell) para elegir el
+   pendrive. Elegí "Graphical install".
+4. Dejá vacía la contraseña de root (así tu usuario puede usar `sudo`). En "Selección de
+   programas", desmarcá el escritorio y marcá solo "servidor SSH" y "utilidades estándar".
+5. Al reiniciar, entrá con tu usuario y corré la misma línea de instalación de arriba. El
+   instalador además hace que no se duerma nunca, ni con la tapa cerrada.
+6. Desde la Mac podés manejarla con `ssh tu-usuario@IP-de-la-compu` (la IP la muestra `ip -br a`).
+
 **B. OBS en tu Mac.** Sin servidor, pero la Mac tiene que quedar prendida y sin dormir.
 
 1. `python -m scavengers.perpetuo --retomar`
