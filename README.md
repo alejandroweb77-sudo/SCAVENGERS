@@ -1,5 +1,7 @@
 # SCAVENGERS
 
+Terrario simulado con química y física reales (relieve, ciclo del nitrógeno, oxígeno, pH) y tres mundos: colonia fija, pulgas de agua (Daphnia) que se reproducen y cianobacterias. Banco de pruebas para agentes de IA, con visor web en vivo y música generativa.
+
 Un terrario simulado, pensado como banco de pruebas para agentes de IA: una bandeja de agua salobre
 con química y física reales (calor, luz, oxígeno, ciclo del nitrógeno, pH) y un fondo con lomas y
 cuencas, donde vive una colonia. Hay tres mundos para elegir (`--mundo`):
