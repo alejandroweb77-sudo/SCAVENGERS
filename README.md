@@ -968,43 +968,57 @@ costado: el visor es 16:9.
 
 Hace falta una máquina que quede prendida. Hay dos caminos.
 
-**A. Un servidor chico (24/7).** Un VPS Linux con 2 núcleos y 2 a 4 GB alcanza (unos US$ 5 a 20
-por mes). Codificar 1080p con x264 es lo que más CPU usa; si no alcanza, `FPS=24` o
-`VIDEO_KBPS=3000`. En Debian 12:
+**A. Un servidor (24/7).** El visor dibuja las partículas sin placa de video y ffmpeg codifica
+1080p30: juntos piden unos **4 núcleos y 8 GB**. Con 2 núcleos alcanza para 720p (`SALIDA=720`).
+A unos 6 Mbps la transmisión manda unos 2 TB por mes, así que conviene un plan con tráfico de sobra.
+Opciones (precios leídos en sus páginas el 19/12/2026, sin impuestos salvo que se diga):
+
+| Servidor | Núcleos / RAM | Tráfico incluido | Por mes |
+|---|---|---|---|
+| Hetzner CPX32, Helsinki | 4 / 8 GB | 20 TB | €30,49 (€35,99 en Alemania) |
+| Hetzner CPX22, Helsinki (720p) | 2 / 4 GB | 20 TB | €16,99 |
+| DigitalOcean Basic | 4 / 8 GB | 5 TB | US$ 48 |
+| Contabo Cloud VPS 4 | 4 / 8 GB | sin tope (uso razonable, 200 Mbit/s) | €5,76 con IVA, solo a 24 meses |
+| Oracle Always Free, Ampere A1 (ARM, 720p) | 2 / 12 GB | 10 TB | gratis, pero puede reclamarla si queda ociosa |
+
+Elegí **Debian 12** al crear el servidor (en Ubuntu Chromium viene como snap y da más trabajo).
+Después, conectado por SSH, una sola línea instala todo:
 
 ```bash
-sudo apt install git python3-venv chromium xvfb pulseaudio ffmpeg curl fonts-dejavu-core
-git clone https://github.com/alejandroweb77-sudo/scavengers.git SCAVENGERS && cd SCAVENGERS
-python3 -m venv .venv && . .venv/bin/activate && pip install -e ".[agente]"
-
-# La clave de YouTube (y la de la API, si juega Haiku) van en un archivo fuera del repo:
-sudo mkdir -p /etc/scavengers && sudo cp transmision/youtube.env.ejemplo /etc/scavengers/youtube.env
-sudo chmod 600 /etc/scavengers/youtube.env && sudo nano /etc/scavengers/youtube.env
-
-# Primero, una prueba sin YouTube: graba 60 s en prueba.mp4
-python -m scavengers.perpetuo --retomar &
-PRUEBA=prueba.mp4 ./transmision/transmitir.sh
+curl -fsSL https://raw.githubusercontent.com/alejandroweb77-sudo/SCAVENGERS/claude/project-thread-rlyltu/transmision/instalar.sh | sudo bash
 ```
 
-Si `prueba.mp4` se ve y se oye bien, para dejarlo encendido aunque se reinicie el servidor, copiá
-`transmision/scavengers-mundo.service` y `transmision/scavengers-transmision.service` a
-`/etc/systemd/system/` (ajustá el usuario y las rutas) y:
+`transmision/instalar.sh` instala Chromium, Xvfb, PulseAudio y ffmpeg, crea el usuario
+`scavengers`, baja el repo, arma el entorno de Python, deja corriendo los tres mundos
+(`scavengers-mundo`, con el cuidador simulado, que no usa la API) y crea
+`/etc/scavengers/youtube.env` vacío, solo legible por ese usuario. En un servidor de 2 núcleos ya
+pone `SALIDA=720`. La transmisión queda instalada pero apagada, hasta que pongas la clave:
 
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now scavengers-mundo scavengers-transmision
-journalctl -u scavengers-transmision -f      # para ver cómo va
+sudo nano /etc/scavengers/youtube.env          # completá YOUTUBE_CLAVE=
+
+# Prueba sin salir al aire: graba 60 s en /tmp/prueba.mp4 (bajalo con scp y miralo)
+sudo -u scavengers bash -c 'set -a; . /etc/scavengers/youtube.env; PRUEBA=/tmp/prueba.mp4 ~/SCAVENGERS/transmision/transmitir.sh'
+
+sudo systemctl start scavengers-transmision    # al aire
+journalctl -u scavengers-transmision -f        # para ver cómo va
 ```
 
 El script abre el visor en Chromium dentro de una pantalla virtual (Xvfb), toma el sonido de una
 salida virtual de PulseAudio y ffmpeg lo manda a `rtmp://a.rtmp.youtube.com/live2` con la clave de
-`YOUTUBE_CLAVE`. Si la conexión se corta, reintenta solo. La clave nunca se escribe en el repo ni en
-la consola.
+`YOUTUBE_CLAVE`: H.264 a 6000 kbps en 1080p (4000 en 720p), un cuadro clave cada 2 s y AAC estéreo
+a 128 kbps y 44,1 kHz, como pide YouTube. En la transmisión el visor pasa de un mundo al siguiente
+cada 20 minutos (`rotar=20` en `URL_VISOR`; `&mundo=cianobacterias` sin `rotar` deja uno fijo). Si
+la conexión se corta, reintenta solo; el servicio se reinicia una vez por día para que Chromium no
+acumule memoria. La clave nunca se escribe en el repo ni en la consola.
+
+Para actualizar el servidor a la última versión: `sudo bash ~scavengers/SCAVENGERS/transmision/instalar.sh`
+(baja los cambios de la rama y reinicia el mundo, que sigue desde donde estaba).
 
 **B. OBS en tu Mac.** Sin servidor, pero la Mac tiene que quedar prendida y sin dormir.
 
 1. `python -m scavengers.perpetuo --retomar`
-2. En OBS: Fuentes → **+** → Navegador. URL `http://127.0.0.1:8765/?vivo&transmision`, ancho 1920,
+2. En OBS: Fuentes → **+** → Navegador. URL `http://127.0.0.1:8765/?vivo&transmision&rotar=20`, ancho 1920,
    alto 1080, y marcá "Controlar audio mediante OBS".
 3. Ajustes → Emisión: servicio YouTube, y pegá la clave (o conectá la cuenta). Ajustes → Video: 1920×1080.
 4. Iniciar transmisión.
@@ -1012,7 +1026,8 @@ la consola.
 **En YouTube, por única vez:** verificá el canal con tu teléfono en
 [youtube.com/verify](https://www.youtube.com/verify). La primera vez, habilitar las transmisiones en
 vivo puede tardar hasta 24 horas. Después, en YouTube Studio → Emitir en vivo → Transmisión, está la
-clave para `YOUTUBE_CLAVE` (o para OBS).
+clave para `YOUTUBE_CLAVE` (o para OBS). Conviene una clave **persistente** y activar el inicio y el
+cierre automáticos, así cada reinicio retoma la misma transmisión sin tocar nada.
 
 ### El formato del visor
 

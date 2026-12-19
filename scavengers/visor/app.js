@@ -9,6 +9,7 @@
 //   &giro=77                   segundos sin tocar la vista antes de que la cámara gire sola
 //   &particulas=5000           cuántos puntos dibuja el mundo (por defecto 5000 con WebGL, 1500 sin)
 //   &gl=0                      dibujar los puntos sin WebGL
+//   &rotar=20                  en vivo con varios mundos: pasar al siguiente cada 20 minutos (para la transmisión)
 //   &lupa=0                    sin la lupa
 //   &criatura=2                con una colonia, el número de la criatura que sigue la lupa (por defecto la primera)
 //   &mundo=cianobacterias      con varios mundos (o varias partidas), cuál mostrar; el menú de arriba los cambia
@@ -151,6 +152,27 @@
     if (vivo) return empezarVivo();
     try { usarPartida(await traer(conMundo("partida.jsonl"))); } catch (e) { mensaje = "no pude cargar esa partida"; }
   });
+  // En la transmisión, con varios mundos: pasar al siguiente cada N minutos (&rotar=20).
+  const rotarMinutos = parseFloat(q.get("rotar"));
+  if (rotarMinutos > 0) {
+    (async () => {
+      let lista = [];
+      try {
+        const r = await fetch("/mundos", { cache: "no-store" });
+        if (r.ok) lista = ((await r.json()).mundos || []).map((m) => m.clave);
+      } catch (_) { return; }
+      if (lista.length < 2) return;
+      setInterval(() => {
+        const i = Math.max(0, lista.indexOf(mundoActual));
+        mundoActual = lista[(i + 1) % lista.length];
+        partida = null; elegida = null; lupa = null; tickPrevio = null;
+        mensaje = "cambiando de mundo…";
+        if (menu) menu.value = mundoActual;
+        if (vivo) empezarVivo();
+      }, rotarMinutos * 60000);
+    })();
+  }
+
   // Que las teclas del visor no muevan el menú.
   menu.addEventListener("keydown", (e) => { if (e.key !== "Enter" && e.key !== "Escape") e.stopPropagation(); });
 
