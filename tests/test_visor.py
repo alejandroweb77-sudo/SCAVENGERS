@@ -70,6 +70,27 @@ def test_emisor_escribe_todo(partida_visor):
     assert d["mensaje"].startswith("DESPERTAR") and "energia" not in d["mensaje"]
 
 
+def test_lecturas_del_agente(tmp_path):
+    """medir, leer y observar salen en el archivo del visor: la nube colapsa con medir."""
+    from scavengers.jugadores import Jugador
+
+    class Curioso(Jugador):
+        nombre = "curioso"
+
+        def despertar(self, obs, ctl):
+            ctl.medir(*obs.sector_criatura)
+            ctl.leer_ambiente(0, 0)
+            ctl.observar(1)
+            ctl.esperar()
+
+    ruta = tmp_path / "c.jsonl"
+    r = jugar(0, Curioso(), dias=1, emisor=Emisor(ruta))
+    lecturas = [l for l in leer(ruta) if l["t"] == "lectura"]
+    assert {l["tipo"] for l in lecturas} == {"medir", "leer", "observar"}
+    assert sum(l["tipo"] == "medir" for l in lecturas) == r["despertares"]
+    assert r["tokens"] >= 300 * r["despertares"]     # medir sigue cobrando sus tokens
+
+
 def test_emisor_no_cambia_la_partida():
     sin = jugar(1, crear("termostato"), dias=2)
     con = jugar(1, crear("termostato"), dias=2, emisor=Emisor(enviar=lambda l: None))

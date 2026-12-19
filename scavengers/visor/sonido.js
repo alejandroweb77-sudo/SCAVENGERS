@@ -1,21 +1,22 @@
-// SCAVENGERS · visor: paisaje sonoro generativo con Web Audio.
-// - Un colchón (raíz y quinta graves, viento filtrado) que sigue a la tensión:
-//   con más tensión se abre el filtro, sube el viento y aparece una segunda menor.
-// - Un acorde en cada despertar del agente, en la tonalidad de la zona del mundo
-//   (seguro: C mayor; riesgo: A menor; colapso: F♯ disminuido, en el círculo de quintas).
-// - Una campanita cuando actúa una regla o el agente, y un tono que cae si muere la criatura.
+// SCAVENGERS · visor: sonido generativo con Web Audio, sin tonalidad ni melodía.
+//
+// - Zumbido: un grave fijo que se desafina y se vuelve áspero con la tensión.
+// - Pulso: percusión y ruido filtrado, cuyo tempo sigue a la tensión (lento y
+//   ralo en zona segura, más rápido y denso en riesgo y colapso).
+// - Medición: un clic seco, tipo contador Geiger, cuando el agente mide exacto y
+//   la nube colapsa; un chisporroteo suave con las lecturas con ruido. De fondo,
+//   clics sueltos cada vez más seguidos con la tensión.
+// - Acentos percusivos (no acordes) cuando el agente se despierta o dispara una regla.
 (function (g) {
   "use strict";
   const SCV = g.SCV || (g.SCV = {});
-
-  const INTERVALOS = { mayor: [0, 4, 7, 12, 16], menor: [0, 3, 7, 12, 15], disminuido: [0, 3, 6, 12, 15] };
-  const semitono = (indiceQuintas) => (indiceQuintas * 7) % 12;
-  const frec = (base, semis) => base * Math.pow(2, semis / 12);
+  const FUNDAMENTAL = 41.2;   // Hz: un grave sin tonalidad que importe
 
   class Sonido {
     constructor() {
       this.ctx = null; this.activo = false; this.silencio = false;
-      this._ultimo = { indice: -1, tn: -1 }; this._ultimaCampana = 0;
+      this.r = { tn: 0, bpm: 32, cents: 3, zona: "s" };
+      this._proximoPulso = 0; this._paso = 0; this._proximoClic = 0;
     }
 
     iniciar() {
@@ -26,122 +27,150 @@
       const t = ctx.currentTime;
 
       this.maestro = ctx.createGain(); this.maestro.gain.setValueAtTime(0, t);
-      this.maestro.gain.linearRampToValueAtTime(this.silencio ? 0 : 0.7, t + 4);
-      const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3;
+      this.maestro.gain.linearRampToValueAtTime(this.silencio ? 0 : 0.8, t + 4);
+      const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
       this.maestro.connect(comp).connect(ctx.destination);
 
-      // Espacio: dos retardos realimentados con un filtro (un "reverb" barato y tibio).
-      this.espacio = ctx.createGain(); this.espacio.gain.value = 0.55;
-      for (const [d, fb] of [[0.37, 0.55], [0.53, 0.5]]) {
-        const r = ctx.createDelay(2); r.delayTime.value = d;
-        const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 2200;
-        const re = ctx.createGain(); re.gain.value = fb;
-        this.espacio.connect(r); r.connect(f); f.connect(re); re.connect(r); f.connect(this.maestro);
-      }
+      // Ruido blanco compartido.
+      const largo = ctx.sampleRate, buf = ctx.createBuffer(1, largo, ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < largo; i++) d[i] = Math.random() * 2 - 1;
+      this.ruido = buf;
 
-      // Colchón.
-      this.filtro = ctx.createBiquadFilter(); this.filtro.type = "lowpass"; this.filtro.frequency.value = 300; this.filtro.Q.value = 2;
-      this.cama = ctx.createGain(); this.cama.gain.value = 0.22;
-      this.filtro.connect(this.cama); this.cama.connect(this.maestro); this.cama.connect(this.espacio);
-      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.06;
-      this.lfoProf = ctx.createGain(); this.lfoProf.gain.value = 120;
-      lfo.connect(this.lfoProf).connect(this.filtro.frequency); lfo.start();
-      this.lfo = lfo;
-      this.voces = [["triangle", 0, 0.5], ["sine", 7, 0.32], ["sine", 12, 0.18], ["sine", 13, 0]].map(([tipo, semis, vol]) => {
-        const o = ctx.createOscillator(); o.type = tipo;
+      // Zumbido: tres osciladores alrededor de la fundamental, una saturación que
+      // agrega aspereza y un filtro. La tensión los separa (desafina) y abre todo.
+      this.aspereza = ctx.createWaveShaper(); this._curva(0);
+      this.filtroZ = ctx.createBiquadFilter(); this.filtroZ.type = "lowpass"; this.filtroZ.frequency.value = 160; this.filtroZ.Q.value = 0.7;
+      this.zumbido = ctx.createGain(); this.zumbido.gain.value = 0.32;
+      this.aspereza.connect(this.filtroZ).connect(this.zumbido).connect(this.maestro);
+      this.osc = [["sine", 1, 0.6], ["triangle", 1, 0.35], ["sawtooth", 2, 0.08]].map(([tipo, mult, vol]) => {
+        const o = ctx.createOscillator(); o.type = tipo; o.frequency.value = FUNDAMENTAL * mult;
         const gn = ctx.createGain(); gn.gain.value = vol;
-        o.connect(gn).connect(this.filtro); o.start();
-        return { o, g: gn, semis, vol };
+        o.connect(gn).connect(this.aspereza); o.start();
+        return o;
       });
-      this.voces[1].o.detune.value = 4; this.voces[2].o.detune.value = -5;
+      // Batido lento del volumen, que se acelera con la tensión.
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.08;
+      this.lfoProf = ctx.createGain(); this.lfoProf.gain.value = 0.06;
+      lfo.connect(this.lfoProf).connect(this.zumbido.gain); lfo.start();
+      this.lfo = lfo;
 
-      // Viento: ruido filtrado.
-      const largo = 2 * ctx.sampleRate, buf = ctx.createBuffer(1, largo, ctx.sampleRate), datos = buf.getChannelData(0);
-      let ult = 0;
-      for (let i = 0; i < largo; i++) { ult = 0.985 * ult + 0.015 * (Math.random() * 2 - 1); datos[i] = ult * 6; }
-      const ruido = ctx.createBufferSource(); ruido.buffer = buf; ruido.loop = true;
-      this.vientoF = ctx.createBiquadFilter(); this.vientoF.type = "bandpass"; this.vientoF.frequency.value = 500; this.vientoF.Q.value = 0.8;
-      this.viento = ctx.createGain(); this.viento.gain.value = 0.02;
-      ruido.connect(this.vientoF).connect(this.viento).connect(this.maestro); ruido.start();
-
+      this._proximoPulso = ctx.currentTime + 0.5;
+      this._proximoClic = ctx.currentTime + 1;
+      this._reloj = setInterval(() => this._programar(), 50);
       this.activo = true;
       return ctx.state !== "suspended";
     }
 
+    _curva(k) {   // saturación suave: k = 0 limpia, k = 1 áspera
+      const n = 512, c = new Float32Array(n), a = 1 + k * 18;
+      for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; c[i] = Math.tanh(a * x) / Math.tanh(a); }
+      this.aspereza.curve = c;
+    }
+
     alternarSilencio() {
       this.silencio = !this.silencio;
-      if (this.ctx) this.maestro.gain.setTargetAtTime(this.silencio ? 0 : 0.7, this.ctx.currentTime, 0.3);
+      if (this.ctx) this.maestro.gain.setTargetAtTime(this.silencio ? 0 : 0.8, this.ctx.currentTime, 0.3);
       return this.silencio;
     }
 
-    // Llamar seguido (unas veces por segundo) con el estado actual.
+    // Llamar unas veces por segundo con el estado actual.
     actualizar(est) {
       if (!this.activo || !est) return;
-      const ton = SCV.tonalidad(est);
-      const tn = Math.min(1, Math.max(0, est.D / 0.3));
-      const ctx = this.ctx, t = ctx.currentTime;
-      if (ton.indice !== this._ultimo.indice) {
-        const raiz = frec(65.41, semitono(ton.indice) > 6 ? semitono(ton.indice) - 12 : semitono(ton.indice)); // cerca de C2
-        for (const v of this.voces) {
-          let s = v.semis;
-          if (v.semis === 12 && ton.calidad !== "mayor") s = 15;   // la décima menor tiñe el colchón
-          v.o.frequency.setTargetAtTime(frec(raiz, s), t, 3);
-        }
-        this._ultimo.indice = ton.indice;
+      const r = SCV.ritmo(est), t = this.ctx.currentTime;
+      if (Math.abs(r.tn - this.r.tn) > 0.01 || r.zona !== this.r.zona) {
+        this.osc[0].detune.setTargetAtTime(-r.cents, t, 3);
+        this.osc[1].detune.setTargetAtTime(r.cents * 0.7, t, 3);
+        this.osc[2].detune.setTargetAtTime(r.cents * 1.6, t, 3);
+        this.filtroZ.frequency.setTargetAtTime(140 + 900 * r.tn * r.tn, t, 2);
+        this.lfo.frequency.setTargetAtTime(0.08 + 2.5 * r.tn * r.tn, t, 2);
+        this.lfoProf.gain.setTargetAtTime(0.04 + 0.12 * r.tn, t, 2);
+        if (Math.abs(r.tn - this.r.tn) > 0.05) this._curva(r.tn);
       }
-      if (Math.abs(tn - this._ultimo.tn) > 0.01) {
-        this.filtro.frequency.setTargetAtTime(240 + 1500 * tn * tn + 200 * tn, t, 2);
-        this.lfoProf.gain.setTargetAtTime(80 + 500 * tn, t, 2);
-        this.lfo.frequency.setTargetAtTime(0.05 + 0.5 * tn, t, 2);
-        this.voces[3].g.gain.setTargetAtTime(tn > 0.3 ? 0.12 * (tn - 0.3) : 0, t, 3);
-        this.viento.gain.setTargetAtTime(0.015 + 0.08 * tn, t, 2);
-        this.vientoF.frequency.setTargetAtTime(400 + 900 * tn, t, 2);
-        this._ultimo.tn = tn;
-      }
+      this.r = r;
     }
 
-    // El acorde de un despertar.
-    acorde(est) {
-      if (!this.activo) return null;
-      const ton = SCV.tonalidad(est);
-      const ctx = this.ctx, t0 = ctx.currentTime + 0.05;
-      const raiz = frec(261.63, semitono(ton.indice) > 6 ? semitono(ton.indice) - 12 : semitono(ton.indice));
-      INTERVALOS[ton.calidad].forEach((s, i) => {
-        const t = t0 + i * 0.14;
-        const gn = ctx.createGain();
-        gn.gain.setValueAtTime(0, t);
-        gn.gain.linearRampToValueAtTime(0.07 / (1 + i * 0.25), t + 1.4);
-        gn.gain.setTargetAtTime(0, t + 2.6, 1.8);
-        for (const [tipo, det] of [["sine", -6], ["triangle", 6]]) {
-          const o = ctx.createOscillator(); o.type = tipo; o.frequency.value = frec(raiz, s); o.detune.value = det;
-          o.connect(gn); o.start(t); o.stop(t + 12);
-        }
-        gn.connect(this.maestro); gn.connect(this.espacio);
-      });
-      return ton;
+    // ---------------------------------------------------------------- piezas sueltas
+    _ruido(t, dur, filtro, frec, q, vol, ataque) {
+      const ctx = this.ctx, s = ctx.createBufferSource(); s.buffer = this.ruido;
+      s.playbackRate.value = 0.8 + Math.random() * 0.4;
+      const f = ctx.createBiquadFilter(); f.type = filtro; f.frequency.value = frec; f.Q.value = q;
+      const gn = ctx.createGain();
+      gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(vol, t + (ataque || 0.002));
+      gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(f).connect(gn).connect(this.maestro);
+      s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
     }
 
-    campana(esRegla) {
+    _golpe(t, de, a, dur, vol) {   // tambor grave: un seno que cae de frecuencia
+      const ctx = this.ctx, o = ctx.createOscillator(), gn = ctx.createGain();
+      o.frequency.setValueAtTime(de, t); o.frequency.exponentialRampToValueAtTime(a, t + dur * 0.8);
+      gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(vol, t + 0.004);
+      gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(gn).connect(this.maestro); o.start(t); o.stop(t + dur + 0.05);
+    }
+
+    clic(t, vol) { this._ruido(t || this.ctx.currentTime, 0.012, "highpass", 2500, 0.7, vol || 0.5); }
+
+    // El pulso, programado un poco por adelantado con el reloj del audio.
+    _programar() {
       if (!this.activo) return;
-      const ahora = this.ctx.currentTime;
-      if (ahora - this._ultimaCampana < 0.6) return;
-      this._ultimaCampana = ahora;
-      const base = frec(523.25, semitono(Math.max(0, this._ultimo.indice)) + (esRegla ? 7 : 12));
-      const gn = this.ctx.createGain();
-      gn.gain.setValueAtTime(0, ahora); gn.gain.linearRampToValueAtTime(0.035, ahora + 0.01);
-      gn.gain.setTargetAtTime(0, ahora + 0.02, 0.7);
-      for (const m of [1, 2.76]) {
-        const o = this.ctx.createOscillator(); o.frequency.value = base * m; o.connect(gn); o.start(ahora); o.stop(ahora + 4);
+      const ctx = this.ctx, hasta = ctx.currentTime + 0.2, r = this.r;
+      while (this._proximoPulso < hasta) {
+        const t = this._proximoPulso, negra = 60 / r.bpm, paso = this._paso++ % 4;
+        // 4 semicorcheas por pulso: el golpe en la primera; el resto aparece con la tensión.
+        if (paso === 0) {
+          this._golpe(t, 95, 38, 0.5, 0.28 + 0.2 * r.tn);
+          this._ruido(t, 0.9 + 0.6 * (1 - r.tn), "lowpass", 400 + 900 * r.tn, 0.5, 0.05, 0.08);   // respiro de ruido
+        } else if (paso === 2 && r.tn > 0.15) {
+          this._ruido(t, 0.05, "bandpass", 3200, 2, 0.05 + 0.12 * r.tn);
+        } else if (r.zona !== "s" && Math.random() < r.tn * 0.7) {
+          this._ruido(t, 0.03, "highpass", 5000, 0.7, 0.04 + 0.06 * r.tn);
+        }
+        if (r.zona === "c" && paso === 3 && Math.random() < 0.5) this._golpe(t, 70, 45, 0.25, 0.18);
+        this._proximoPulso += negra / 4;
       }
-      gn.connect(this.maestro); gn.connect(this.espacio);
+      // Fondo de contador Geiger: clics al azar, más seguidos con más tensión.
+      while (this._proximoClic < hasta) {
+        this.clic(this._proximoClic, 0.08 + 0.12 * r.tn);
+        const tasa = 0.25 + 7 * r.tn * r.tn;    // clics por segundo
+        this._proximoClic += -Math.log(1 - Math.random()) / tasa;
+      }
     }
 
-    muerte() {
+    // ---------------------------------------------------------------- eventos del mundo
+    medicion() {   // medir: un clic seco y fuerte, y la nube que colapsa
       if (!this.activo) return;
-      const t = this.ctx.currentTime, o = this.ctx.createOscillator(), gn = this.ctx.createGain();
-      o.type = "sine"; o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(55, t + 6);
-      gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(0.12, t + 0.5); gn.gain.setTargetAtTime(0, t + 3, 1.5);
-      o.connect(gn); gn.connect(this.maestro); gn.connect(this.espacio); o.start(t); o.stop(t + 10);
+      const t = this.ctx.currentTime + 0.01;
+      this.clic(t, 0.9); this.clic(t + 0.03, 0.5);
+      this._golpe(t, 1800, 300, 0.06, 0.12);
+    }
+
+    lecturaRuidosa() {   // leer u observar: chisporroteo suave
+      if (!this.activo) return;
+      const t = this.ctx.currentTime;
+      for (let i = 0; i < 9; i++) this.clic(t + Math.random() * 1.2, 0.08 + Math.random() * 0.1);
+    }
+
+    despertar() {   // acento: golpe grave y un roce metálico
+      if (!this.activo) return;
+      const t = this.ctx.currentTime + 0.01;
+      this._golpe(t, 140, 45, 0.9, 0.45);
+      this._ruido(t + 0.02, 0.6, "bandpass", 1900, 6, 0.12, 0.01);
+      this.lecturaRuidosa();
+    }
+
+    regla() {   // acento corto, de madera
+      if (!this.activo) return;
+      const t = this.ctx.currentTime + 0.01;
+      this._ruido(t, 0.04, "bandpass", 1200, 8, 0.25);
+      this._golpe(t, 600, 420, 0.05, 0.08);
+    }
+
+    muerte() {   // el pulso se pierde en un golpe largo y ruido que baja
+      if (!this.activo) return;
+      const t = this.ctx.currentTime + 0.01;
+      this._golpe(t, 60, 25, 4, 0.5);
+      this._ruido(t, 5, "lowpass", 300, 0.5, 0.15, 1);
     }
   }
 

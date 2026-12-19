@@ -6,6 +6,7 @@
 //   &velocidad=10              minutos de juego por segundo en una repetición (por defecto 10)
 //   &transmision               para transmitir: sin ayudas ni cursor, el sonido arranca solo
 //   &sonido=0                  sin sonido
+//   &giro=77                   segundos sin tocar la vista antes de que la cámara gire sola
 (function () {
   "use strict";
   const SCV = window.SCV;
@@ -25,7 +26,7 @@
   const sonido = new SCV.Sonido();
   let conSonido = q.get("sonido") !== "0";
   let sonidoListo = false;
-  let acorde = null;
+  const camara = new SCV.Camara(parseFloat(q.get("giro")) || 77);
   let ultimaActualizacionSonido = 0;
 
   // ---------------------------------------------------------------- tamaño
@@ -106,12 +107,11 @@
 
   function sonarEventos(desde, hasta) {
     if (!sonidoListo || !partida || hasta <= desde || hasta - desde > 180) return;
-    for (const d of partida.entre(partida.despertares, desde, hasta)) {
-      const ton = sonido.acorde(partida.estEn(d.tick + 5));   // +5: el estado ya con el cambio que lo despertó
-      if (ton) acorde = { t: performance.now() / 1000, indice: ton.indice };
-    }
-    const acc = partida.entre(partida.acciones, desde, hasta);
-    if (acc.length) sonido.campana(String(acc[acc.length - 1].origen).startsWith("regla"));
+    if (partida.entre(partida.despertares, desde, hasta).length) sonido.despertar();
+    const lect = partida.entre(partida.lecturas, desde, hasta);
+    if (lect.some((l) => l.tipo === "medir")) sonido.medicion();
+    else if (lect.length) sonido.lecturaRuidosa();
+    if (partida.entre(partida.acciones, desde, hasta).length) sonido.regla();
     if (partida.entre(partida.eventos, desde, hasta).some((e) => e.tipo === "muerte")) sonido.muerte();
   }
 
@@ -126,8 +126,39 @@
     else if (e.key === "m") { if (!sonidoListo) { conSonido = true; activarSonido(); } else avisar(sonido.alternarSilencio() ? "sin sonido" : "con sonido"); }
     else if (e.key === "f") { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); }
   });
+  // Cámara: arrastrar gira alrededor del eje central, la rueda acerca, doble clic vuelve.
+  const enLienzo = (e) => {
+    const caja = lienzo.getBoundingClientRect();
+    return [((e.clientX - caja.left) / caja.width) * SCV.W, ((e.clientY - caja.top) / caja.height) * SCV.H];
+  };
+  const enMundo = ([x, y]) => { const m = SCV.MUNDO_3D; return x >= m.x && x <= m.x + m.ancho && y >= m.y && y <= m.y + m.alto; };
+  let arrastre = null, movido = 0;
+  lienzo.addEventListener("pointerdown", (e) => {
+    const p = enLienzo(e);
+    movido = 0;
+    if (!enMundo(p)) return;
+    arrastre = p; lienzo.setPointerCapture(e.pointerId);
+  });
+  lienzo.addEventListener("pointermove", (e) => {
+    if (!arrastre) return;
+    const p = enLienzo(e);
+    camara.girar(p[0] - arrastre[0], p[1] - arrastre[1], performance.now() / 1000);
+    movido += Math.abs(p[0] - arrastre[0]) + Math.abs(p[1] - arrastre[1]);
+    arrastre = p;
+  });
+  const soltar = () => { arrastre = null; };
+  lienzo.addEventListener("pointerup", soltar);
+  lienzo.addEventListener("pointercancel", soltar);
+  lienzo.addEventListener("wheel", (e) => {
+    if (!enMundo(enLienzo(e))) return;
+    e.preventDefault();
+    camara.acercar(Math.exp(-e.deltaY * 0.0015), performance.now() / 1000);
+  }, { passive: false });
+  lienzo.addEventListener("dblclick", (e) => { if (enMundo(enLienzo(e))) camara.reiniciar(performance.now() / 1000); });
+
   lienzo.addEventListener("click", (e) => {
     activarSonido();
+    if (movido > 4) return;   // fue un arrastre de la cámara
     if (!partida) { entrada.click(); return; }
     if (vivo) return;
     const caja = lienzo.getBoundingClientRect();
@@ -175,11 +206,13 @@
     let ayuda = "";
     if (!TRANSMISION && partida) {
       const son = !conSonido ? "" : sonidoListo ? "m: silencio · " : "clic o una tecla: sonido · ";
-      ayuda = vivo ? `${son}f: pantalla completa`
-        : `${pausa ? "❚❚" : "▶"} ×${velocidad} min de juego por segundo · espacio: pausa · ← →: velocidad · ${son}clic en la tensión: saltar · inicio: volver a empezar`;
+      const cam = "arrastrar: girar · rueda: acercar · doble clic: vista inicial";
+      ayuda = vivo ? `${cam} · ${son}f: pantalla completa`
+        : `${pausa ? "❚❚" : "▶"} ×${velocidad} min/s · espacio: pausa · ← →: velocidad · ${cam} · ${son}clic en la tensión: saltar`;
     }
     SCV.dibujar(ctx, partida, tick, {
-      ahora: ahoraMs / 1000, vivo, sonido: sonidoListo && !sonido.silencio, acorde, ayuda, mensaje,
+      ahora: ahoraMs / 1000, vivo, sonido: sonidoListo && !sonido.silencio, ayuda, mensaje,
+      camara: camara.actualizar(ahoraMs / 1000),
     });
     requestAnimationFrame(cuadro);
   }

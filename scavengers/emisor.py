@@ -17,6 +17,8 @@ vivo. Tipos de línea (campo ``t``):
 - ``pensando``: el agente empezó a pensar (solo en el mundo perpetuo, donde el
   mundo no lo espera).
 - ``despertar``: el agente se despertó: motivos, lo que vio y lo que hizo.
+- ``lectura``: el agente miró algo: ``medir`` (exacto, cuesta tokens), ``leer``
+  (un sector con ruido) u ``observar`` (la conducta en otra ventana).
 - ``regla``: las reglas activas cambiaron.
 - ``fin``: el resultado de la partida.
 
@@ -194,6 +196,13 @@ class Emisor:
             "usd": round(p.dolares, 4),
         })
         self._reglas(p)
+
+    def lectura(self, p: "Partida", tipo: str, sector=None) -> None:
+        """Una lectura del agente: ``medir`` (exacta, cuesta tokens), ``leer`` (con ruido) u ``observar``."""
+        linea = {"t": "lectura", "tick": p.sim.tick, "tipo": tipo}
+        if sector is not None:
+            linea["sector"] = [int(sector[0]), int(sector[1])]
+        self.escribir(linea)
 
     def pensando(self, p: "Partida", obs) -> None:
         """El agente empezó a pensar (mundo perpetuo: el mundo sigue mientras tanto)."""

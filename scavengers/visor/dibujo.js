@@ -1,4 +1,5 @@
 // SCAVENGERS · visor: dibuja un cuadro de 1920×1080 en un canvas 2D.
+// El mundo en sí (vista isométrica) está en escena.js; acá van los paneles.
 // dibujar(ctx, partida, tick, vista) no guarda estado: el mismo tick da el mismo cuadro
 // (salvo las animaciones que usan vista.ahora, en segundos reales).
 (function (g) {
@@ -8,22 +9,20 @@
   const W = 1920, H = 1080;
   const MONO = '"DejaVu Sans Mono", "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace';
 
+  const P = SCV.PALETA;
   const C = {
-    texto: "#e9e6dc", tenue: "#8d8a82", muy: "#4b4945", linea: "#1d1c1a", fondoBarra: "#151514",
-    amarillo: "#ffd84a", rosa: "#ff5fa2", cian: "#5fe1ff", verde: "#6ff0b4", violeta: "#a48cff",
-    naranja: "#ff8a3d", rojo: "#ff4b5c", blanco: "#ffffff", regla: "#7dffcf",
+    texto: P.texto, tenue: P.tenue, muy: P.muy, linea: P.linea, fondoBarra: P.fondoBarra,
+    claro: "#ffe2b8", rosa: P.rosa, bien: P.azul, menta: P.menta, comida: P.comida, violeta: P.violeta,
+    naranja: P.naranja, rojo: P.rojo, ambar: P.ambar, blanco: P.blanco, regla: P.regla, desecho: P.desecho,
   };
-  const ZONA = { s: C.cian, r: "#ffb547", c: C.rojo };
+  const ZONA = SCV.ZONA_COLOR;
   const NOMBRE_ZONA = { s: "seguro", r: "riesgo", c: "colapso" };
   const NIVEL = { s: 0, r: 1, c: 2 };
 
   const MUNDO = { x: 64, y: 138, lado: 856 };
   const DER = { x: 1000, ancho: 856 };
 
-  const COLOR_MODO = {
-    avanzar: C.amarillo, girar: C.rosa, escapar: C.naranja, pausa: C.cian,
-    dormir: C.violeta, dormir_estres: C.rosa, muerta: C.tenue,
-  };
+  const COLOR_MODO = SCV.COLOR_MODO;
   const NOMBRE_MODO = {
     avanzar: "avanza", girar: "gira", escapar: "escapa", pausa: "en pausa",
     dormir: "duerme", dormir_estres: "duerme por estrés", muerta: "sin criatura",
@@ -36,11 +35,6 @@
     ola_de_calor: "OLA DE CALOR", plaga: "PLAGA", evaporacion: "EVAPORACIÓN", contaminacion: "CONTAMINACIÓN",
   };
 
-  // ---------------------------------------------------------------- tonalidad (compartida con sonido.js)
-  const QUINTAS = ["C", "G", "D", "A", "E", "B", "F♯", "D♭", "A♭", "E♭", "B♭", "F"];
-  // Cada zona del mundo tiene su tonalidad, cada vez más lejos de C en el círculo de quintas.
-  const TONO_ZONA = { s: { i: 0, calidad: "mayor" }, r: { i: 3, calidad: "menor" }, c: { i: 6, calidad: "disminuido" } };
-
   function peorZona(est) {
     if (!est || !est.z) return "s";
     let peor = "s";
@@ -49,11 +43,12 @@
     return peor;
   }
 
-  function tonalidad(est) {
+  // Ritmo y desafinación del sonido (compartido con sonido.js, que lo toca, y con el panel, que lo muestra).
+  function ritmo(est) {
+    const tn = est ? Math.min(1, Math.max(0, est.D / 0.3)) : 0;
     const z = peorZona(est);
-    const t = TONO_ZONA[z];
-    const sufijo = t.calidad === "mayor" ? "" : t.calidad === "menor" ? "m" : "°";
-    return { zona: z, indice: t.i, nombre: QUINTAS[t.i] + sufijo, calidad: t.calidad };
+    const extra = z === "c" ? 18 : z === "r" ? 8 : 0;
+    return { tn, zona: z, bpm: Math.round(32 + 70 * tn + extra), cents: Math.round(3 + 55 * tn * tn + extra) };
   }
 
   // ---------------------------------------------------------------- utilidades
@@ -120,227 +115,6 @@
     ctx.closePath();
   }
 
-  function glifo(ctx, modo, x, y, r, rumbo, ahora, brillo) {
-    const color = COLOR_MODO[modo] || C.amarillo;
-    ctx.save();
-    if (brillo) { ctx.shadowColor = color; ctx.shadowBlur = brillo; }
-    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2.2;
-    const giro = rumbo === null || rumbo === undefined ? -Math.PI / 2 : rumbo;
-    switch (modo) {
-      case "avanzar":
-        poligono(ctx, x, y, r, 3, giro); ctx.fill(); break;
-      case "escapar":
-        poligono(ctx, x, y, r * 1.25, 3, giro); ctx.stroke();
-        poligono(ctx, x, y, r * 0.55, 3, giro); ctx.fill(); break;
-      case "girar": {
-        const a = ahora * 3;
-        ctx.beginPath();
-        for (let i = 0; i < 2; i++) {
-          const b = a + (i * Math.PI) / 2;
-          ctx.moveTo(x - r * Math.cos(b), y - r * Math.sin(b)); ctx.lineTo(x + r * Math.cos(b), y + r * Math.sin(b));
-        }
-        ctx.lineWidth = 3; ctx.stroke(); break;
-      }
-      case "pausa":
-        ctx.beginPath(); ctx.arc(x, y, r * 0.8, 0, 2 * Math.PI); ctx.stroke();
-        ctx.beginPath(); ctx.arc(x, y, 2, 0, 2 * Math.PI); ctx.fill(); break;
-      case "dormir": {
-        const s = 1 + 0.08 * Math.sin(ahora * 1.2);
-        poligono(ctx, x, y, r * s, 5, -Math.PI / 2); ctx.stroke(); break;
-      }
-      case "dormir_estres": {
-        const dx = Math.sin(ahora * 23) * 1.2, dy = Math.cos(ahora * 19) * 1.2;
-        poligono(ctx, x + dx, y + dy, r, 5, -Math.PI / 2); ctx.stroke();
-        poligono(ctx, x + dx, y + dy, r * 0.45, 5, -Math.PI / 2); ctx.fill(); break;
-      }
-      default: // muerta: una cruz apagada
-        ctx.globalAlpha = 0.6;
-        ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x, y + r); ctx.moveTo(x - r * 0.6, y - r * 0.3);
-        ctx.lineTo(x + r * 0.6, y - r * 0.3); ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  // ---------------------------------------------------------------- la placa
-  const JITTER = new Float32Array(4096);
-  { let s = 12345; for (let i = 0; i < JITTER.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; JITTER[i] = s / 0x7fffffff; } }
-  function celdaPx(partida) { return MUNDO.lado / partida.lado; }
-  function aPx(partida, x, y) { const c = celdaPx(partida); return [MUNDO.x + x * c, MUNDO.y + y * c]; }
-
-  function valorCampo(campo, nombre, i) {
-    if (!campo) return 0;
-    if (campo.a) return campo.a[nombre][i] + (campo.b[nombre][i] - campo.a[nombre][i]) * campo.f;
-    return campo[nombre][i];
-  }
-
-  function zonaSector(campo, n, s, sx, sy) {
-    let des = 0, sal = 0;
-    for (let y = sy * s; y < (sy + 1) * s; y++)
-      for (let x = sx * s; x < (sx + 1) * s; x++) {
-        const i = y * n + x;
-        des += valorCampo(campo, "desechos", i); sal += valorCampo(campo, "sal", i);
-      }
-    des /= s * s; sal /= s * s;
-    let z = "s";
-    if (des > 0.6 || sal < 0.15 || sal > 0.8) z = "c";
-    else if (des > 0.3 || sal < 0.3 || sal > 0.6) z = "r";
-    return z;
-  }
-
-  function dibujarPlaca(ctx, partida, tick, est, vista) {
-    const n = partida.lado, c = celdaPx(partida);
-    const s = (partida.inicio && partida.inicio.lado_sector) || 8, k = n / s;
-    const campo = partida.campoEn(tick);
-    const ahora = vista.ahora || 0;
-
-    // Campos de color por sector, según su propia zona.
-    for (let sy = 0; sy < k; sy++)
-      for (let sx = 0; sx < k; sx++) {
-        const z = campo ? zonaSector(campo, n, s, sx, sy) : "s";
-        const pulso = z === "s" ? 1 : 0.75 + 0.25 * Math.sin(ahora * 1.6 + sx + sy);
-        const a = { s: 0.035, r: 0.11, c: 0.17 }[z] * pulso;
-        const x0 = MUNDO.x + sx * s * c + 3, y0 = MUNDO.y + sy * s * c + 3, lado = s * c - 6;
-        const gr = ctx.createRadialGradient(x0 + lado / 2, y0 + lado / 2, 0, x0 + lado / 2, y0 + lado / 2, lado * 0.75);
-        gr.addColorStop(0, rgba(ZONA[z], a * 1.4)); gr.addColorStop(1, rgba(ZONA[z], a * 0.35));
-        ctx.fillStyle = gr; ctx.fillRect(x0, y0, lado, lado);
-      }
-
-    // Retícula de puntos.
-    ctx.fillStyle = "#262522";
-    for (let y = 0; y <= n; y += 2) for (let x = 0; x <= n; x += 2) ctx.fillRect(MUNDO.x + x * c - 0.5, MUNDO.y + y * c - 0.5, 1, 1);
-
-    if (campo) {
-      for (let y = 0; y < n; y++)
-        for (let x = 0; x < n; x++) {
-          const i = y * n + x, cx = MUNDO.x + (x + 0.5) * c, cy = MUNDO.y + (y + 0.5) * c;
-          const sal = valorCampo(campo, "sal", i);
-          if (sal > 0.5) { ctx.fillStyle = rgba("#4f6dff", (sal - 0.5) * 0.45); ctx.fillRect(cx - c / 2, cy - c / 2, c, c); }
-          const com = valorCampo(campo, "comida", i);
-          if (com > 0.015) {
-            // Cada celda tiene su pequeño corrimiento fijo, para que no parezca una matriz de LEDs.
-            const jx = (JITTER[i] - 0.5) * c * 0.5, jy = (JITTER[(i * 7 + 3) % JITTER.length] - 0.5) * c * 0.5;
-            ctx.fillStyle = rgba(C.verde, 0.1 + 0.75 * com * com + 0.15 * com);
-            ctx.beginPath(); ctx.arc(cx + jx, cy + jy, 0.9 + 5 * com, 0, 2 * Math.PI); ctx.fill();
-          }
-          const des = valorCampo(campo, "desechos", i);
-          if (des > 0.05) {
-            const r = 2 + 7 * des;
-            ctx.strokeStyle = rgba("#d678aa", 0.35 + 0.6 * des); ctx.lineWidth = 1.5;
-            ctx.beginPath(); ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r);
-            ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); ctx.stroke();
-          }
-        }
-    }
-
-    // Noche, calor y frío sobre toda la placa.
-    if (est) {
-      const noche = 1 - acotar(est.luz, 0, 1);
-      if (noche > 0) { ctx.fillStyle = `rgba(2,3,20,${(0.38 * noche).toFixed(3)})`; ctx.fillRect(MUNDO.x, MUNDO.y, MUNDO.lado, MUNDO.lado); }
-      const t = est.ind.temperatura;
-      if (t > 22) {
-        const gr = ctx.createRadialGradient(MUNDO.x + MUNDO.lado / 2, MUNDO.y + MUNDO.lado / 2, MUNDO.lado * 0.2,
-          MUNDO.x + MUNDO.lado / 2, MUNDO.y + MUNDO.lado / 2, MUNDO.lado * 0.75);
-        const a = acotar((t - 22) / 6, 0, 1) * 0.3;
-        gr.addColorStop(0, rgba(C.naranja, a * 0.3)); gr.addColorStop(1, rgba(C.rojo, a));
-        ctx.fillStyle = gr; ctx.fillRect(MUNDO.x, MUNDO.y, MUNDO.lado, MUNDO.lado);
-      } else if (t < 18) {
-        ctx.fillStyle = rgba("#5f9dff", acotar((18 - t) / 5, 0, 1) * 0.18); ctx.fillRect(MUNDO.x, MUNDO.y, MUNDO.lado, MUNDO.lado);
-      }
-    }
-
-    // Marco y sectores.
-    ctx.strokeStyle = C.linea; ctx.lineWidth = 1;
-    for (let i = 1; i < k; i++) {
-      ctx.beginPath(); ctx.moveTo(MUNDO.x + i * s * c, MUNDO.y); ctx.lineTo(MUNDO.x + i * s * c, MUNDO.y + MUNDO.lado);
-      ctx.moveTo(MUNDO.x, MUNDO.y + i * s * c); ctx.lineTo(MUNDO.x + MUNDO.lado, MUNDO.y + i * s * c); ctx.stroke();
-    }
-    ctx.strokeStyle = "#2c2a27"; ctx.strokeRect(MUNDO.x - 0.5, MUNDO.y - 0.5, MUNDO.lado + 1, MUNDO.lado + 1);
-  }
-
-  function dibujarCriatura(ctx, partida, tick, est, vista) {
-    if (!partida.tieneMovimiento()) return;
-    const ESTELA = 420, PASO = 3;
-    const desde = Math.max(partida.t0, Math.floor(tick) - ESTELA);
-    for (let t = Math.floor(tick) - ((Math.floor(tick) - desde) % PASO); t >= desde; t -= PASO) {
-      const p = partida.pos(t);
-      if (!p || p.codigo === "x") continue;
-      const f = 1 - (tick - t) / ESTELA;
-      const [px, py] = aPx(partida, p.x, p.y);
-      ctx.fillStyle = rgba(COLOR_MODO[p.modo] || C.amarillo, 0.85 * f * f);
-      ctx.beginPath(); ctx.arc(px, py, 1.2 + 1.3 * f, 0, 2 * Math.PI); ctx.fill();
-    }
-    const p = partida.pos(tick);
-    if (!p) return;
-    const [px, py] = aPx(partida, p.x, p.y);
-    const modo = est && est.viva === false ? "muerta" : p.modo;
-    // Halo.
-    if (modo !== "muerta") {
-      const gr = ctx.createRadialGradient(px, py, 0, px, py, 46);
-      gr.addColorStop(0, rgba(COLOR_MODO[modo], 0.28)); gr.addColorStop(1, rgba(COLOR_MODO[modo], 0));
-      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(px, py, 46, 0, 2 * Math.PI); ctx.fill();
-    }
-    glifo(ctx, modo, px, py, 12, partida.rumbo(tick), vista.ahora || 0, 26);
-  }
-
-  // Anillos de despertar y pulsos de las acciones (del agente o de sus reglas).
-  function dibujarSenales(ctx, partida, tick, vista) {
-    const VIDA_D = 150;
-    for (const d of partida.entre(partida.despertares, tick - VIDA_D, tick)) {
-      const edad = tick - d.tick;
-      const p = partida.pos(d.tick);
-      if (!p) continue;
-      const [px, py] = aPx(partida, p.x, p.y);
-      for (let i = 0; i < 3; i++) {
-        const e = edad - i * 18;
-        if (e < 0) continue;
-        const f = 1 - e / VIDA_D;
-        ctx.strokeStyle = rgba(C.blanco, 0.75 * f * f); ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(px, py, 18 + e * 1.9, 0, 2 * Math.PI); ctx.stroke();
-      }
-      if (edad < 70) {
-        const izq = px + 150 > MUNDO.x + MUNDO.lado;
-        texto(ctx, "DESPIERTA", px + (izq ? -24 : 24), py - 22,
-          { tam: 13, color: C.blanco, espacio: 3, alfa: 1 - edad / 70, alinear: izq ? "right" : "left" });
-      }
-      // Un destello en el marco de la placa.
-      const f = acotar(1 - edad / 40, 0, 1);
-      if (f > 0) { ctx.strokeStyle = rgba(C.blanco, 0.35 * f); ctx.lineWidth = 2; ctx.strokeRect(MUNDO.x - 4, MUNDO.y - 4, MUNDO.lado + 8, MUNDO.lado + 8); }
-    }
-
-    const VIDA_A = 80;
-    const c = celdaPx(partida), s = (partida.inicio && partida.inicio.lado_sector) || 8;
-    for (const a of partida.entre(partida.acciones, tick - VIDA_A, tick)) {
-      const edad = tick - a.tick, f = 1 - edad / VIDA_A;
-      const esRegla = String(a.origen || "").startsWith("regla");
-      const color = esRegla ? C.regla : C.blanco;
-      const etiqueta = (esRegla ? a.origen.replace(/regla\s*/, "regla #") : "agente") + " · " + (NOMBRE_ACCION[a.accion] || a.accion);
-      ctx.lineWidth = 2;
-      if (a.sector) {
-        const crece = edad * 0.25;
-        const x0 = MUNDO.x + a.sector[0] * s * c - crece, y0 = MUNDO.y + a.sector[1] * s * c - crece;
-        ctx.strokeStyle = rgba(color, 0.8 * f); ctx.strokeRect(x0 + 2, y0 + 2, s * c - 4 + 2 * crece, s * c - 4 + 2 * crece);
-        texto(ctx, etiqueta, x0 + 10, y0 + 22, { tam: 12, color, espacio: 1, alfa: f });
-      } else if (a.x !== undefined) {
-        const [px, py] = aPx(partida, a.x + 0.5, a.y + 0.5);
-        ctx.strokeStyle = rgba(color, 0.8 * f);
-        ctx.beginPath(); ctx.arc(px, py, 8 + edad * 0.6, 0, 2 * Math.PI); ctx.stroke();
-        const izq = px + 180 > MUNDO.x + MUNDO.lado;
-        texto(ctx, etiqueta, px + (izq ? -14 : 14), py + 4, { tam: 12, color, espacio: 1, alfa: f, alinear: izq ? "right" : "left" });
-      } else {
-        // Temperatura o luz: toda la placa.
-        let tono = color;
-        if (a.accion === "ajustar_temperatura") tono = (a.delta || 0) < 0 ? "#6fb6ff" : C.naranja;
-        ctx.strokeStyle = rgba(tono, 0.7 * f); ctx.lineWidth = 3;
-        const e = edad * 0.15;
-        ctx.strokeRect(MUNDO.x - 8 - e, MUNDO.y - 8 - e, MUNDO.lado + 16 + 2 * e, MUNDO.lado + 16 + 2 * e);
-        const detalle = a.accion === "ajustar_temperatura" && a.delta !== undefined
-          ? `${a.delta > 0 ? "+" : ""}${num(a.delta, 1)} °C` : a.modo || "";
-        texto(ctx, `${etiqueta} ${detalle}`, MUNDO.x + MUNDO.lado - 12, MUNDO.y + MUNDO.lado - 16,
-          { tam: 13, color: tono, alinear: "right", espacio: 1, alfa: f });
-      }
-    }
-  }
-
   function perturbacionActiva(partida, tick) {
     const evs = partida.entre(partida.eventos, tick - 4 * 1440, tick).filter((e) => e.tipo === "perturbacion");
     for (let i = evs.length - 1; i >= 0; i--) {
@@ -395,9 +169,9 @@
     fila(ctx, y, "LUZ", luz, est.z.luz, i.luz / 48, [0, 0.5], x, ancho); y += paso;
     texto(ctx, "ACTIVIDAD", x, y, { tam: 13, color: C.tenue, espacio: 2 });
     texto(ctx, `${Math.round(est.act * 100)} % · ${Math.round(est.giros_h)} giros/h`, x + ancho, y, { tam: 17, alinear: "right" });
-    barra(ctx, x, y + 12, ancho, est.act, { color: C.amarillo }); y += paso;
+    barra(ctx, x, y + 12, ancho, est.act, { color: C.claro }); y += paso;
     const tn = acotar(est.D / 0.3, 0, 1);
-    const colorT = tn < 0.25 ? C.cian : tn < 0.6 ? "#ffb547" : C.rojo;
+    const colorT = tn < 0.25 ? C.bien : tn < 0.6 ? C.ambar : C.rojo;
     texto(ctx, "TENSIÓN", x, y, { tam: 13, color: C.tenue, espacio: 2 });
     texto(ctx, num(est.D, 3), x + ancho, y, { tam: 17, alinear: "right", color: colorT });
     barra(ctx, x, y + 12, ancho, tn, { color: colorT });
@@ -410,7 +184,7 @@
     if (!est) return;
     const p = partida.pos(tick);
     const modo = est.viva === false ? "muerta" : (p ? p.modo : est.modo);
-    glifo(ctx, modo, x + 14, 112, 11, null, vista.ahora || 0, 14);
+    SCV.orbital(ctx, modo, x + 14, 112, 10, vista.ahora || 0, 14);
     texto(ctx, NOMBRE_MODO[modo] || modo, x + 40, 119, { tam: 24, color: COLOR_MODO[modo] || C.texto });
     texto(ctx, `generación ${est.gen}`, x + ancho, 119, { tam: 14, color: C.tenue, alinear: "right" });
     const id = partida.inicio.ideales || {};
@@ -419,7 +193,7 @@
     for (const [nombre, k] of filas) {
       const v = est.oc[k];
       const lejos = k === "salud" ? 1 - v : Math.abs(v - id[k]) / 0.4;
-      const color = est.viva === false ? C.muy : lejos < 0.25 ? C.cian : lejos < 0.6 ? "#ffb547" : C.rojo;
+      const color = est.viva === false ? C.muy : lejos < 0.25 ? C.bien : lejos < 0.6 ? C.ambar : C.rojo;
       texto(ctx, nombre, x, y, { tam: 13, color: C.tenue, espacio: 2 });
       texto(ctx, num(v, 2), x + ancho, y, { tam: 16, alinear: "right" });
       barra(ctx, x, y + 11, ancho, v, { color, ideal: k === "salud" ? undefined : id[k] });
@@ -427,35 +201,59 @@
     }
   }
 
-  function dibujarQuintas(ctx, est, vista) {
-    const cx = 1700, cy = 538, r1 = 62, r2 = 104;
-    const t = tonalidad(est);
-    const ahora = vista.ahora || 0;
-    const flash = vista.acorde ? acotar(1 - (ahora - vista.acorde.t) / 7, 0, 1) : 0;
-    for (let i = 0; i < 12; i++) {
-      const a0 = -Math.PI / 2 + (i - 0.5) * (Math.PI / 6) + 0.03, a1 = a0 + Math.PI / 6 - 0.06;
-      ctx.beginPath(); ctx.arc(cx, cy, r2, a0, a1); ctx.arc(cx, cy, r1, a1, a0, true); ctx.closePath();
-      const actual = i === t.indice;
-      const esAcorde = vista.acorde && vista.acorde.indice === i && flash > 0;
-      if (actual || esAcorde) {
-        ctx.save();
-        const color = ZONA[t.zona];
-        if (esAcorde) { ctx.shadowColor = color; ctx.shadowBlur = 30 * flash; }
-        ctx.fillStyle = rgba(color, 0.22 + 0.55 * flash); ctx.fill(); ctx.restore();
+  // Lo que suena, a la vista: el pulso, la desafinación y un detector con las lecturas del agente.
+  function dibujarPulso(ctx, partida, tick, est, vista) {
+    const x = 1456, ancho = 400, ahora = vista.ahora || 0;
+    titulo(ctx, "pulso y medición", x, 400);
+    texto(ctx, vista.sonido ? "sonido: sí" : "sonido: no", x + ancho, 400, { tam: 12, color: C.muy, alinear: "right" });
+    const r = ritmo(est);
+    const color = ZONA[r.zona];
+    // Un punto que late al tempo del sonido.
+    const fase = (ahora * r.bpm / 60) % 1, latido = Math.exp(-fase * 6);
+    ctx.fillStyle = rgba(color, 0.25 + 0.75 * latido);
+    ctx.beginPath(); ctx.arc(x + 12, 442, 5 + 5 * latido, 0, 2 * Math.PI); ctx.fill();
+    texto(ctx, String(r.bpm), x + 34, 452, { tam: 30, color });
+    texto(ctx, "pulsos/min", x + 34 + (r.bpm > 99 ? 58 : 40), 452, { tam: 12, color: C.tenue });
+    texto(ctx, `${r.cents}`, x + 260, 452, { tam: 30, color: C.texto });
+    texto(ctx, "cents", x + 260 + (r.cents > 9 ? 40 : 22), 452, { tam: 12, color: C.tenue });
+    texto(ctx, "tempo", x + 34, 472, { tam: 11, color: C.muy, espacio: 2 });
+    texto(ctx, "desafinación", x + 260, 472, { tam: 11, color: C.muy, espacio: 2 });
+
+    // Detector: las últimas 12 h. Cada lectura del agente es un golpe: medir (exacta) alto,
+    // las de ruido y los despertares medianos, las reglas cortos.
+    const VENT = 12 * 60, y0 = 600, alto = 90, desde = tick - VENT;
+    titulo(ctx, "detector · últimas 12 h", x, 506);
+    ctx.fillStyle = "#1a1926"; ctx.fillRect(x, y0, ancho, 1);
+    const X = (t) => x + ((t - desde) / VENT) * ancho;
+    // El fondo "radiactivo": clics que se hacen más densos con la tensión (fijos por tick, no al azar).
+    for (const e of partida.entre(partida.est, desde, tick)) {
+      const t = SCV.ritmo(e).tn, n = Math.floor(AZAR_D((e.tick * 7) % 997) * (1 + 4 * t));
+      for (let i = 0; i < n; i++) {
+        const h = 4 + 18 * AZAR_D((e.tick + i * 31) % 997) * (0.3 + t);
+        ctx.fillStyle = rgba(ZONA[peorZona(e)], 0.35);
+        ctx.fillRect(X(e.tick + i), y0 - h, 1, h);
       }
-      ctx.strokeStyle = actual ? rgba(ZONA[t.zona], 0.9) : "#2b2a27"; ctx.lineWidth = 1.2; ctx.stroke();
-      const am = -Math.PI / 2 + i * (Math.PI / 6);
-      texto(ctx, QUINTAS[i], cx + (r2 + 20) * Math.cos(am), cy + (r2 + 20) * Math.sin(am) + 5,
-        { tam: 14, alinear: "center", color: actual ? C.texto : C.muy });
     }
-    // Las notas del acorde, como puntos que brillan en el anillo interior.
-    texto(ctx, t.nombre, cx, cy + 4, { tam: 30, alinear: "center", color: ZONA[t.zona] });
-    texto(ctx, "tonalidad", cx, cy + 26, { tam: 11, alinear: "center", color: C.tenue, espacio: 2 });
-    titulo(ctx, "quintas", 1456, 400);
-    texto(ctx, "cada despertar", 1456, 424, { tam: 12, color: C.muy });
-    texto(ctx, "suena un acorde", 1456, 442, { tam: 12, color: C.muy });
-    texto(ctx, vista.sonido ? "sonido: sí" : "sonido: no", 1456, 680, { tam: 12, color: C.muy });
+    const golpe = (t, h, color, ancho2) => { ctx.fillStyle = color; ctx.fillRect(X(t) - ancho2 / 2, y0 - h, ancho2, h); };
+    for (const a of partida.entre(partida.acciones, desde, tick))
+      golpe(a.tick, 22, String(a.origen).startsWith("regla") ? C.regla : C.blanco, 2);
+    for (const d of partida.entre(partida.despertares, desde, tick)) golpe(d.tick, 48, C.blanco, 2);
+    for (const l of partida.entre(partida.lecturas, desde, tick))
+      golpe(l.tick, l.tipo === "medir" ? alto : 34, l.tipo === "medir" ? C.claro : C.violeta, l.tipo === "medir" ? 3 : 1.5);
+    ctx.fillStyle = C.texto; ctx.fillRect(x + ancho - 1, y0 - alto, 2, alto + 6);
+    const leyenda = [["medir", C.claro], ["leer", C.violeta], ["despierta", C.blanco], ["regla", C.regla]];
+    let lx = x;
+    for (const [nombre, col] of leyenda) {
+      ctx.fillStyle = col; ctx.fillRect(lx, y0 + 12, 8, 2);
+      texto(ctx, nombre, lx + 13, y0 + 18, { tam: 11, color: C.tenue });
+      fuente(ctx, 11); lx += 32 + ctx.measureText(nombre).width;
+    }
+    const inc = SCV.incertidumbre(partida, tick);
+    texto(ctx, `la última ${inc.exacta ? "medición exacta" : "observación"} fue ${haceTexto(inc.desde)}`, x, 660,
+      { tam: 12, color: C.tenue });
   }
+
+  const AZAR_D = (() => { const a = new Float32Array(997); let s = 3; for (let i = 0; i < a.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; a[i] = s / 0x7fffffff; } return (i) => a[i]; })();
 
   function accionTexto(a) {
     const n = NOMBRE_ACCION[a.accion] || a.accion;
@@ -540,11 +338,11 @@
       for (const p of puntos) ctx.lineTo(X(p.tick), Y(p.D));
       ctx.lineTo(X(puntos[puntos.length - 1].tick), y0 + alto); ctx.closePath();
       const gr = ctx.createLinearGradient(0, y0, 0, y0 + alto);
-      gr.addColorStop(0, rgba(C.rojo, 0.35)); gr.addColorStop(0.5, rgba("#ffb547", 0.18)); gr.addColorStop(1, rgba(C.cian, 0.05));
+      gr.addColorStop(0, rgba(C.rojo, 0.35)); gr.addColorStop(0.5, rgba(C.ambar, 0.18)); gr.addColorStop(1, rgba(C.bien, 0.05));
       ctx.fillStyle = gr; ctx.fill();
       ctx.beginPath();
       puntos.forEach((p, i) => (i ? ctx.lineTo(X(p.tick), Y(p.D)) : ctx.moveTo(X(p.tick), Y(p.D))));
-      ctx.strokeStyle = C.cian; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.strokeStyle = C.bien; ctx.lineWidth = 1.6; ctx.stroke();
       // Franja de zonas.
       for (let i = 0; i < puntos.length - 1; i++) {
         ctx.fillStyle = rgba(ZONA[peorZona(puntos[i])], 0.8);
@@ -575,8 +373,8 @@
       return { h, tipo: regla ? e.origen.replace(/regla\s*/, "REGLA #").toUpperCase() : "AGENTE", color: regla ? C.regla : C.blanco, txt: accionTexto(e) };
     }
     const tipos = {
-      perturbacion: ["PERTURBACIÓN", C.naranja], cambio_de_zona: ["ZONA", "#ffb547"], muerte: ["MUERTE", C.rojo],
-      reaparicion: ["NACE", C.verde],
+      perturbacion: ["PERTURBACIÓN", C.naranja], cambio_de_zona: ["ZONA", C.ambar], muerte: ["MUERTE", C.rojo],
+      reaparicion: ["NACE", C.comida],
     };
     const [tipo, color] = tipos[e.tipo] || [e.tipo.toUpperCase(), C.tenue];
     let txt = e.detalle;
@@ -633,7 +431,7 @@
     const de_dia = est ? est.luz > 0.5 : true;
     texto(ctx, `DÍA ${h.dia}`, MUNDO.x + MUNDO.lado - 120, 108, { tam: 34, alinear: "right" });
     texto(ctx, `${String(h.hh).padStart(2, "0")}:${String(h.mm).padStart(2, "0")}`, MUNDO.x + MUNDO.lado, 108,
-      { tam: 34, alinear: "right", color: de_dia ? C.amarillo : C.violeta });
+      { tam: 34, alinear: "right", color: de_dia ? C.claro : C.violeta });
     const pert = perturbacionActiva(partida, tick);
     if (pert) {
       const a = 0.65 + 0.35 * Math.sin((vista.ahora || 0) * 3);
@@ -650,15 +448,15 @@
     const y = 1030;
     let x = MUNDO.x;
     for (const m of ["avanzar", "girar", "escapar", "pausa", "dormir"]) {
-      glifo(ctx, m, x + 8, y - 5, 7, -Math.PI / 2, 0.4, 0);
-      texto(ctx, NOMBRE_MODO[m], x + 22, y, { tam: 13, color: C.tenue });
-      fuente(ctx, 13); x += 44 + ctx.measureText(NOMBRE_MODO[m]).width;
+      SCV.orbital(ctx, m, x + 9, y - 5, 6, 0.6, 0);
+      texto(ctx, NOMBRE_MODO[m], x + 24, y, { tam: 13, color: C.tenue });
+      fuente(ctx, 13); x += 46 + ctx.measureText(NOMBRE_MODO[m]).width;
     }
-    ctx.fillStyle = rgba(C.verde, 0.7); ctx.beginPath(); ctx.arc(x + 8, y - 5, 5, 0, 2 * Math.PI); ctx.fill();
-    texto(ctx, "comida", x + 20, y, { tam: 13, color: C.tenue }); x += 92;
-    ctx.strokeStyle = "#d678aa"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + 3, y - 10); ctx.lineTo(x + 13, y);
-    ctx.moveTo(x + 13, y - 10); ctx.lineTo(x + 3, y); ctx.stroke();
-    texto(ctx, "desechos", x + 20, y, { tam: 13, color: C.tenue });
+    for (let i = 0; i < 14; i++) {
+      ctx.fillStyle = rgba(C.violeta, 0.5);
+      ctx.fillRect(x + 4 + 10 * AZAR_D(i * 3), y - 10 + 10 * AZAR_D(i * 3 + 1), 1.6, 1.6);
+    }
+    texto(ctx, "nube: dónde la imagina el agente", x + 22, y, { tam: 13, color: C.tenue });
     if (vista.ayuda) texto(ctx, vista.ayuda, MUNDO.x, 1062, { tam: 12, color: C.muy });
   }
 
@@ -672,16 +470,11 @@
       return;
     }
     const est = partida.estEn(tick);
-    ctx.save();
-    ctx.beginPath(); ctx.rect(MUNDO.x - 30, MUNDO.y - 30, MUNDO.lado + 60, MUNDO.lado + 60); ctx.clip();
-    dibujarPlaca(ctx, partida, tick, est, vista);
-    dibujarSenales(ctx, partida, tick, vista);
-    dibujarCriatura(ctx, partida, tick, est, vista);
-    ctx.restore();
+    SCV.dibujarEscena(ctx, partida, tick, est, vista);
     dibujarEncabezado(ctx, partida, tick, est, vista);
     dibujarSignos(ctx, partida, est, vista);
     dibujarCriaturaPanel(ctx, partida, tick, est, vista);
-    dibujarQuintas(ctx, est, vista);
+    dibujarPulso(ctx, partida, tick, est, vista);
     dibujarAgente(ctx, partida, tick, vista);
     dibujarTension(ctx, partida, tick, vista);
     dibujarBitacora(ctx, partida, tick);
@@ -694,6 +487,6 @@
   // Zona de la línea de tensión (para saltar con un clic en una repetición).
   const ZONA_TENSION = { x: DER.x, y: 700, ancho: DER.ancho, alto: 170, ventana: 48 * 60 };
 
-  Object.assign(SCV, { dibujar, tonalidad, peorZona, QUINTAS, W, H, ZONA_TENSION, hora });
+  Object.assign(SCV, { dibujar, ritmo, peorZona, W, H, ZONA_TENSION, hora, texto, NOMBRE_ACCION });
   if (typeof module !== "undefined") module.exports = SCV;
 })(typeof globalThis !== "undefined" ? globalThis : this);

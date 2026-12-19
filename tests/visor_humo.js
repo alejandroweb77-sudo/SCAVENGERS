@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const visor = path.join(__dirname, "..", "scavengers", "visor");
 const SCV = require(path.join(visor, "datos.js"));
+require(path.join(visor, "escena.js"));
 require(path.join(visor, "dibujo.js"));
 require(path.join(visor, "sonido.js"));
 
@@ -28,17 +29,30 @@ const n = p.agregarTexto(fs.readFileSync(process.argv[2], "utf8"));
 if (!p.inicio) throw new Error("sin línea de inicio");
 if (!p.tieneMovimiento()) throw new Error("sin movimiento");
 const { ctx, llamadas } = ctxFalso();
+const sonido = new SCV.Sonido();   // sin Web Audio en Node: no debe romper nada
+sonido.actualizar(null); sonido.medicion(); sonido.despertar(); sonido.regla();
 const ticks = [];
 for (let i = 0; i <= 10; i++) ticks.push(p.primerTick + ((p.ultimoTick - p.primerTick) * i) / 10);
 for (const t of ticks) {
-  SCV.dibujar(ctx, p, t, { ahora: t / 60, vivo: false, sonido: false, acorde: { t: 0, indice: 3 }, ayuda: "x" });
+  SCV.dibujar(ctx, p, t, { ahora: t / 60, vivo: false, sonido: false, ayuda: "x" });
+  SCV.dibujar(ctx, p, t, { ahora: t / 60, camara: { theta: t, phi: 0.3 + (t % 1), zoom: 0.6 + (t % 2) } });
   SCV.dibujar(ctx, p, t + 0.5, { ahora: t / 60, vivo: true });
 }
 // Mundo en vivo: recortar lo viejo no rompe nada.
 p.recortar(Math.floor((p.primerTick + p.ultimoTick) / 2));
 SCV.dibujar(ctx, p, p.ultimoTick, { ahora: 1, vivo: true });
-const est = p.estEn(p.ultimoTick);
-const ton = SCV.tonalidad(est);
-if (!SCV.QUINTAS.includes(ton.nombre.replace(/[m°]$/, ""))) throw new Error("tonalidad rara: " + ton.nombre);
+const r = SCV.ritmo(p.estEn(p.ultimoTick));
+if (!(r.bpm >= 32 && r.bpm <= 120 && r.cents >= 0)) throw new Error("ritmo raro: " + JSON.stringify(r));
+// La cámara: quieta, no gira; pasados `cada` segundos sin tocarla, va sola a otro ángulo.
+const cam = new SCV.Camara(77);
+const a0 = Object.assign({}, cam.actualizar(10));
+if (cam.actualizar(70).theta !== a0.theta) throw new Error("la cámara giró antes de tiempo");
+cam.actualizar(78);
+const a1 = Object.assign({}, cam.actualizar(78 + 20));
+if (Math.abs(a1.theta - a0.theta) < Math.PI / 3 - 1e-6) throw new Error("la cámara no giró sola");
+cam.girar(50, 0, 100);   // el mouse la toca: espera otros 77 s
+if (cam.actualizar(150).theta !== cam.actualizar(170).theta) throw new Error("giró aunque la tocaron hace poco");
+const inc = SCV.incertidumbre(p, p.ultimoTick);
+if (!(inc.sigma > 0 && inc.sigma < 6)) throw new Error("incertidumbre rara: " + inc.sigma);
 if (llamadas.fillText < 50 || llamadas.arc < 100) throw new Error("dibujó muy poco: " + JSON.stringify(llamadas));
-console.log(JSON.stringify({ lineas: n, despertares: p.despertares.length, cuadros: ticks.length * 2 + 1, ...llamadas }));
+console.log(JSON.stringify({ lineas: n, despertares: p.despertares.length, lecturas: p.lecturas.length, cuadros: ticks.length * 2 + 1, ...llamadas }));

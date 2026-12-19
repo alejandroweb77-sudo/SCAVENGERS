@@ -33,8 +33,8 @@ miran la partida sin poder tocarla.
 
 **Etapa 4, el visor web y el mundo perpetuo en vivo:**
 
-- un visor en 16:9 (1920×1080) para el público: la placa con sus zonas, la criatura como un glifo con su estela, los despertares, las reglas que disparan, los signos vitales, lo que siente la criatura, la línea de tensión, el círculo de quintas y una bitácora;
-- sonido generativo: un colchón que sigue a la tensión y un acorde en cada despertar;
+- un visor en 16:9 (1920×1080) para el público: el mundo en vista isométrica con cámara que gira, la criatura como un orbital, la nube de probabilidad de lo que cree el agente, los signos vitales, lo que siente la criatura, la tensión y una bitácora;
+- sonido generativo sin tonalidad: un zumbido que se desafina con la tensión, un pulso percusivo y clics de medición;
 - repetir cualquier partida guardada (`--visor` en `evaluar`, y `python -m scavengers.ver`);
 - el mundo perpetuo a reloj, que no espera al agente y se puede mirar en vivo;
 - un script para transmitirlo 24/7 en YouTube.
@@ -161,7 +161,7 @@ scavengers/
   perpetuo.py        el mundo perpetuo a reloj, con el visor en vivo
   servidor.py        servidor web chico del visor (sin dependencias)
   ver.py             repetir una partida guardada en el visor
-  visor/             el visor: HTML y JavaScript, sin compilar nada
+  visor/             el visor: HTML y JavaScript, sin compilar nada (escena.js es el mundo 3D)
 transmision/
   transmitir.sh      manda el visor a YouTube (Chromium + Xvfb + ffmpeg)
   *.service          ejemplos para dejarlo encendido con systemd
@@ -428,23 +428,34 @@ JavaScript sin compilar, que sirve el propio paquete con un servidor chico de Py
 
 **Qué se ve:**
 
-- **La placa:** cada sector se tiñe según su zona (azul seguro, ámbar riesgo, rojo colapso); la
-  comida son puntos verdes, los desechos cruces rosadas. De noche se oscurece; con calor, se enrojece.
-- **La criatura:** un glifo que brilla, con una estela de puntos de las últimas 7 h. El glifo dice
-  qué hace: triángulo amarillo avanza, cruz rosa gira, triángulo naranja escapa, círculo celeste
-  pausa, pentágono violeta duerme (rosa si es por estrés).
-- **Despertares:** anillos blancos que salen de la criatura. **Acciones:** un pulso en el sector o
-  la celda (verde agua si fue una regla, blanco si fue el agente); la temperatura enciende el marco.
-- **Signos vitales:** temperatura, comida, sal, desechos, luz, actividad y tensión, con su zona.
-- **La criatura por dentro:** energía, sal interna, cansancio, estrés y salud, con su ideal marcado.
-- **El agente:** su último despertar, los motivos, lo que hizo, su nota y sus reglas activas. En el
-  mundo perpetuo, mientras piensa dice "pensando…".
-- **Tensión de las últimas 48 h**, con noches, días, despertares (▼), acciones y muertes.
-- **Círculo de quintas:** cada zona del mundo tiene su tonalidad, cada vez más lejos de C:
-  seguro **C mayor**, riesgo **A menor**, colapso **F♯ disminuido**. En cada despertar suena el
-  acorde de la tonalidad del momento y su sector se ilumina.
-- **Sonido:** un colchón grave (raíz y quinta) y viento filtrado. Con más tensión se abre el
-  filtro, sube el viento y aparece una disonancia. Una campanita cuando actúa una regla o el agente.
+- **El mundo en vista isométrica:** la placa es un piso con sus sectores teñidos por zona (azul
+  seguro, ámbar riesgo, rojo colapso). La comida flota en puntos cuya altura es cuánta hay, y los
+  desechos son cruces sobre el piso. De noche se oscurece; con calor o frío, se tiñe.
+- **La cámara gira alrededor del eje central:** arrastrá con el mouse para girar e inclinar, la
+  rueda acerca, doble clic vuelve a la vista isométrica. Si nadie la toca durante **77 segundos**,
+  va sola, despacio, a otro ángulo al azar (`?giro=77` lo cambia). En la transmisión gira sola.
+- **La criatura es un orbital:** un núcleo con órbitas que dicen qué hace (una órbita tranquila
+  avanza, órbitas que se cruzan gira, órbitas abiertas que tiemblan escapa, núcleo quieto en pausa,
+  un halo que respira duerme, que parpadea si es por estrés). Un haz vertical marca su tensión.
+- **La nube de probabilidad:** cómo imagina el agente a la criatura. Cada despertar es una
+  observación con ruido: la nube se achica en el lugar donde la vio. Mientras el agente duerme, la
+  nube se abre y se corre. Una medición exacta (`medir`, que cuesta tokens) la colapsa en un punto,
+  con un rayo y el aviso "MEDICIÓN EXACTA". Sus colores mezclan los modos de la última hora.
+- **Señales:** anillos en el piso cuando el agente observa; pulsos en el sector o la celda cuando
+  actúa una regla (verde agua) o el agente (blanco); el borde de la placa cuando cambia la temperatura.
+- **Paneles:** signos vitales, la criatura por dentro (con su ideal), el último despertar del agente
+  y sus reglas, **pulso y medición** (tempo, desafinación y un detector de las últimas 12 h con cada
+  lectura del agente), la tensión de las últimas 48 h y una bitácora.
+
+**Sonido** (sin tonalidad ni melodía, todo generado con Web Audio):
+
+- **Zumbido:** un grave fijo que se desafina y se vuelve áspero con la tensión.
+- **Pulso:** percusión y ruido filtrado; el tempo sigue a la tensión (unos 32 pulsos por minuto en
+  calma, hasta 120 en colapso) y en riesgo o colapso se vuelve más denso.
+- **Medición:** un clic seco tipo contador Geiger cuando el agente mide exacto; un chisporroteo
+  suave con las lecturas con ruido. De fondo, clics sueltos cada vez más seguidos con la tensión.
+- **Acentos:** un golpe grave y un roce metálico cuando el agente se despierta; un golpe corto de
+  madera cuando actúa una regla o el agente.
 
 ### Repetir una partida
 
@@ -455,7 +466,8 @@ python -m scavengers.ver partidas/visor/simulado_semilla1.visor.jsonl
 
 Se abre el navegador en http://127.0.0.1:8765. La semilla 1 trae una ola de calor el día 3.
 Teclas: **espacio** pausa, **← →** velocidad, **m** sonido, **f** pantalla completa, **Inicio**
-vuelve a empezar; un clic en la línea de tensión salta a ese momento. El navegador pide un clic o una
+vuelve a empezar; un clic en la línea de tensión salta a ese momento. Con el mouse sobre el mundo:
+arrastrar gira la cámara, la rueda acerca y el doble clic vuelve a la vista isométrica. El navegador pide un clic o una
 tecla antes de dejar sonar nada.
 
 Con tu clave, una partida de Haiku también se puede guardar para el visor (`--jugadores haiku ... --visor partidas/visor`).
@@ -536,6 +548,6 @@ clave para `YOUTUBE_CLAVE` (o para OBS).
 
 Un JSONL por partida, escrito por `scavengers/emisor.py`: `inicio`, `mov` (posición por tick, en
 lotes), `est` (signos vitales cada 5 ticks), `campo` (la placa entera cada media hora, un carácter
-por celda), `ev`, `accion`, `despertar`, `pensando`, `regla` y `fin`. Una partida de 30 días ocupa
+por celda), `ev`, `accion`, `despertar`, `pensando`, `lectura` (medir, leer u observar), `regla` y `fin`. Una partida de 30 días ocupa
 unos 9 MB. El mundo perpetuo manda las mismas líneas por `/vivo` (Server-Sent Events) y el último
 día de juego por `/historia`.

@@ -282,6 +282,11 @@ class Partida:
             despertares_restantes_hoy=self.despertador.restantes_hoy(sim.tick),
         )
 
+    def registrar_lectura(self, tipo: str, sector: tuple[int, int] | None = None) -> None:
+        """El agente miró algo (observar, leer con ruido o medir exacto): solo para el visor."""
+        if self.emisor is not None:
+            self.emisor.lectura(self, tipo, sector)
+
     # ------------------------------------------------------------------ reglas
     def aplicar_reglas(self) -> None:
         for r in self.reglas:
@@ -411,16 +416,19 @@ class Controles:
 
     def observar(self, ventana_horas: float = 6) -> dict:
         """Resumen de conducta más largo o más fino. Solo cuesta tokens."""
+        self._p.registrar_lectura("observar")
         return self._sim.resumen_conducta(int(ventana_horas * TICKS_POR_HORA))
 
     def leer_ambiente(self, sx: int, sy: int) -> dict:
         """Detalle de un sector, con ruido (±10 %)."""
+        self._p.registrar_lectura("leer", (sx, sy))
         return {k: v * (1.0 + self._p.rng_sensores.uniform(-0.1, 0.1)) if k != "sector" else v
                 for k, v in self._sector(sx, sy).items()}
 
     def medir(self, sx: int, sy: int) -> dict:
         """Valor exacto de un sector. Descuenta 300 tokens del presupuesto."""
         self._p.presupuesto.cargo(COSTO_MEDIR)
+        self._p.registrar_lectura("medir", (sx, sy))
         return self._sector(sx, sy)
 
     def _sector(self, sx: int, sy: int) -> dict:

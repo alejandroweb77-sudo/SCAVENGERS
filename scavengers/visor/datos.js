@@ -31,7 +31,7 @@
       this.t0 = null;          // tick del primer punto de movimiento guardado
       this.xs = []; this.ys = []; this.modos = [];
       this.est = []; this.campos = []; this.eventos = []; this.acciones = [];
-      this.despertares = []; this.pensando = []; this.reglas = []; this.fin = null;
+      this.despertares = []; this.pensando = []; this.lecturas = []; this.reglas = []; this.fin = null;
       this.ultimoTick = 0; this.primerTick = null;
       this._cache = new Map();
     }
@@ -77,6 +77,7 @@
         case "accion": this._insertar(this.acciones, l); break;
         case "despertar": this._insertar(this.despertares, l); break;
         case "pensando": this._insertar(this.pensando, l); break;
+        case "lectura": this._insertar(this.lecturas, l); break;
         case "regla": this._insertar(this.reglas, l); break;
         case "fin": this.fin = l; break;
         default: return;
@@ -102,7 +103,7 @@
         if (i > 0) a.splice(0, i);
       };
       corta(this.est, true); corta(this.campos, true); corta(this.reglas, true);
-      corta(this.eventos); corta(this.acciones); corta(this.despertares); corta(this.pensando);
+      corta(this.eventos); corta(this.acciones); corta(this.despertares); corta(this.pensando); corta(this.lecturas);
       if (this.t0 !== null && tick > this.t0) {
         const k = Math.min(tick - this.t0, this.xs.length);
         this.xs.splice(0, k); this.ys.splice(0, k); this.modos.splice(0, k);
