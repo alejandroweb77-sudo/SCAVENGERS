@@ -45,7 +45,7 @@ from typing import TYPE_CHECKING, Callable
 
 import numpy as np
 
-from .config import TICKS_POR_HORA, TICKS_POR_DIA
+from .config import MUNDOS, TICKS_POR_HORA, TICKS_POR_DIA
 from .criatura import MODOS_QUIETOS
 from .mundo import VARIABLES
 
@@ -322,6 +322,8 @@ class Emisor:
             "criaturas": p.sim.n_criaturas,
             "relieve": self._relieve(p.sim.mundo),
             "reproduccion": bool(getattr(cfg, "reproduccion", False)),
+            "mundo": getattr(cfg, "mundo", "pulgas"),
+            "nombre_mundo": MUNDOS.get(getattr(cfg, "mundo", "pulgas"), ""),
             "fundadoras": [{"id": c.id, "sexo": c.sexo, "generacion": c.generacion,
                             "genoma": {k: _r(v, 3) for k, v in c.genoma.items()}} for c in p.sim.criaturas],
         }
@@ -383,6 +385,9 @@ class Emisor:
             "acts": [_r(v, 2) for v in acts],
             "ids": [x.id for x in sim.criaturas],
             "cuerpos": [_r(x.cuerpo, 2) for x in sim.criaturas],
+            **({"het": [bool(getattr(x, "fijando", False)) for x in sim.criaturas],
+                "foto": [_r(getattr(x, "fotosintesis", 0.0) * 1000, 2) for x in sim.criaturas]}
+               if getattr(sim, "es_ciano", False) else {}),
             **({"pob": sim.poblacion(), "nac": len(sim.nacimientos), "mue": len(sim.muertes)}
                if sim.cfg.reproduccion else {}),
             "luz": _r(sim.mundo.luz, 2),

@@ -16,6 +16,7 @@ import numpy as np
 
 from . import perturbaciones as pert
 from .config import TICKS_POR_HORA, TICKS_POR_DIA, Config, completar_config
+from .cianobacteria import Cianobacteria
 from .criatura import MODOS_DORMIDOS, Criatura, Modo, mezclar, mutar
 from .mundo import Mundo
 from .zonas import Nivel
@@ -49,7 +50,7 @@ class Simulacion:
         rng_mundo, self._rng_criatura, rng_pert, rng_relieve = (np.random.default_rng(s) for s in ss.spawn(4))
         self.mundo = Mundo(self.cfg, rng_mundo, rng_relieve)
         # Fundadoras: generación 1 con reproducción (el linaje); sin ella, el contador de antes.
-        self.criaturas = [Criatura(self.cfg, self._rng_criatura,
+        self.criaturas = [self._clase(self.cfg, self._rng_criatura,
                                    generacion=1 if self.cfg.reproduccion else i + 1, indice=i)
                           for i in range(self.cfg.num_criaturas)]
         self._proximo_id = len(self.criaturas) + 1
@@ -67,6 +68,15 @@ class Simulacion:
         self.niveles, _ = self.mundo.actualizar_zonas()
 
     # ------------------------------------------------------------------ la colonia
+    @property
+    def _clase(self) -> type:
+        """Qué vive en este mundo: filamentos de cianobacterias o pulgas de agua (o la colonia fija)."""
+        return Cianobacteria if getattr(self.cfg, "mundo", "") == "cianobacterias" else Criatura
+
+    @property
+    def es_ciano(self) -> bool:
+        return getattr(self.cfg, "mundo", "") == "cianobacterias"
+
     @property
     def criatura(self) -> Criatura:
         """La primera criatura de la colonia."""
@@ -99,9 +109,12 @@ class Simulacion:
     def poblacion(self) -> dict:
         """Cuántas hay: vivas, crías (juveniles), machos, crías en las bolsas y efipios."""
         vivas = [c for c in self.criaturas if c.viva]
-        return {"vivas": len(vivas), "juveniles": sum(1 for c in vivas if not c.adulta),
-                "machos": sum(1 for c in vivas if c.sexo == "macho"),
-                "en_bolsas": sum(len(c.bolsa) for c in vivas), "efipios": len(self.efipios)}
+        p = {"vivas": len(vivas), "juveniles": sum(1 for c in vivas if not c.adulta),
+             "machos": sum(1 for c in vivas if c.sexo == "macho"),
+             "en_bolsas": sum(len(c.bolsa) for c in vivas), "efipios": len(self.efipios)}
+        if self.es_ciano:
+            p["fijando"] = sum(1 for c in vivas if getattr(c, "fijando", False))   # con heterocistos
+        return p
 
     @property
     def n_criaturas(self) -> int:
@@ -158,8 +171,10 @@ class Simulacion:
     def _reproducir(self) -> None:
         """Mudas, puestas, nacimientos y efipios; saca a las muertas de la lista."""
         cfg = self.cfg
+        if self.es_ciano:
+            self._dividir_y_resistir()
         for madre in [c for c in self.criaturas if c.viva and c.sexo == "hembra" and c.adulta
-                      and c.ciclo >= cfg.intervalo_cria_dias]:
+                      and c.ciclo >= cfg.intervalo_cria_dias and not self.es_ciano]:
             madre.ciclo -= cfg.intervalo_cria_dias
             self._soltar_crias(madre)        # muda: salen las crías que llevaba
             self._poner(madre)               # y pone la siguiente puesta en la bolsa
@@ -273,33 +288,42 @@ class Simulacion:
         pob = self.poblacion()
         if m.luz <= 0 or pob["vivas"] + pob["en_bolsas"] >= 0.75 * cfg.poblacion_maxima:
             return
+        # Un acineto germina con luz, más de 15 °C y algo de oxígeno; un efipio pide además 15–25 °C.
+        t_max, o2_min = (32.0, 2.0) if self.es_ciano else (25.0, 5.0)
         espera = cfg.diapausa_min_dias * TICKS_POR_DIA
         p = cfg.eclosion_por_dia / TICKS_POR_DIA
         quedan = []
         for ef in self.efipios:
             fila, col = min(cfg.lado - 1, int(ef["y"])), min(cfg.lado - 1, int(ef["x"]))
             t, o2 = float(m.temp[fila, col]), float(m.oxigeno[fila, col])
-            if self.tick - ef["tick"] >= espera and 15.0 < t < 25.0 and o2 > 5.0 and rng.random() < p:
+            if self.tick - ef["tick"] >= espera and 15.0 < t < t_max and o2 > o2_min and rng.random() < p:
                 por = ef["n_mg"] / len(ef["genomas"])
                 for g in ef["genomas"]:
                     self._nacer(g, "hembra", ef["x"], ef["y"], ef["generacion"], ef["padres"], por, sexual=True)
-                self._evento("eclosion", "eclosionó un efipio", {"x": round(ef["x"], 2), "y": round(ef["y"], 2)})
+                self._evento("eclosion", "germinó un acineto" if self.es_ciano else "eclosionó un efipio",
+                             {"x": round(ef["x"], 2), "y": round(ef["y"], 2)})
             else:
                 quedan.append(ef)
         self.efipios = quedan
 
     def _nacer(self, genoma: dict, sexo: str, x: float, y: float, generacion: int, padres: tuple,
-               n_mg: float, sexual: bool) -> Criatura:
+               n_mg: float, sexual: bool, energia_ciano: float | None = None) -> Criatura:
         rng = self._rng_criatura
         n = self.cfg.lado
         cx = float(np.clip(x + rng.normal(0, 0.4), 0, n - 1e-6))
         cy = float(np.clip(y + rng.normal(0, 0.4), 0, n - 1e-6))
-        cria = Criatura(self.cfg, rng, generacion=generacion, indice=len(self.criaturas), id=self._proximo_id,
+        cria = self._clase(self.cfg, rng, generacion=generacion, indice=len(self.criaturas), id=self._proximo_id,
                         genoma=genoma, sexo=sexo, x=cx, y=cy, neonato=True, padres=padres, nacimiento=self.tick)
         self._proximo_id += 1
-        n_por = cria.n_por_energia(self.mundo)
-        cria.energia = n_mg / n_por
-        if cria.energia > 1.0:          # lo que no le entra, al intestino (no se pierde nitrógeno)
+        if self.es_ciano:
+            # Un filamento: su nitrógeno es su tamaño; la reserva de carbono no lleva nitrógeno.
+            cria.cuerpo = n_mg / cria.n_ref
+            cria.energia = energia_ciano if energia_ciano is not None else 0.5
+            n_por = None
+        else:
+            n_por = cria.n_por_energia(self.mundo)
+            cria.energia = n_mg / n_por
+        if n_por is not None and cria.energia > 1.0:          # lo que no le entra, al intestino (no se pierde nitrógeno)
             cria.intestino += (cria.energia - 1.0) * n_por
             cria.energia = 1.0
         self.criaturas.append(cria)
@@ -307,16 +331,46 @@ class Simulacion:
                  "x": round(cx, 2), "y": round(cy, 2), "generacion": generacion,
                  "genoma": {k: round(v, 3) for k, v in genoma.items()}}
         self.nacimientos.append({"tick": self.tick, **datos})
-        tipo = "efipio" if sexual else ("macho" if sexo == "macho" else "clon")
+        tipo = ("acineto" if sexual else "división") if self.es_ciano else \
+            "efipio" if sexual else ("macho" if sexo == "macho" else "clon")
         self._evento("nacimiento", f"nació la criatura {cria.id} ({tipo}, generación {generacion})", datos)
         return cria
+
+    def _dividir_y_resistir(self) -> None:
+        """Cianobacterias: un filamento que duplicó su tamaño se parte en dos (la hija hereda con
+        mutación); con frío, oscuridad larga o hambre, parte del filamento se vuelve un acineto."""
+        cfg, rng, m = self.cfg, self._rng_criatura, self.mundo
+        # La floración enturbia el agua (se sombrea sola) y facilita el contagio de los virus.
+        biomasa = sum(c.cuerpo for c in self.criaturas if c.viva)
+        m.turbidez_ciano = biomasa / 30.0
+        m.densidad_ciano = biomasa / 12.0
+        for c in [c for c in self.criaturas if c.viva]:
+            pob = self.poblacion()
+            if c.cuerpo >= cfg.ciano_division * c.genoma["tamano"] and pob["vivas"] < cfg.poblacion_maxima:
+                mitad = c.cuerpo / 2.0
+                c.cuerpo = mitad
+                self._nacer(mutar(c.genoma, rng, cfg.mutacion), "hembra", c.x, c.y, c.generacion + 1, (c.id,),
+                            mitad * c.n_ref, sexual=False, energia_ciano=c.energia)
+                continue
+            fila, col = c.celda()
+            t = float(m.temp[fila, col])
+            mal = max((14.0 - t) / 4.0, (0.3 - c.energia) / 0.2, (c.estres - 0.5) / 0.3)
+            if mal > 0 and c.cuerpo > 0.8 and rng.random() < cfg.ciano_acineto_por_dia / TICKS_POR_DIA * min(1.0, mal):
+                parte = 0.3 * c.cuerpo
+                c.cuerpo -= parte
+                self._proximo_efipio = getattr(self, "_proximo_efipio", 1) + 1
+                self.efipios.append({"id": self._proximo_efipio - 1, "tick": self.tick, "x": c.x, "y": c.y,
+                                     "genomas": [mutar(c.genoma, rng, cfg.mutacion)], "n_mg": parte * c.n_ref,
+                                     "padres": (c.id,), "generacion": c.generacion + 1})
+                self._evento("efipio", f"el filamento {c.id} formó un acineto",
+                             {"madre": c.id, "padre": None, "x": round(c.x, 2), "y": round(c.y, 2)})
 
     def _refundar(self) -> None:
         """Mundo perpetuo: la población se extinguió y no quedan efipios; llegan fundadoras nuevas."""
         self._tick_refundar = None
         nuevas = []
         for i in range(self.cfg.num_criaturas):
-            c = Criatura(self.cfg, self._rng_criatura, generacion=1, indice=i, id=self._proximo_id)
+            c = self._clase(self.cfg, self._rng_criatura, generacion=1, indice=i, id=self._proximo_id)
             self._proximo_id += 1
             self.mundo.balance["n_entra_mg"] += c.nitrogeno_mg(self.mundo)
             nuevas.append(c)
@@ -345,7 +399,7 @@ class Simulacion:
                 quien = f"criatura {c.id}, " if varias else ""
                 self.muertes.append({"tick": self.tick, "criatura": i, "id": c.id, "generacion": c.generacion,
                                      "causa": c.causa_muerte, "juvenil": not c.adulta,
-                                     "vejez": "vejez" in (c.causa_muerte or "")})
+                                     "vejez": any(k in (c.causa_muerte or "") for k in ("vejez", "lisis"))})
                 self._evento("muerte", f"{quien}generación {c.generacion}: {c.causa_muerte}",
                              {"id": c.id, "x": round(c.x, 2), "y": round(c.y, 2)})
                 if self.reaparecer and not self.cfg.reproduccion:

@@ -24,7 +24,7 @@ from collections import deque
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 CARPETA_VISOR = Path(__file__).parent / "visor"
 
@@ -124,9 +124,23 @@ class Difusor:
         return len(self._clientes)
 
 
-def crear_servidor(puerto: int = 8765, host: str = "127.0.0.1", partida: str | Path | None = None,
-                   difusor: Difusor | None = None) -> ThreadingHTTPServer:
-    partida = Path(partida) if partida else None
+def crear_servidor(puerto: int = 8765, host: str = "127.0.0.1",
+                   partida: str | Path | dict[str, Path] | None = None,
+                   difusor: Difusor | dict[str, Difusor] | None = None,
+                   nombres: dict[str, str] | None = None) -> ThreadingHTTPServer:
+    """Sirve el visor. ``partida`` (para repetir) y ``difusor`` (en vivo) pueden ser uno solo o
+    varios por nombre: entonces el visor muestra un menú para pasar de uno a otro
+    (``/mundos`` los lista; cada ruta toma ``?mundo=clave``)."""
+    partidas = ({k: Path(v) for k, v in partida.items()} if isinstance(partida, dict)
+                else {"partida": Path(partida)} if partida else {})
+    difusores = (dict(difusor) if isinstance(difusor, dict) else {"vivo": difusor} if difusor else {})
+    nombres = dict(nombres or {})
+
+    def elegir(fuentes: dict, consulta: str):
+        clave = (parse_qs(consulta).get("mundo") or [None])[0]
+        if clave in fuentes:
+            return fuentes[clave]
+        return next(iter(fuentes.values()), None)
 
     class Manejador(BaseHTTPRequestHandler):
         def log_message(self, formato, *args):  # silencio: el mundo perpetuo ya imprime lo suyo
@@ -141,7 +155,15 @@ def crear_servidor(puerto: int = 8765, host: str = "127.0.0.1", partida: str | P
             self.wfile.write(cuerpo)
 
         def do_GET(self):  # noqa: N802 - nombre de http.server
-            ruta = urlparse(self.path).path
+            url = urlparse(self.path)
+            ruta = url.path
+            partida = elegir(partidas, url.query)
+            difusor = elegir(difusores, url.query)
+            if ruta == "/mundos":
+                fuentes = difusores or partidas
+                lista = [{"clave": k, "nombre": nombres.get(k, k)} for k in fuentes]
+                return self._enviar(json.dumps({"vivo": bool(difusores), "mundos": lista},
+                                               ensure_ascii=False).encode("utf-8"), "application/json")
             if ruta == "/partida.jsonl":
                 if partida is None or not partida.exists():
                     return self.send_error(HTTPStatus.NOT_FOUND, "no hay partida para repetir")
@@ -153,10 +175,10 @@ def crear_servidor(puerto: int = 8765, host: str = "127.0.0.1", partida: str | P
             if ruta == "/vivo":
                 if difusor is None:
                     return self.send_error(HTTPStatus.NOT_FOUND, "no hay mundo en vivo")
-                return self._vivo()
+                return self._vivo(difusor)
             if ruta == "/estado":
-                info = {"vivo": difusor is not None, "partida": partida.name if partida else None,
-                        "visores": difusor.conectados if difusor else 0}
+                info = {"vivo": bool(difusores), "partida": partida.name if partida else None,
+                        "visores": sum(d.conectados for d in difusores.values())}
                 return self._enviar(json.dumps(info).encode(), "application/json")
             return self._estatico(ruta)
 
@@ -170,7 +192,7 @@ def crear_servidor(puerto: int = 8765, host: str = "127.0.0.1", partida: str | P
                 tipo += "; charset=utf-8"
             self._enviar(archivo.read_bytes(), tipo)
 
-        def _vivo(self) -> None:
+        def _vivo(self, difusor: Difusor) -> None:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-store")

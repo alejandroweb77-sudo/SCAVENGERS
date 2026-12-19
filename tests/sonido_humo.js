@@ -51,6 +51,10 @@ for (const [D, luz, zona, seg] of [[0.02, 1, "s", 40], [0.15, 1, "r", 30], [0.28
   for (let i = 0; i < seg * 20; i++) { s.ctx.currentTime += 0.05; s._programar(); }
   s.medicion(); s.lecturaRuidosa(); s.despertar(); s.regla(); s.nacimiento(true); s.efipio(); s.muerte();
 }
+// El mundo de las cianobacterias: acentos de heterocisto y burbujas de oxígeno.
+s.especie = "cianobacterias";
+s.actualizar(Object.assign(est(0.05, 1, "s"), { foto: [2, 3, 1] }));
+for (let i = 0; i < 400; i++) { s.ctx.currentTime += 0.05; s._programar(); }
 const r = SCV.ritmo(est(0.02, 1, "s")), r2 = SCV.ritmo(est(0.3, 1, "c"));
 if (r.bpm < 70 || r2.bpm > 105) throw new Error(`tempo fuera de 70–105: ${r.bpm}, ${r2.bpm}`);
 

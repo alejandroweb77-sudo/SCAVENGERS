@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from .config import TICKS_POR_HORA, TICKS_POR_DIA, Config
+from .config import MUNDOS, config_de_mundo, TICKS_POR_HORA, TICKS_POR_DIA, Config
 from .perturbaciones import ola_de_calor
 from .simulacion import Simulacion
 
@@ -47,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="si la criatura muere, aparece otra a las 24 h (mundo perpetuo)")
     p.add_argument("--criaturas", type=int, default=Config.num_criaturas, choices=range(1, 7), metavar="N",
                    help=f"criaturas de la colonia, de 1 a 6 (por defecto {Config.num_criaturas})")
+    p.add_argument("--mundo", default="pulgas", choices=list(MUNDOS),
+                   help="fijo (sin reproducción), pulgas (Daphnia, por defecto) o cianobacterias")
     p.add_argument("--cada", type=float, default=6, metavar="HORAS",
                    help="cada cuántas horas de juego imprimir una línea (por defecto 6)")
     p.add_argument("--eventos", action="store_true", help="imprime los eventos (zonas, perturbaciones, muertes)")
@@ -60,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Retomo la partida de semilla {sim.semilla} en {sim.hora_texto()}")
     else:
         extra = [ola_de_calor(a.ola_de_calor * TICKS_POR_DIA + 10 * TICKS_POR_HORA)] if a.ola_de_calor is not None else []
-        sim = Simulacion(a.semilla, Config(perturbaciones=not a.sin_perturbaciones, num_criaturas=a.criaturas),
+        sim = Simulacion(a.semilla, config_de_mundo(a.mundo, perturbaciones=not a.sin_perturbaciones, num_criaturas=a.criaturas),
                          extra=extra, reaparecer=a.perpetuo)
 
     print("Leyenda: comi/sal/temp/dese = ambiente; ! = riesgo, X = colapso.")

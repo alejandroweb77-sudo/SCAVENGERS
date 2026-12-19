@@ -16,31 +16,36 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from statistics import mean
 
-from .config import Config
+from .config import MUNDOS, Config, config_de_mundo
 from .jugadores import JUGADORES, TODOS, crear
 from .partida import jugar
 
 
 def _una(args: tuple) -> dict:
-    semilla, nombre, dias, perturbaciones, carpeta, despertares_por_dia, max_reglas, visor, criaturas, opciones = args
-    registro = Path(carpeta) / f"{nombre}_semilla{semilla}.jsonl" if carpeta else None
+    (semilla, nombre, dias, perturbaciones, carpeta, despertares_por_dia, max_reglas, visor, criaturas, mundo,
+     opciones) = args
+    registro = Path(carpeta) / f"{mundo}_{nombre}_semilla{semilla}.jsonl" if carpeta else None
     emisor = None
     if visor:
         from .emisor import Emisor
-        emisor = Emisor(Path(visor) / f"{nombre}_semilla{semilla}.visor.jsonl",
+        emisor = Emisor(Path(visor) / f"{mundo}_{nombre}_semilla{semilla}.visor.jsonl",
                         nombre=f"{nombre} · semilla {semilla}")
-    return jugar(semilla, crear(nombre, **opciones), dias=dias, config=Config(perturbaciones=perturbaciones, num_criaturas=criaturas),
-                 registro=registro, despertares_por_dia=despertares_por_dia, emisor=emisor,
-                 **({} if max_reglas is None else {"max_reglas": max_reglas}))
+    config = config_de_mundo(mundo, perturbaciones=perturbaciones, num_criaturas=criaturas)
+    r = jugar(semilla, crear(nombre, **opciones), dias=dias, config=config,
+              registro=registro, despertares_por_dia=despertares_por_dia, emisor=emisor,
+              **({} if max_reglas is None else {"max_reglas": max_reglas}))
+    r["mundo"] = mundo
+    return r
 
 
 def evaluar(jugadores: list[str], semillas: list[int], dias: float = 60, perturbaciones: bool = True,
             carpeta: str | None = None, procesos: int | None = None,
             despertares_por_dia: int | None = None, max_reglas: int | None = None,
-            visor: str | None = None, criaturas: int = Config.num_criaturas, **opciones) -> list[dict]:
+            visor: str | None = None, criaturas: int = Config.num_criaturas, mundo: str = "pulgas",
+            **opciones) -> list[dict]:
     """``opciones`` (tope_usd, esfuerzo) van a los agentes LLM. ``visor``: carpeta donde
     guardar cada partida en el formato del visor web (``python -m scavengers.ver``)."""
-    trabajos = [(s, j, dias, perturbaciones, carpeta, despertares_por_dia, max_reglas, visor, criaturas, opciones)
+    trabajos = [(s, j, dias, perturbaciones, carpeta, despertares_por_dia, max_reglas, visor, criaturas, mundo, opciones)
                 for s in semillas for j in jugadores]
     for c in (carpeta, visor):
         if c:
@@ -131,6 +136,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="días de juego por partida (por defecto 60: unas 4 o 5 generaciones de Daphnia)")
     p.add_argument("--criaturas", type=int, default=Config.num_criaturas, choices=range(1, 7), metavar="N",
                    help=f"criaturas de la colonia, de 1 a 6 (por defecto {Config.num_criaturas})")
+    p.add_argument("--mundo", nargs="+", default=["pulgas"], choices=[*MUNDOS, "todos"],
+                   help="qué mundo: fijo (sin reproducción), pulgas (Daphnia, por defecto), cianobacterias, "
+                        "o varios (todos = los tres); una tabla por mundo")
     p.add_argument("--sin-perturbaciones", action="store_true", help="mundo en calma, para calibrar")
     p.add_argument("--registro", metavar="CARPETA", help="guarda un JSONL por partida en esa carpeta")
     p.add_argument("--visor", metavar="CARPETA",
@@ -150,10 +158,24 @@ def main(argv: list[str] | None = None) -> int:
         tope = a.tope_usd if a.tope_usd is not None else 0.50
         print(f"Ojo: 'haiku' llama a la API de Anthropic. Tope: US$ {tope:.2f} por partida, "
               f"{len(semillas)} partidas → como mucho US$ {tope * len(semillas):.2f}.\n", flush=True)
-    rs = evaluar(a.jugadores, semillas, a.dias, not a.sin_perturbaciones, a.registro, a.procesos,
-                 despertares_por_dia=a.despertares_por_dia, max_reglas=a.max_reglas, visor=a.visor,
-                 criaturas=a.criaturas, tope_usd=a.tope_usd, esfuerzo=a.esfuerzo)
-    if a.detalle:
+    mundos = list(MUNDOS) if "todos" in a.mundo else list(dict.fromkeys(a.mundo))
+    todos = []
+    for mundo in mundos:
+        rs = evaluar(a.jugadores, semillas, a.dias, not a.sin_perturbaciones, a.registro, a.procesos,
+                     despertares_por_dia=a.despertares_por_dia, max_reglas=a.max_reglas, visor=a.visor,
+                     criaturas=a.criaturas, mundo=mundo, tope_usd=a.tope_usd, esfuerzo=a.esfuerzo)
+        todos += rs
+        if len(mundos) > 1:
+            print(f"\n== mundo: {MUNDOS[mundo]} ==")
+        _imprimir(rs, a.detalle)
+    if a.json:
+        Path(a.json).write_text(json.dumps(todos, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"\nResultados guardados en {a.json}")
+    return 0
+
+
+def _imprimir(rs: list[dict], detalle: bool) -> None:
+    if detalle:
         for r in rs:
             print(f"semilla {r['semilla']:>3}  {r['jugador']:<12} puntaje {r['puntaje']:+.3f}  "
                   f"tensión {r['tension_media']:.3f}  eco {r['termino_eco']:.2f}  "
@@ -164,10 +186,6 @@ def main(argv: list[str] | None = None) -> int:
                       else f"vivas {r.get('vivas', int(r['sobrevivio']))}/{r.get('criaturas', 1)}"))
         print()
     print(tabla(rs))
-    if a.json:
-        Path(a.json).write_text(json.dumps(rs, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(f"\nResultados guardados en {a.json}")
-    return 0
 
 
 if __name__ == "__main__":

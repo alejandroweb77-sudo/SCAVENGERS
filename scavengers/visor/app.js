@@ -11,6 +11,7 @@
 //   &gl=0                      dibujar los puntos sin WebGL
 //   &lupa=0                    sin la lupa
 //   &criatura=2                con una colonia, el número de la criatura que sigue la lupa (por defecto la primera)
+//   &mundo=cianobacterias      con varios mundos (o varias partidas), cuál mostrar; el menú de arriba los cambia
 (function () {
   "use strict";
   const SCV = window.SCV;
@@ -84,15 +85,24 @@
     tick = partida.primerTick || 0;
     tickPrevio = null;
     mensaje = "";
+    sonido.especie = partida.inicio.mundo || "pulgas";
   }
+
+  // Con varios mundos (o varias partidas), cuál se muestra: va como ?mundo= en cada pedido.
+  let mundoActual = q.get("mundo") || "";
+  const conMundo = (ruta) => (mundoActual ? `${ruta}${ruta.includes("?") ? "&" : "?"}mundo=${encodeURIComponent(mundoActual)}` : ruta);
+  let fuenteVivo = null;
 
   async function empezarVivo() {
     vivo = true;
     mensaje = "conectando con el mundo…";
     const enEspera = [];
     let cargado = false;
-    const fuente = new EventSource("/vivo");
+    if (fuenteVivo) fuenteVivo.close();
+    const fuente = (fuenteVivo = new EventSource(conMundo("/vivo")));
+    const esta = mundoActual;
     fuente.onmessage = (e) => {
+      if (esta !== mundoActual) return;   // llegó tarde, de otro mundo
       let l;
       try { l = JSON.parse(e.data); } catch (_) { return; }
       if (!cargado) enEspera.push(e.data);
@@ -100,19 +110,54 @@
     };
     fuente.onerror = () => { mensaje = "sin conexión con el mundo: reintentando…"; };
     fuente.onopen = () => { if (cargado) mensaje = ""; };
-    const historia = await traer("/historia");
+    const historia = await traer(conMundo("/historia"));
+    if (esta !== mundoActual) return;      // cambiaron de mundo mientras cargaba
     partida = new SCV.Partida();
     partida.agregarTexto(historia);
     const vistas = new Set(historia.split("\n").slice(-800));
     for (const t of enEspera) if (!vistas.has(t)) partida.agregar(JSON.parse(t));
     cargado = true;
     tick = Math.max(partida.primerTick || 0, partida.ultimoTick - 3);
+    if (partida.inicio) sonido.especie = partida.inicio.mundo || "pulgas";
     mensaje = partida.inicio ? "" : "esperando al mundo…";
   }
 
+  // El menú para cambiar de mundo (o de partida) sin salir de la pestaña.
+  const menu = document.getElementById("mundo");
+  async function prepararMenu() {
+    let info;
+    try { const r = await fetch("/mundos", { cache: "no-store" }); if (!r.ok) return; info = await r.json(); }
+    catch (_) { return; }
+    const lista = info.mundos || [];
+    if (lista.length < 2 || TRANSMISION) return;
+    menu.innerHTML = "";
+    for (const m of lista) {
+      const o = document.createElement("option");
+      o.value = m.clave; o.textContent = m.nombre;
+      menu.appendChild(o);
+    }
+    if (!lista.some((m) => m.clave === mundoActual)) mundoActual = lista[0].clave;
+    menu.value = mundoActual;
+    menu.hidden = false;
+  }
+  menu.addEventListener("change", async () => {
+    mundoActual = menu.value;
+    const u = new URL(location.href);
+    u.searchParams.set("mundo", mundoActual);
+    history.replaceState(null, "", u);
+    partida = null; elegida = null; lupa = null; tickPrevio = null;
+    mensaje = "cargando…";
+    menu.blur();
+    if (vivo) return empezarVivo();
+    try { usarPartida(await traer(conMundo("partida.jsonl"))); } catch (e) { mensaje = "no pude cargar esa partida"; }
+  });
+  // Que las teclas del visor no muevan el menú.
+  menu.addEventListener("keydown", (e) => { if (e.key !== "Enter" && e.key !== "Escape") e.stopPropagation(); });
+
   async function cargar() {
+    await prepararMenu();
     if (q.has("vivo")) return empezarVivo();
-    const url = q.get("partida") || "partida.jsonl";
+    const url = q.get("partida") || conMundo("partida.jsonl");
     try { usarPartida(await traer(url)); return; } catch (_) { /* sigue */ }
     try {
       const r = await fetch("/estado");

@@ -38,17 +38,8 @@ PRECIOS = {
     "claude-opus-5-5": (4.00, 20.00),
 }
 
-INSTRUCCIONES = """\
-Sos el cuidador de SCAVENGERS, un terrario simulado con una colonia de pulgas de agua (Daphnia magna), pequeños crustáceos que filtran algas del agua. Empieza con unas pocas (el mensaje dice cuántas) y la colonia crece, envejece y se renueva sola. Cada una tiene un número que no se repite: las nuevas reciben números nuevos. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
-
-Tu objetivo es que toda la colonia esté bien el mayor tiempo posible, con pocas intervenciones y pocos tokens.
-
-Cómo se reproducen (la biología real de Daphnia):
-- Una hembra madura en unos 6 días a 20 °C y después pone crías cada unos 3 días, al mudar. Con calor todo va más rápido; con frío, más lento. Viven unas 4 semanas y mueren de viejas.
-- Con buenas condiciones las hembras se clonan: las crías son hembras casi idénticas a la madre (solo mutan un poco).
-- Con estrés (amontonamiento, hambre, frío, amoníaco, poco oxígeno) aparecen machos, y una hembra que se cruza con un macho deja un efipio: dos huevos de resistencia que mezclan los genes de los dos y quedan latentes en el fondo hasta que las condiciones vuelven a ser buenas.
-- Cada una hereda su tolerancia al calor y a la sal, su metabolismo, su tamaño y su gusto por la profundidad: la colonia se adapta con las generaciones.
-- La comida y la química ponen el límite de cuántas caben. Muchas juntas ensucian más el agua y comen más algas.
+_PLANTILLA = """\
+{intro}
 
 Lo que no podés ver: el estado interno de cada criatura (energía, sal interna, \
 cansancio, estrés, salud). Lo tenés que deducir de su conducta, que el mensaje \
@@ -140,6 +131,44 @@ a una hora, pasale horas.
 - Usá anotar() para guardar lo que aprendiste: la bitácora es tu única \
 memoria entre despertares (reemplaza la anterior, hasta 2.000 caracteres).
 """
+
+_INTRO = {
+    "pulgas": """Sos el cuidador de SCAVENGERS, un terrario simulado con una colonia de pulgas de agua (Daphnia magna), pequeños crustáceos que filtran algas del agua. Empieza con unas pocas (el mensaje dice cuántas) y la colonia crece, envejece y se renueva sola. Cada una tiene un número que no se repite: las nuevas reciben números nuevos. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
+
+Tu objetivo es que toda la colonia esté bien el mayor tiempo posible, con pocas intervenciones y pocos tokens.
+
+Cómo se reproducen (la biología real de Daphnia):
+- Una hembra madura en unos 6 días a 20 °C y después pone crías cada unos 3 días, al mudar. Con calor todo va más rápido; con frío, más lento. Viven unas 4 semanas y mueren de viejas.
+- Con buenas condiciones las hembras se clonan: las crías son hembras casi idénticas a la madre (solo mutan un poco).
+- Con estrés (amontonamiento, hambre, frío, amoníaco, poco oxígeno) aparecen machos, y una hembra que se cruza con un macho deja un efipio: dos huevos de resistencia que mezclan los genes de los dos y quedan latentes en el fondo hasta que las condiciones vuelven a ser buenas.
+- Cada una hereda su tolerancia al calor y a la sal, su metabolismo, su tamaño y su gusto por la profundidad: la colonia se adapta con las generaciones.
+- La comida y la química ponen el límite de cuántas caben. Muchas juntas ensucian más el agua y comen más algas.""",
+    "fijo": """Sos el cuidador de SCAVENGERS, un terrario simulado con una colonia fija de criaturas parecidas a pulgas de agua: de 1 a 6 (el mensaje dice cuántas y las numera desde 1). No se reproducen. Son de la misma especie, pero cada una es un poco distinta: más grande o más chica, con más o menos metabolismo. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
+
+Tu objetivo es que toda la colonia esté bien el mayor tiempo posible, con pocas intervenciones y pocos tokens.""",
+    "cianobacterias": """Sos el cuidador de SCAVENGERS, un terrario simulado con una población de cianobacterias: filamentos de Nodularia spumigena, la cianobacteria de las floraciones del mar Báltico. Empieza con unos pocos filamentos (el mensaje dice cuántos) y la población crece sola. Cada filamento tiene un número que no se repite. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
+
+Tu objetivo es que toda la población esté bien el mayor tiempo posible, con pocas intervenciones y pocos tokens.
+
+Cómo viven (la biología real de las cianobacterias):
+- Hacen fotosíntesis: con luz guardan carbono y sueltan oxígeno; de noche lo respiran. No comen las algas: compiten con ellas por la luz y el nitrógeno.
+- Toman amonio y nitrato del agua para crecer. Si falta, forman heterocistos y fijan nitrógeno del aire: crecen más lento, pero agregan nitrógeno al terrario.
+- Flotan con vesículas de gas: de día buscan el agua baja, donde hay más luz; de noche se hunden un poco. Se mueven despacio y no nadan.
+- Cuando un filamento duplica su tamaño, se parte en dos: la hija es un clon con alguna mutación. Con frío, oscuridad larga o hambre forman acinetos, células de resistencia que esperan en el fondo y germinan con luz y calor.
+- Les gusta el calor (crecen mejor arriba de 25 °C) y toleran más amoníaco y pH alto que un animal, pero sin oxígeno de noche se mueren, y la luz de más con la reserva llena las daña (se ven quietas y se recuperan a oscuras).
+- Una floración densa enturbia el agua, se sombrea sola y contagia virus que la frenan: es el límite natural. Morir por un virus es natural y no se castiga.
+
+Cómo leer su conducta: deslizándose está activa; quieta de día con luz es una reserva llena (bien); quieta y encogida es estrés; de noche reposan.""",
+}
+
+
+def instrucciones(mundo: str = "pulgas") -> str:
+    """Las instrucciones del agente para uno de los tres mundos."""
+    return _PLANTILLA.replace("{intro}", _INTRO.get(mundo, _INTRO["pulgas"]))
+
+
+INSTRUCCIONES = instrucciones("pulgas")
+
 
 
 def _herramienta(nombre: str, descripcion: str, props: dict | None = None,
@@ -276,6 +305,7 @@ class AgenteLLM(Jugador):
         self.llamadas = 0
         self.rechazos = 0
         self.errores: list[str] = []
+        self._mundo = "pulgas"      # cuál de los tres mundos cuida (lo dice cada despertar)
 
     # ------------------------------------------------------------------ cliente
     @property
@@ -301,6 +331,7 @@ class AgenteLLM(Jugador):
         return "\n\n".join(partes)
 
     def despertar(self, obs: Observacion, ctl: Controles) -> None:
+        self._mundo = getattr(obs, "mundo", "pulgas")
         if self.tope_alcanzado:
             ctl.esperar()
             return
@@ -339,7 +370,7 @@ class AgenteLLM(Jugador):
             respuesta = self.cliente.messages.create(
                 model=self.modelo,
                 max_tokens=self.max_tokens,
-                system=[{"type": "text", "text": INSTRUCCIONES, "cache_control": {"type": "ephemeral"}}],
+                system=[{"type": "text", "text": instrucciones(self._mundo), "cache_control": {"type": "ephemeral"}}],
                 tools=HERRAMIENTAS,
                 messages=mensajes,
                 output_config={"effort": self.esfuerzo},

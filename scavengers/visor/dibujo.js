@@ -27,6 +27,10 @@
     avanzar: "avanza", girar: "gira", escapar: "escapa", pausa: "en pausa",
     dormir: "duerme", dormir_estres: "duerme por estrés", muerta: "sin criatura",
   };
+  const NOMBRE_MODO_CIANO = {
+    avanzar: "se desliza", girar: "gira", escapar: "se repliega", pausa: "flota al sol",
+    dormir: "reposa", dormir_estres: "enrollada por estrés", muerta: "sin filamento",
+  };
   const NOMBRE_ACCION = {
     poner_comida: "comida", ajustar_sal: "sal", ajustar_temperatura: "temperatura",
     luz: "luz", limpiar: "limpieza", tocar_suave: "toque",
@@ -197,9 +201,13 @@
     ctx.fillStyle = C.fondoBarra; ctx.fillRect(x, y0, ancho, alto);
     const regs = partida.entre(partida.est, desde, est.tick).filter((r) => r.pob);
     const hembras = Math.max(0, p.vivas - p.machos - p.juveniles);
+    const ciano = partida.inicio.mundo === "cianobacterias";
     // La leyenda, debajo, con los números de ahora.
-    const ley = [[`${p.juveniles} crías`, C.menta], [`${hembras} hembras`, C.claro], [`${p.machos} machos`, C.violeta],
-      [`${p.efipios} efipios`, C.desecho]];
+    const ley = ciano
+      ? [[`${p.fijando || 0} con heterocistos`, C.menta], [`${p.vivas - (p.fijando || 0)} sin`, C.claro],
+        [`${p.efipios} acinetos`, C.desecho]]
+      : [[`${p.juveniles} crías`, C.menta], [`${hembras} hembras`, C.claro], [`${p.machos} machos`, C.violeta],
+        [`${p.efipios} efipios`, C.desecho]];
     let lx = x;
     for (const [t, color] of ley) {
       ctx.fillStyle = color; ctx.fillRect(lx, y0 + alto + 7, 6, 6);
@@ -216,10 +224,16 @@
       for (const r of regs) ctx.lineTo(X(r.tick), Y(f(r.pob)));
       ctx.lineTo(X(regs[regs.length - 1].tick), y0 + alto); ctx.closePath(); ctx.fill();
     };
-    // Apiladas: crías abajo, hembras adultas al medio y machos arriba.
-    area((q) => q.vivas, rgba(C.violeta, 0.7));
-    area((q) => Math.max(q.juveniles, q.vivas - q.machos), rgba(C.claro, 0.55));
-    area((q) => q.juveniles, rgba(C.menta, 0.8));
+    // Apiladas: crías abajo, hembras adultas al medio y machos arriba. Cianobacterias: los
+    // filamentos con heterocistos (fijan nitrógeno) abajo y el resto arriba.
+    if (ciano) {
+      area((q) => q.vivas, rgba(C.claro, 0.55));
+      area((q) => q.fijando || 0, rgba(C.menta, 0.8));
+    } else {
+      area((q) => q.vivas, rgba(C.violeta, 0.7));
+      area((q) => Math.max(q.juveniles, q.vivas - q.machos), rgba(C.claro, 0.55));
+      area((q) => q.juveniles, rgba(C.menta, 0.8));
+    }
     texto(ctx, String(tope), x - 4, y0 + 9, { tam: 10, color: C.muy, alinear: "right" });
   }
 
@@ -231,7 +245,8 @@
     let id = colonia && ids.includes(vista.elegida) ? vista.elegida : (ids[0] || 1);
     const k = Math.max(0, ordenEst.indexOf(id));
     const ficha = partida.ficha ? partida.ficha(id) : null;
-    titulo(ctx, colonia ? `criatura ${id}` + (est.pob ? "" : ` de ${total}`) : "la criatura", x, 70);
+    const ciano = partida.inicio.mundo === "cianobacterias";
+    titulo(ctx, colonia ? `${ciano ? "filamento" : "criatura"} ${id}` + (est && est.pob ? "" : ` de ${total}`) : "la criatura", x, 70);
     texto(ctx, colonia ? "el agente no lo ve" : "lo que siente · el agente no lo ve", x + ancho, 70, { tam: 12, color: C.muy, alinear: "right" });
     if (!est) return;
     const viva = colonia ? est.vivas[k] !== false : est.viva !== false;
@@ -241,9 +256,11 @@
     const colorDe = (m, idj, j) => (SCV.colorCriatura ? SCV.colorCriatura(m, colonia ? tonoK(j, idj) : null) : COLOR_MODO[m]);
     const colorModo = colorDe(modo, id, k);
     SCV.orbital(ctx, modo, x + 14, 112, 10, vista.ahora || 0, 14);
-    texto(ctx, NOMBRE_MODO[modo] || modo, x + 40, 119, { tam: 24, color: colorModo || C.texto });
+    texto(ctx, (ciano ? NOMBRE_MODO_CIANO : NOMBRE_MODO)[modo] || modo, x + 40, 119, { tam: 24, color: colorModo || C.texto });
     let lado;
-    if (est.pob && ficha) {
+    if (est.pob && ficha && ciano) {
+      lado = (est.het && est.het[k] ? "con heterocistos" : "sin heterocistos") + ` · gen. ${ficha.generacion || 1}`;
+    } else if (est.pob && ficha) {
       const sexo = ficha.sexo === "macho" ? "macho" : "hembra";
       const cria = est.cuerpos && est.cuerpos[k] !== undefined && est.cuerpos[k] < 0.6 * (ficha.sexo === "macho" ? 0.6 : 1);
       lado = `${cria ? "cría" : sexo} · gen. ${ficha.generacion || 1}` + (ficha.sexual ? " · sexual" : "");
@@ -542,7 +559,7 @@
     const ini = partida.inicio;
     const h = hora(tick, partida.ticksPorDia);
     titulo(ctx, "SCAVENGERS", MUNDO.x, 60, C.texto);
-    const modo = vista.vivo ? "mundo perpetuo" : "repetición";
+    const modo = (vista.vivo ? "mundo perpetuo" : "repetición") + (ini.nombre_mundo ? ` · ${ini.nombre_mundo}` : "");
     fuente(ctx, 13);
     if ("letterSpacing" in ctx) ctx.letterSpacing = "3px";
     const anchoTitulo = ctx.measureText("SCAVENGERS").width;

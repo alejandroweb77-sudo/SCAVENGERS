@@ -569,6 +569,59 @@
     }
   }
 
+  // Una cianobacteria: un filamento, una cadena de células verdeazuladas que ondula despacio.
+  // Los heterocistos (cuando fija nitrógeno) son células más grandes y pálidas, una cada ~9.
+  // De día, con fotosíntesis, suben burbujas de oxígeno. Acurrucada (estrés) se enrolla.
+  const C_CIANO = "#3fd6a8", C_HETEROCISTO = "#f2e6a0";
+  function dibujarFilamento(ctx, pr, x, y, modo, rumbo, ahora, color, semilla, cuerpo, het, foto) {
+    const k = Math.sqrt(pr.escala / 19);
+    const celdas = Math.round(8 + 7 * Math.min(2.4, cuerpo));
+    const paso = 0.17;
+    const dir = rumbo === null || rumbo === undefined ? AZAR[semilla % AZAR.length] * 6.283 : rumbo;
+    const enrollado = modo === "dormir_estres" ? 1 : 0;
+    const mueve = modo === "avanzar" || modo === "escapar" || modo === "girar";
+    const fase = ahora * (mueve ? 1.4 : 0.35) + semilla;
+    const tinte = color ? mezclarHex(C_CIANO, color, 0.35) : C_CIANO;
+    const muerta = modo === "muerta";
+    // Puntos del filamento, centrados en (x, y).
+    const pts = [];
+    let px = 0, py = 0, ang = dir;
+    for (let i = 0; i < celdas; i++) {
+      ang += enrollado ? 0.55 : 0.12 * Math.sin(fase + i * 0.45);
+      px += paso * Math.cos(ang); py += paso * Math.sin(ang);
+      pts.push([px, py]);
+    }
+    const cx = pts[celdas >> 1][0], cy = pts[celdas >> 1][1];
+    ctx.save();
+    ctx.globalAlpha = muerta ? 0.3 : modo === "dormir" ? 0.7 : 0.95;
+    // La vaina: una línea suave que une las células.
+    ctx.strokeStyle = rgba(tinte, 0.35); ctx.lineWidth = 3.2 * k;
+    ctx.beginPath();
+    pts.forEach(([u, v], i) => { const q = pr(x + u - cx, y + v - cy, 0.5); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+    ctx.stroke();
+    ctx.shadowColor = tinte; ctx.shadowBlur = 6;
+    pts.forEach(([u, v], i) => {
+      const q = pr(x + u - cx, y + v - cy, 0.5);
+      const esHet = het && i > 1 && i < celdas - 2 && (i + semilla) % 9 === 0;
+      ctx.fillStyle = esHet ? C_HETEROCISTO : tinte;
+      ctx.beginPath(); ctx.arc(q.x, q.y, (esHet ? 2.6 : 1.7) * k, 0, 2 * Math.PI); ctx.fill();
+    });
+    ctx.restore();
+    // Burbujas de oxígeno, de día: suben desde el filamento y se desvanecen.
+    if (!muerta && foto > 0.05) {
+      const nb = Math.min(5, Math.round(foto * 3));
+      ctx.strokeStyle = rgba("#d8fff6", 0.6); ctx.lineWidth = 1;
+      for (let b = 0; b < nb; b++) {
+        const t = (ahora * 0.35 + AZAR[(semilla * 7 + b * 13) % AZAR.length]) % 1;
+        const [u, v] = pts[(b * 5 + semilla) % celdas];
+        const q = pr(x + u - cx, y + v - cy, 0.5 + t * 3.5);
+        ctx.globalAlpha = 1 - t;
+        ctx.beginPath(); ctx.arc(q.x, q.y, (1 + 1.5 * t) * k, 0, 2 * Math.PI); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
   const BUF_LOCAL = { buf: null };
   function bufferPara(n) {
     if (!BUF_LOCAL.buf || BUF_LOCAL.buf.length < 7 * n) BUF_LOCAL.buf = new Float32Array(7 * n);
@@ -706,11 +759,13 @@
     dibujarReglas(ctx, partida, tick, pr, campo, s, ahora);
     dibujarSenales(ctx, partida, tick, pr, s);
 
-    // Efipios: huevos de resistencia en el fondo, puntos oscuros con un borde tibio.
+    // Efipios (huevos de resistencia) o acinetos (células de resistencia) en el fondo: óvalos
+    // oscuros con un borde tibio; los acinetos, más grandes y granulosos, color ámbar.
+    const ciano = !!(partida.inicio && partida.inicio.mundo === "cianobacterias");
     for (const [x, y] of partida.efipiosEn ? partida.efipiosEn(tick) : []) {
-      const q = pr(x, y, 0.05), r = 2.6 * Math.sqrt(pr.escala / 19);
-      ctx.fillStyle = "#120c08"; ctx.beginPath(); ctx.ellipse(q.x, q.y, r * 1.4, r, 0, 0, 2 * Math.PI); ctx.fill();
-      ctx.strokeStyle = rgba("#c98a4a", 0.55); ctx.lineWidth = 1; ctx.stroke();
+      const q = pr(x, y, 0.05), r = (ciano ? 3.2 : 2.6) * Math.sqrt(pr.escala / 19);
+      ctx.fillStyle = ciano ? "#3a2a0c" : "#120c08"; ctx.beginPath(); ctx.ellipse(q.x, q.y, r * 1.4, r, 0, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = rgba(ciano ? "#e0b050" : "#c98a4a", 0.55); ctx.lineWidth = 1; ctx.stroke();
     }
     dibujarNacimientos(ctx, partida, tick, pr, tonos);
 
@@ -730,7 +785,9 @@
       ctx.strokeStyle = gr; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(piso.x, piso.y); ctx.lineTo(techo.x, techo.y); ctx.stroke();
       const modo = vive ? p.modo : "muerta", tono = tonos.get(cr);
-      dibujarEnjambre(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tn, colorCriatura(modo, tono), cr, cuerpo);
+      if (ciano) dibujarFilamento(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tono, cr, cuerpo,
+        est && est.het ? !!est.het[k] : false, est && est.foto ? est.foto[k] || 0 : 0);
+      else dibujarEnjambre(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tn, colorCriatura(modo, tono), cr, cuerpo);
       if (varias && (total <= 8 || cr === elegida)) {
         const et = pr(p.x, p.y, 1.2 + 1.2 * Math.sqrt(cuerpo)), color = tono || P.texto;
         if (cr === elegida) { ctx.strokeStyle = rgba(color, 0.8); ctx.lineWidth = 1.2; circuloPiso(ctx, pr, p.x, p.y, 1.6, 0); ctx.stroke(); }

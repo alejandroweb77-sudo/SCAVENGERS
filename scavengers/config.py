@@ -206,7 +206,25 @@ class Config:
     poblacion_maxima: int = 24       # tope duro, por rendimiento (la capacidad real sale de la física)
     mutacion: float = 1.0            # escala de las mutaciones de cada gen (0 = sin mutar)
 
+    # --- Cianobacterias: Nodularia spumigena --------------------------------------------
+    # La cianobacteria de las floraciones del Báltico: filamentos con vesículas de gas (flotan
+    # de día), heterocistos que fijan N2 cuando falta nitrógeno en el agua, y acinetos (células
+    # de resistencia) que esperan en el fondo. Agua salobre de 5 a 20 g/kg.
+    ciano_mu_dia: float = 0.6        # crecimiento máximo por día a 25 °C; 0,3–0,7 (Lehtimäki y otros 1997)
+    ciano_ea_ev: float = 0.8         # Q10 ≈ 3: les gusta el calor más que a las algas (Paerl y Huisman 2008)
+    ciano_t_optima: float = 28.0     # por encima, el crecimiento cae; muerte arriba de unos 35 °C
+    ciano_fotosintesis: float = 0.0022  # reserva de carbono por tick con luz plena
+    ciano_ik: float = 0.35           # luz de media saturación (relativa a la del agua de 2 cm)
+    ciano_respiracion: float = 0.00018  # reserva por tick, a 20 °C
+    ciano_umbral_fijar: float = 0.1  # mg N/L de amonio + nitrato: por debajo forman heterocistos
+    ciano_costo_fijar: float = 2.5   # fijar N2 cuesta más carbono (16 ATP por N2) y crece más lento
+    ciano_velocidad: float = 0.03    # celdas por tick: se deslizan y flotan, no nadan
+    ciano_acineto_por_dia: float = 0.6  # tasa de formar un acineto con frío, oscuridad o hambre
+    ciano_lisis_dia: float = 0.015   # muerte por virus (cianófagos), natural
+    ciano_division: float = 2.0      # el filamento se parte (hormogonio) al duplicar su tamaño
+
     # --- Colonia -------------------------------------------------------------------------
+    mundo: str = "pulgas"            # "fijo" (sin reproducción), "pulgas" (Daphnia) o "cianobacterias"
     num_criaturas: int = 4           # de 1 a 6, misma especie, cada una con su estado oculto
     variacion_individual: float = 0.08  # desvío de cada rasgo (velocidad, apetito, metabolismo)
     radio_amontonamiento: float = 1.5   # celdas: más cerca que esto, se molestan despiertas
@@ -220,6 +238,26 @@ class Config:
         self.ideal_sal = self.sal_isosmotica / self.sal_escala
         if not 1 <= self.num_criaturas <= 6:
             raise ValueError("la colonia va de 1 a 6 criaturas")
+        if self.mundo not in MUNDOS:
+            raise ValueError(f"mundo desconocido: {self.mundo} (opciones: {', '.join(MUNDOS)})")
+        # El mundo y la reproducción van juntos: sin reproducción es el mundo fijo.
+        if self.mundo == "fijo":
+            self.reproduccion = False
+        elif not self.reproduccion:
+            self.mundo = "fijo"
+
+
+# Los tres mundos que se pueden elegir, con su nombre en pantalla.
+MUNDOS = {
+    "fijo": "colonia fija",
+    "pulgas": "pulgas de agua",
+    "cianobacterias": "cianobacterias",
+}
+
+
+def config_de_mundo(mundo: str, **kw) -> "Config":
+    """La configuración de uno de los tres mundos."""
+    return Config(mundo=mundo, reproduccion=mundo != "fijo", **kw)
 
 
 def completar_config(cfg: Config) -> Config:
@@ -227,6 +265,8 @@ def completar_config(cfg: Config) -> Config:
     valor por defecto, y un mundo de antes de la reproducción sigue con su colonia fija."""
     if not hasattr(cfg, "reproduccion"):
         cfg.reproduccion = False
+    if not hasattr(cfg, "mundo"):
+        cfg.mundo = "pulgas" if cfg.reproduccion else "fijo"
     for k, v in vars(Config(reproduccion=False)).items():
         if not hasattr(cfg, k):
             setattr(cfg, k, v)

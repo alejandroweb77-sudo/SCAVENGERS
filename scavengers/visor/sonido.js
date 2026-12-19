@@ -20,6 +20,11 @@
 // De noche baja de registro, se va el bombo y queda casi solo el pad. Los nacimientos
 // suenan como campanas, un efipio como una quinta, la medición como un cristal y la
 // muerte como una nota grave que se apaga.
+//
+// En el mundo de las cianobacterias la música toma su biología: los heterocistos aparecen
+// cada unas 9 células del filamento, así que un ciclo de 9 pasos marca un acento de campana;
+// la melodía sube en espiral de quintas (3/2), como la hélice de un filamento; y de día, con
+// la fotosíntesis, suben burbujas de oxígeno: gotas agudas, más seguidas cuanto más fotosintetizan.
 (function (g) {
   "use strict";
   const SCV = g.SCV || (g.SCV = {});
@@ -59,6 +64,7 @@
       this.noche = false;
       this._paso = 0; this._proximoPaso = 0;
       this._acorde = null; this._voces = []; this._prog = 0; this._grado = 7;
+      this.especie = "pulgas"; this.burbujas = 0; this._espiral = 0;
     }
 
     iniciar() {
@@ -151,6 +157,7 @@
         for (const v of this._voces) for (const o of v.osc) o.detune.setTargetAtTime(o._lado * r.cents, t, 3);
       }
       this.r = r; this.noche = noche;
+      if (est.foto && est.foto.length) this.burbujas = est.foto.reduce((a, b) => a + b, 0) / est.foto.length;
     }
 
     // ---------------------------------------------------------------- piezas
@@ -259,7 +266,22 @@
         if (arpe[s] && Math.random() < (noche ? 0.5 : 0.85)) this._arpegio(t, (s % 4 === 0 ? 0.075 : 0.05) * (noche ? 0.7 : 1));
         // Un respiro de aire cada compás, que se abre con la tensión.
         if (s === 12 && !noche) this._ruido(t, 1.6, "bandpass", 900 + 1500 * r.tn, 0.8, 0.02, 0.6, this.envioRev);
+        if (this.especie === "cianobacterias") this._ciano(t, this._paso, noche);
         this._proximoPaso += semi;
+      }
+    }
+
+    // Cianobacterias: el acento del heterocisto cada 9 pasos, la espiral de quintas y las burbujas.
+    _ciano(t, paso, noche) {
+      if (paso % 9 === 0) {
+        // Espiral de quintas: cada acento sube una quinta (3/2), plegada a una octava y media.
+        let r = Math.pow(1.5, this._espiral++ % 5);
+        while (r > 3) r /= 2;
+        this._campana(t, RAIZ * 2 * r * (noche ? 0.5 : 1), 0.05, 2.2);
+      }
+      if (!noche && Math.random() < Math.min(0.5, 0.12 * this.burbujas)) {
+        const f = RAIZ * PENTA[Math.floor(Math.random() * 5)] * 16;
+        this._nota(t, f, { tipo: "sine", vol: 0.025, caida: 0.18, destino: [this.maestro, this.envioRev] });
       }
     }
 

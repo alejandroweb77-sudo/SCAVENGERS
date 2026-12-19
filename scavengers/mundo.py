@@ -547,6 +547,53 @@ class Mundo:
             self.dic[ys, xs] += mmol_n * q.CN_REDFIELD
             self.oxigeno[ys, xs] = np.maximum(0.0, self.oxigeno[ys, xs] - mmol_n * q.CN_REDFIELD * q.MASA_O2)
 
+    # ------------------------------------------------------------------ cianobacterias
+    def ciano_fotosintesis(self, fila: int, col: int, mmol_c: float) -> None:
+        """Fija ``mmol_c`` de carbono en su celda: toma CO2 (DIC) y suelta O2 (1 O2 por C)."""
+        if mmol_c <= 0:
+            return
+        litros = float(self.litros_celda()[fila, col])
+        dic = float(self.dic[fila, col]) * litros
+        mmol_c = min(mmol_c, 0.5 * dic)          # sin CO2 en el agua, no hay fotosíntesis
+        self.dic[fila, col] -= mmol_c / litros
+        self.oxigeno[fila, col] += mmol_c * q.MASA_O2 / litros
+        self._indicadores_al_dia = False
+
+    def ciano_respira(self, fila: int, col: int, mmol_c: float) -> float:
+        """Quema ``mmol_c`` de su reserva: gasta O2 y suelta CO2. Devuelve la fracción que pudo
+        respirar (sin oxígeno no puede)."""
+        if mmol_c <= 0:
+            return 1.0
+        litros = float(self.litros_celda()[fila, col])
+        o2 = float(self.oxigeno[fila, col]) * litros / q.MASA_O2      # mmol
+        hecho = min(mmol_c, o2)
+        self.oxigeno[fila, col] = max(0.0, float(self.oxigeno[fila, col]) - hecho * q.MASA_O2 / litros)
+        self.dic[fila, col] += hecho / litros
+        return hecho / mmol_c
+
+    def ciano_toma_n(self, fila: int, col: int, n_mg: float) -> float:
+        """Toma nitrógeno disuelto de su vecindad 3×3, primero amonio y después nitrato (como las
+        algas, con la misma química). Devuelve los mg que consiguió."""
+        if n_mg <= 0:
+            return 0.0
+        ys, xs = vecindad(self.cfg.lado, fila, col)
+        litros = self.litros_celda()[ys, xs]
+        hay_nh4 = float((self.amonio[ys, xs] * litros).sum())
+        hay_no3 = float((self.nitrato[ys, xs] * litros).sum())
+        de_nh4 = min(n_mg, 0.9 * hay_nh4)
+        de_no3 = min(n_mg - de_nh4, 0.9 * hay_no3)
+        for campo, mg, hay in ((self.amonio, de_nh4, hay_nh4), (self.nitrato, de_no3, hay_no3)):
+            if mg > 0:
+                campo[ys, xs] *= 1.0 - mg / hay       # parejo en la vecindad
+        mmol_nh4 = de_nh4 / q.MASA_N
+        mmol_no3 = de_no3 / q.MASA_N
+        total_l = float(litros.sum())
+        # Asimilar nitrato reduce: 2 O2 por N; la alcalinidad cambia como con las algas.
+        self.oxigeno[ys, xs] += 2.0 * mmol_no3 * q.MASA_O2 / total_l
+        self.alcalinidad[ys, xs] += (mmol_no3 - mmol_nh4) / total_l
+        self._indicadores_al_dia = False
+        return de_nh4 + de_no3
+
     # ------------------------------------------------------------------ efectos pendientes
     def _aplicar_pendiente(self, ef: EfectoPendiente) -> None:
         self._indicadores_al_dia = False

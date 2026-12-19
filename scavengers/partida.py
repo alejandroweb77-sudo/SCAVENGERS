@@ -193,6 +193,7 @@ class Observacion:
     prof_criatura_mm: float | None = None     # profundidad del agua donde está (la primera viva)
     # Con reproducción: cuántas hay y qué pasó desde el último despertar.
     poblacion: dict | None = None
+    mundo: str = "pulgas"          # "fijo", "pulgas" o "cianobacterias"
 
     MAX_LINEAS_CRIATURAS = 6
 
@@ -224,7 +225,16 @@ class Observacion:
         c = self.conducta
         if self.colonia:
             vivas = sum(1 for x in self.colonia if x["viva"])
-            if self.poblacion is not None:
+            if self.poblacion is not None and self.mundo == "cianobacterias":
+                p = self.poblacion
+                criaturas = [
+                    f"Población: {p['vivas']} filamentos ({p.get('fijando', 0)} con heterocistos)"
+                    f" · {p['efipios']} acinetos en el fondo"
+                    f" · desde tu último despertar se dividieron {p['nacieron']}"
+                    + (f" ({p['de_efipio']} germinaron de acinetos)" if p.get("de_efipio") else "")
+                    + f" y murieron {p['murieron']}"
+                    + (f" ({p['causas']})" if p.get("causas") else "")]
+            elif self.poblacion is not None:
                 p = self.poblacion
                 criaturas = [
                     f"Población: {p['vivas']} vivas ({p['juveniles']} crías, {p['machos']} machos)"
@@ -243,7 +253,7 @@ class Observacion:
             for x in mostrar:
                 quien = ", ".join(v for v in (x.get("etapa"), x.get("sexo")) if v)
                 criaturas.append(
-                    f"Criatura {x['numero']} ({quien + ', ' if quien else ''}"
+                    f"{'Filamento' if self.mundo == 'cianobacterias' else 'Criatura'} {x['numero']} ({quien + ', ' if quien else ''}"
                     f"últimas {_num(x['conducta'].get('ventana_horas', 2), 0)} h): "
                     + (f"{texto_conducta(x['conducta'])} · está en la celda {x['celda']} (sector {x['sector']})"
                        + (f", a {_num(x['prof_mm'], 0)} mm de profundidad" if x.get("prof_mm") is not None else "")
@@ -372,7 +382,8 @@ class Partida:
                 colonia.append({"numero": cr.id, "viva": cr.viva, "celda": (int(cr.x), int(cr.y)),
                                 "sector": sim.mundo.sector_de(cr.x, cr.y),
                                 "prof_mm": round(float(sim.mundo.prof()[cr.celda()]) * 1000, 1),
-                                "etapa": ("adulta" if cr.adulta else "cría") if repro else None,
+                                "etapa": ("con heterocistos" if getattr(cr, "fijando", False) else None) if sim.es_ciano
+                                else ("adulta" if cr.adulta else "cría") if repro else None,
                                 "sexo": "macho" if repro and cr.sexo == "macho" else None,
                                 "conducta": sim.resumen_conducta(ventana, i)})
         poblacion = None
@@ -387,7 +398,8 @@ class Partida:
                 causas[k] = causas.get(k, 0) + 1
             poblacion.update({"nacieron": len(nuevos), "de_efipio": sum(1 for n in nuevos if n["sexual"]),
                               "murieron": len(muertes),
-                              "causas": ", ".join(f"{v} de {k}" if k != "vejez" else f"{v} de vieja"
+                              "causas": ", ".join(f"{v} de {k}" if k != "vejez"
+                                                  else f"{v} por virus" if sim.es_ciano else f"{v} de vieja"
                                                   for k, v in causas.items())})
         primera = self.criatura_de_referencia()
         return Observacion(
@@ -407,6 +419,7 @@ class Partida:
             despertares_restantes_hoy=self.despertador.restantes_hoy(sim.tick),
             colonia=colonia,
             poblacion=poblacion,
+            mundo=getattr(sim.cfg, "mundo", "pulgas"),
             prof_criatura_mm=round(float(sim.mundo.prof()[sim.criaturas[primera].celda()]) * 1000, 1),
         )
 
@@ -568,7 +581,8 @@ class Controles:
         if sim.n_criaturas == 1 and not sim.cfg.reproduccion:
             return sim.resumen_conducta(ventana)
         return {"colonia": [{"criatura": c.id, "viva": c.viva,
-                             **({"etapa": "adulta" if c.adulta else "cría", "sexo": c.sexo}
+                             **({"heterocistos": bool(getattr(c, "fijando", False))} if sim.es_ciano
+                                else {"etapa": "adulta" if c.adulta else "cría", "sexo": c.sexo}
                                 if sim.cfg.reproduccion else {}),
                              **sim.resumen_conducta(ventana, i)}
                             for i, c in enumerate(sim.criaturas)]}

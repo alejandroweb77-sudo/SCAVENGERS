@@ -23,7 +23,7 @@ import threading
 import time
 from pathlib import Path
 
-from .config import TICKS_POR_HORA, TICKS_POR_DIA, Config
+from .config import MUNDOS, TICKS_POR_HORA, TICKS_POR_DIA, Config, config_de_mundo
 from .emisor import Emisor
 from .jugadores import TODOS, crear
 from .partida import Partida, Presupuesto
@@ -71,8 +71,10 @@ class MundoPerpetuo:
         difusor: Difusor | None = None,
         perturbaciones: bool = True,
         criaturas: int = Config.num_criaturas,
+        mundo: str = "pulgas",
     ):
         self.velocidad = velocidad
+        self.clave = mundo
         self.carpeta = Path(carpeta)
         self.carpeta.mkdir(parents=True, exist_ok=True)
         self.tokens_por_dia = tokens_por_dia
@@ -83,7 +85,7 @@ class MundoPerpetuo:
         self.emisor = Emisor(enviar=difusor.enviar if difusor else None, nombre=nombre or f"semilla {semilla}",
                              velocidad=velocidad)
         kwargs = {} if max_reglas is None else {"max_reglas": max_reglas}
-        self.p = Partida(semilla, self.jugador, dias=0, config=Config(perturbaciones=perturbaciones, num_criaturas=criaturas),
+        self.p = Partida(semilla, self.jugador, dias=0, config=config_de_mundo(mundo, perturbaciones=perturbaciones, num_criaturas=criaturas),
                          presupuesto_tokens=tokens_por_dia, despertares_por_dia=despertares_por_dia,
                          perpetuo=True, emisor=self.emisor, **kwargs)
         self.candado = threading.Lock()
@@ -178,7 +180,7 @@ class MundoPerpetuo:
         while not self.detener.is_set() and (fin is None or p.sim.tick < fin):
             self.paso()
             if p.sim.tick % informe_cada == 0:
-                print(f"{p.sim.linea()}  · despertares {p.despertares}"
+                print(f"[{MUNDOS.get(self.clave, self.clave)}] {p.sim.linea()}  · despertares {p.despertares}"
                       + (f" · visores {self.difusor.conectados}" if self.difusor else ""), flush=True)
             if not reloj:
                 if self._pensando is not None:
@@ -224,38 +226,67 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--criaturas", type=int, default=Config.num_criaturas, choices=range(1, 7), metavar="N",
                    help=f"criaturas de la colonia, de 1 a 6 (por defecto {Config.num_criaturas}); "
                         "al retomar sigue la colonia guardada")
+    a.add_argument("--mundo", default="todos", choices=[*MUNDOS, "todos"],
+                   help="fijo (sin reproducción), pulgas (Daphnia), cianobacterias, o todos (por defecto): "
+                        "los tres a la vez, cada uno en una subcarpeta de --carpeta, y en el visor un menú "
+                        "para pasar de uno a otro")
     args = a.parse_args(argv)
 
-    difusor = None if args.sin_visor else Difusor()
-    mundo = MundoPerpetuo(args.semilla, args.jugador, args.nombre, args.velocidad, args.carpeta,
-                          args.tokens_por_dia, args.tope_usd_dia, args.despertares_por_dia, args.max_reglas,
-                          difusor, not args.sin_perturbaciones, args.criaturas)
-    if not args.retomar and mundo.ruta_estado.exists():
-        print(f"Ya hay un mundo guardado en {mundo.carpeta}/. Para seguirlo, agregá --retomar; "
-              f"para empezar otro, usá otra --carpeta.", file=sys.stderr)
+    claves = list(MUNDOS) if args.mundo == "todos" else [args.mundo]
+    if args.mundo == "todos" and (Path(args.carpeta) / "estado.pickle").exists():
+        print(f"En {args.carpeta}/ hay un mundo guardado de antes (uno solo). Para seguirlo: --mundo (el de ese "
+              f"mundo) --retomar; para los tres mundos a la vez, usá otra --carpeta.", file=sys.stderr)
         return 1
-    if args.retomar:
-        if mundo.retomar():
-            print(f"Retomo el mundo en {mundo.p.sim.hora_texto()}, generación {mundo.p.sim.generaciones}.")
-        else:
-            print(f"No hay estado guardado en {mundo.carpeta}: empiezo de cero.")
+    mundos: dict[str, MundoPerpetuo] = {}
+    for clave in claves:
+        carpeta = Path(args.carpeta) / clave if args.mundo == "todos" else Path(args.carpeta)
+        difusor = None if args.sin_visor else Difusor()
+        nombre = args.nombre or f"semilla {args.semilla}"
+        mundos[clave] = MundoPerpetuo(args.semilla, args.jugador, nombre, args.velocidad, carpeta,
+                                      args.tokens_por_dia, args.tope_usd_dia, args.despertares_por_dia,
+                                      args.max_reglas, difusor, not args.sin_perturbaciones, args.criaturas, clave)
+    for clave, mundo in mundos.items():
+        if not args.retomar and mundo.ruta_estado.exists():
+            print(f"Ya hay un mundo guardado en {mundo.carpeta}/. Para seguirlo, agregá --retomar; "
+                  f"para empezar otro, usá otra --carpeta.", file=sys.stderr)
+            return 1
+        if args.retomar:
+            if mundo.retomar():
+                print(f"Retomo {MUNDOS[clave]} en {mundo.p.sim.hora_texto()}, generación {mundo.p.sim.generaciones}.")
+            else:
+                print(f"No hay estado guardado en {mundo.carpeta}: empiezo {MUNDOS[clave]} de cero.")
     if args.jugador == "haiku":
+        n = len(mundos)
         print(f"Ojo: 'haiku' llama a la API de Anthropic. Tope: US$ {args.tope_usd_dia:.2f} por día de juego "
-              f"(a esta velocidad, {1440 / args.velocidad / 60:.1f} h reales).", flush=True)
+              f"y por mundo ({n} mundo{'s' if n > 1 else ''}: hasta US$ {n * args.tope_usd_dia:.2f} por día de juego, "
+              f"que a esta velocidad son {1440 / args.velocidad / 60:.1f} h reales).", flush=True)
     servidor = None
-    if difusor is not None:
-        servidor = crear_servidor(args.puerto, args.host, difusor=difusor)
+    if not args.sin_visor:
+        servidor = crear_servidor(args.puerto, args.host,
+                                  difusor={k: m.difusor for k, m in mundos.items()},
+                                  nombres={k: MUNDOS[k] for k in mundos})
         en_hilo(servidor)
         imprimir_direcciones("Visor en vivo (Ctrl+C para parar):", args.host, args.puerto, "/?vivo")
 
     def parar(*_):
-        mundo.detener.set()
+        for m in mundos.values():
+            m.detener.set()
     signal.signal(signal.SIGINT, parar)
     signal.signal(signal.SIGTERM, parar)
-    mundo.correr(args.dias, reloj=not args.sin_reloj)
+    hilos = []
+    for clave, m in list(mundos.items())[1:]:
+        h = threading.Thread(target=m.correr, args=(args.dias,), kwargs={"reloj": not args.sin_reloj},
+                             name=f"mundo-{clave}", daemon=True)
+        h.start()
+        hilos.append(h)
+    primero = next(iter(mundos.values()))
+    primero.correr(args.dias, reloj=not args.sin_reloj)
+    for h in hilos:
+        h.join()
     if servidor:
         servidor.shutdown()
-    print(f"Paré en {mundo.p.sim.hora_texto()}. Estado guardado en {mundo.ruta_estado}.")
+    for clave, m in mundos.items():
+        print(f"{MUNDOS[clave]}: paré en {m.p.sim.hora_texto()}. Estado guardado en {m.ruta_estado}.")
     return 0
 
 

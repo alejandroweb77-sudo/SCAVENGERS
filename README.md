@@ -1,9 +1,18 @@
 # SCAVENGERS
 
-Un terrario simulado con una criatura adentro, pensado como banco de pruebas para agentes de IA.
-El agente cuida el ambiente y la criatura, pero no ve lo que siente la criatura: lo tiene que deducir
-de cómo se mueve. Gana quien la mantiene bien con pocas intervenciones y pocos tokens. Las personas
-miran la partida sin poder tocarla.
+Un terrario simulado, pensado como banco de pruebas para agentes de IA: una bandeja de agua salobre
+con química y física reales (calor, luz, oxígeno, ciclo del nitrógeno, pH) y un fondo con lomas y
+cuencas, donde vive una colonia. Hay tres mundos para elegir (`--mundo`):
+
+- **colonia fija** (`fijo`): cuatro criaturas que no se reproducen;
+- **pulgas de agua** (`pulgas`, el de siempre): *Daphnia magna* que se clonan, ponen huevos de
+  resistencia, heredan genes y envejecen;
+- **cianobacterias** (`cianobacterias`): filamentos de *Nodularia spumigena* que hacen fotosíntesis,
+  fijan nitrógeno del aire, se dividen y pueden formar floraciones.
+
+El agente cuida el ambiente y la colonia, pero no ve lo que siente cada una: lo tiene que deducir de
+cómo se mueve. Gana quien la mantiene bien con pocas intervenciones y pocos tokens. Las personas miran
+la partida en un visor web, con música generativa, sin poder tocarla.
 
 ## Estado: etapas 1 a 4 de 5, con química y física reales
 
@@ -427,6 +436,58 @@ envenenada. La variación es el desvío de la población dividido por su media (
 se desploma pierde). Así el puntaje se compara entre semillas aunque las poblaciones sean distintas.
 Sin reproducción (`Config(reproduccion=False)`) el puntaje es el de antes.
 
+### Los tres mundos
+
+`--mundo` elige qué vive en la bandeja, en `scavengers`, `scavengers.evaluar` (también varios, o
+`todos`, con una tabla por mundo) y `scavengers.perpetuo` (por defecto los tres a la vez). En Python,
+`config_de_mundo("cianobacterias")`.
+
+| mundo | qué vive | cómo se renueva |
+|---|---|---|
+| `fijo` (colonia fija) | 4 criaturas parecidas a pulgas de agua | no se reproducen; en el mundo perpetuo, una que muere reaparece a las 24 h |
+| `pulgas` (pulgas de agua, por defecto) | *Daphnia magna* | clones, machos y efipios, genes y vejez (ver arriba) |
+| `cianobacterias` | filamentos de *Nodularia spumigena* | se dividen al duplicar su tamaño; acinetos de resistencia |
+
+### Las cianobacterias (Nodularia spumigena)
+
+La cianobacteria de las floraciones de verano del mar Báltico, de agua salobre como la de la
+bandeja. Cada "criatura" es un filamento: una cadena de células (`scavengers/cianobacteria.py`).
+Los números están en `config.py` (`ciano_*`), con su fuente:
+
+| Qué | Valor | Fuente |
+|---|---|---|
+| Crecimiento | hasta 0,6 por día a 25 °C (se duplica en poco más de un día) | 0,3–0,7 por día (Lehtimäki y otros 1997) |
+| Temperatura | Arrhenius con 0,8 eV (Q10 ≈ 3), mejor arriba de 25 °C, óptimo 28 °C | las floraciones prefieren el calor (Paerl y Huisman 2008) |
+| Heterocistos | se forman si el amonio más el nitrato bajan de 0,1 mg N/L | fijar N2 cuesta 16 ATP por molécula |
+| Flotación | de día suben al agua baja, de noche se hunden un poco | vesículas de gas y lastre de carbohidratos (Walsby 1994) |
+| Virus | lisis de 0,015 por día, más seguida cuanto más densa la floración | cianófagos (Suttle 2005) |
+
+- **Fotosíntesis:** con luz guardan carbono (glucógeno) y sueltan oxígeno al agua, 1 O2 por C; de
+  noche respiran esa reserva y gastan oxígeno. Una floración sube el oxígeno de día y lo baja de
+  noche. Luz de más con la reserva llena las daña (fotoinhibición: el "cansancio"), y a oscuras se
+  reparan.
+- **Nitrógeno:** toman amonio y después nitrato del agua para crecer. Si falta, fijan N2 del aire con
+  los heterocistos: crecen más lento, gastan más carbono y suman nitrógeno nuevo al terrario (la
+  cuenta de conservación lo registra como entrada).
+- **No comen algas:** compiten con ellas por la luz y el nitrógeno. La luz que les llega baja con la
+  profundidad (Beer-Lambert), con las algas encima y con la floración misma, que enturbia el agua.
+- **División y acinetos:** al duplicar su tamaño se parten en dos (hormogonios); la hija hereda el
+  genoma con mutación (no hay sexo). Con frío, hambre o estrés, parte del filamento se vuelve un
+  acineto: una célula de resistencia que espera en el fondo al menos 6 días y germina con luz, más de
+  15 °C y algo de oxígeno.
+- **Tolerancias:** soportan mucho más amoníaco (hasta 1 mg N/L) y pH alto (hasta 10,5) que un
+  crustáceo, pero sin oxígeno de noche se mueren, y arriba de unos 36 °C también.
+- **Muerte natural:** morir por un virus no se castiga en el puntaje (como la vejez de una pulga).
+
+Lo que ve el agente: "Población: 18 filamentos (12 con heterocistos) · 2 acinetos en el fondo · desde
+tu último despertar se dividieron 3 y murieron 1 (1 por virus)", y una línea por filamento con su
+conducta: se desliza (activo), flota quieto al sol (reserva llena), reposa de noche o se enrolla por
+estrés. En el visor, cada filamento es una cadena de células verdeazuladas que ondula; los
+heterocistos son células más grandes y pálidas; de día suben burbujas de oxígeno; los acinetos son
+óvalos ámbar en el fondo, y el gráfico de población separa los filamentos con y sin heterocistos.
+La música toma su biología: un acento de campana cada 9 pasos (un heterocisto cada unas 9 células),
+una melodía en espiral de quintas (la hélice del filamento) y gotas agudas con la fotosíntesis.
+
 ### Medir: costo, incertidumbre y perturbación
 
 | Cómo se mira | Error | Costo | Perturbación |
@@ -809,7 +870,16 @@ pero en versiones anteriores la llave lo apaga.
 
 ```bash
 python -m scavengers.evaluar --jugadores simulado --semillas 1-1 --dias 10 --visor partidas/visor
-python -m scavengers.ver partidas/visor/simulado_semilla1.visor.jsonl
+python -m scavengers.ver partidas/visor/pulgas_simulado_semilla1.visor.jsonl
+```
+
+Los archivos llevan el mundo adelante (`pulgas_`, `fijo_`, `cianobacterias_`). `ver` acepta varios
+archivos o una carpeta: arriba del visor aparece un menú para pasar de uno a otro sin salir de la
+pestaña.
+
+```bash
+python -m scavengers.evaluar --jugadores termostato --semillas 2-2 --mundo todos --visor partidas/visor
+python -m scavengers.ver partidas/visor/
 ```
 
 Se abre el navegador en http://127.0.0.1:8765. La semilla 1 trae una ola de calor el día 3.
@@ -827,7 +897,10 @@ Con tu clave, una partida de Haiku también se puede guardar para el visor (`--j
 python -m scavengers.perpetuo
 ```
 
-y abrí http://127.0.0.1:8765/?vivo. Corre a reloj: **1 minuto de juego por segundo real**, o sea
+y abrí http://127.0.0.1:8765/?vivo. Por defecto corren **los tres mundos a la vez** (cada uno en una
+subcarpeta de `mundo/`), y el menú de arriba del visor pasa de uno a otro; `--mundo pulgas` corre
+uno solo. Para transmitir uno en particular: `/?vivo&transmision&mundo=cianobacterias`. Con
+`--jugador haiku` y los tres mundos, el gasto se multiplica por tres. Corre a reloj: **1 minuto de juego por segundo real**, o sea
 un día de juego cada 24 minutos (`--velocidad` lo cambia). No espera al agente: mientras piensa, el
 mundo sigue. Si la criatura muere, a las 24 h de juego aparece otra.
 
@@ -837,7 +910,8 @@ mundo sigue. Si la criatura muere, a las 24 h de juego aparece otra.
   juego por día real. Con las partidas de prueba (74 despertares por US$ 0,03), 3 despertares por
   día de juego dan unos **US$ 0,07 por día real**; el tope por defecto lo corta en US$ 6 por día real
   como mucho.
-- Guarda el estado cada hora de juego en `mundo/estado.pickle`. Para seguir después de un corte,
+- Guarda el estado cada hora de juego en `mundo/<mundo>/estado.pickle` (con un solo mundo, en
+  `mundo/estado.pickle`). Para seguir después de un corte,
   `--retomar` (sin `--retomar` no pisa un mundo guardado).
 - Escribe un archivo del visor por día de juego (`mundo/dia-00012.jsonl`, unos 300 KB cada uno), que
   se puede repetir con `python -m scavengers.ver`.
