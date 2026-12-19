@@ -993,8 +993,8 @@ curl -fsSL https://raw.githubusercontent.com/alejandroweb77-sudo/SCAVENGERS/clau
 `transmision/instalar.sh` instala Chromium, Xvfb, PulseAudio y ffmpeg, crea el usuario
 `scavengers`, baja el repo, arma el entorno de Python, deja corriendo los tres mundos
 (`scavengers-mundo`, con el cuidador simulado, que no usa la API) y crea
-`/etc/scavengers/youtube.env` vacío, solo legible por ese usuario. En un servidor de 2 núcleos ya
-pone `SALIDA=720`. La transmisión queda instalada pero apagada, hasta que pongas la clave:
+`/etc/scavengers/youtube.env` vacío, solo legible por ese usuario. Con menos de 4 núcleos reales
+(los hilos no cuentan) ya pone `SALIDA=720` y `FPS=24`. La transmisión queda instalada pero apagada, hasta que pongas la clave:
 
 ```bash
 sudo nano /etc/scavengers/youtube.env          # completá YOUTUBE_CLAVE=

@@ -55,8 +55,14 @@ echo "5/6 Archivo de la clave…"
 install -d -m 755 /etc/scavengers
 if [[ ! -f /etc/scavengers/youtube.env ]]; then
   install -m 600 -o "$USUARIO" -g "$USUARIO" "$CODIGO/transmision/youtube.env.ejemplo" /etc/scavengers/youtube.env
-  # En un servidor de 2 núcleos, transmitir en 720p.
-  if (( $(nproc) < 4 )); then sed -i 's/^SALIDA=1080/SALIDA=720/' /etc/scavengers/youtube.env; fi
+  # Con menos de 4 núcleos reales (los hilos no cuentan: un i7-4500U tiene 2 núcleos y 4 hilos),
+  # transmitir en 720p a 24 cuadros por segundo.
+  NUCLEOS=$(lscpu -p=core,socket 2>/dev/null | grep -v '^#' | sort -u | wc -l)
+  (( NUCLEOS > 0 )) || NUCLEOS=$(nproc)
+  if (( NUCLEOS < 4 )); then
+    sed -i 's/^SALIDA=1080/SALIDA=720/' /etc/scavengers/youtube.env
+    printf '\n# Puesto por el instalador: %s núcleos reales.\nFPS=24\n' "$NUCLEOS" >> /etc/scavengers/youtube.env
+  fi
 fi
 
 echo "6/6 Servicios…"
