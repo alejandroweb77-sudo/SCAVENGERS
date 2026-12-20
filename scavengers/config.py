@@ -268,6 +268,14 @@ MUNDOS = {
     "microcystis": "Microcystis en la bahía",
 }
 
+# Nombre científico de lo que vive en cada mundo (el título del visor).
+ESPECIES = {
+    "fijo": "Daphnia magna",
+    "pulgas": "Daphnia magna",
+    "cianobacterias": "Nodularia spumigena",
+    "microcystis": "Microcystis aeruginosa",
+}
+
 
 def config_de_mundo(mundo: str, **kw) -> "Config":
     """La configuración de uno de los tres mundos."""

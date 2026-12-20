@@ -566,17 +566,33 @@
     });
   }
 
+  // Nombre común y científico de cada mundo (los mismos que usa la simulación).
+  const TITULOS_MUNDO = {
+    fijo: { comun: "Colonia Fija", cientifico: "Daphnia magna" },
+    pulgas: { comun: "Pulgas de Agua", cientifico: "Daphnia magna" },
+    cianobacterias: { comun: "Cianobacterias", cientifico: "Nodularia spumigena" },
+    microcystis: { comun: "Microcystis en la Bahía", cientifico: "Microcystis aeruginosa" },
+  };
+  function tituloMundo(ini) {
+    const m = ini.mundo || (ini.reproduccion === false ? "fijo" : "pulgas");
+    const t = TITULOS_MUNDO[m] || { comun: ini.nombre_mundo || "", cientifico: "" };
+    return { comun: ini.titulo_mundo || t.comun, cientifico: ini.especie || t.cientifico };
+  }
+
   function dibujarEncabezado(ctx, partida, tick, est, vista) {
     const ini = partida.inicio;
     const h = hora(tick, partida.ticksPorDia);
     titulo(ctx, "SCAVENGERS", MUNDO.x, 60, C.texto);
-    const modo = (vista.vivo ? "mundo perpetuo" : "repetición") + (ini.nombre_mundo ? ` · ${ini.nombre_mundo}` : "");
+    const modo = (vista.vivo ? "mundo perpetuo" : "repetición") + (ini.nombre ? ` · ${ini.nombre}` : "");
     fuente(ctx, 13);
     if ("letterSpacing" in ctx) ctx.letterSpacing = "3px";
     const anchoTitulo = ctx.measureText("SCAVENGERS").width;
     if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
     texto(ctx, "· " + modo, MUNDO.x + anchoTitulo + 10, 60, { tam: 13, color: C.tenue, espacio: 2 });
-    texto(ctx, ini.nombre || "", MUNDO.x, 108, { tam: 34 });
+    // El título: el nombre común del mundo y, debajo, el científico en cursiva.
+    const tit = tituloMundo(ini);
+    texto(ctx, tit.comun, MUNDO.x, 108, { tam: 34 });
+    texto(ctx, tit.cientifico, MUNDO.x, 140, { tam: 20, peso: "italic", color: C.claro });
     if (vista.vivo) {
       const latido = 0.55 + 0.45 * Math.sin((vista.ahora || 0) * 2.4);
       ctx.fillStyle = rgba(C.rojo, latido); ctx.beginPath(); ctx.arc(MUNDO.x + MUNDO.lado - 92, 55, 5, 0, 2 * Math.PI); ctx.fill();

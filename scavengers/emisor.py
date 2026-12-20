@@ -45,7 +45,7 @@ from typing import TYPE_CHECKING, Callable
 
 import numpy as np
 
-from .config import MUNDOS, TICKS_POR_HORA, TICKS_POR_DIA
+from .config import ESPECIES, MUNDOS, TICKS_POR_HORA, TICKS_POR_DIA
 from .criatura import MODOS_QUIETOS
 from .mundo import VARIABLES
 
@@ -324,6 +324,7 @@ class Emisor:
             "reproduccion": bool(getattr(cfg, "reproduccion", False)),
             "mundo": getattr(cfg, "mundo", "pulgas"),
             "nombre_mundo": MUNDOS.get(getattr(cfg, "mundo", "pulgas"), ""),
+            "especie": ESPECIES.get(getattr(cfg, "mundo", "pulgas"), ""),
             "fundadoras": [{"id": c.id, "sexo": c.sexo, "generacion": c.generacion,
                             "genoma": {k: _r(v, 3) for k, v in c.genoma.items()}} for c in p.sim.criaturas],
         }
