@@ -98,7 +98,7 @@ s.especie = "pulgas"; s.amontonadas = 0; s.actualizar({ D: 0.02, luz: 1, z: {} }
 if (s.zumbido !== 0) throw new Error("las pulgas zumban separadas");
 const tempos = ["pulgas", "fijo", "cianobacterias", "microcystis"].map((m) => SCV.tempoMusica(SCV.ritmo(est(0.02, 1, "s")), m));
 if (new Set(tempos).size !== 4) throw new Error("los ecosistemas tienen el mismo tempo: " + tempos);
-if (!(Math.min(...tempos) >= 100)) throw new Error("tempo lento: " + tempos);
+if (!(Math.min(...tempos) >= 85)) throw new Error("tempo lento: " + tempos);   // la hidra es downtempo
 const r = SCV.ritmo(est(0.02, 1, "s")), r2 = SCV.ritmo(est(0.3, 1, "c"));
 if (r.bpm < 70 || r2.bpm > 105) throw new Error(`tempo fuera de 70–105: ${r.bpm}, ${r2.bpm}`);
 

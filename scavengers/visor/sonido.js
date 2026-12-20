@@ -30,8 +30,9 @@
 // Cada ecosistema tiene su propio carácter (PERFILES): tempo, escala, acordes, ritmo y timbre.
 // - Pulgas de agua: house saltarín, 116–128 pulsos, mayor, bombo en negras, bajo a contratiempo,
 //   arpegio de onda cuadrada y "saltos" (un blip que sube, como el salto de una Daphnia).
-// - Hidra verde: dub techno, 106–118 pulsos, dórico, acordes cortos que se repiten en un eco largo,
-//   bajo profundo y chasquidos agudos: los nematocistos de los tentáculos.
+// - Hidra verde: downtempo broken beat, 88–100 pulsos, dórico: bombo quebrado y caja atrasada con
+//   swing, acordes cortos que se repiten en un eco largo, bajo profundo y chasquidos agudos (los
+//   nematocistos de los tentáculos).
 // - Cianobacterias (Nodularia): minimal en polirritmia, 120–132 pulsos, acordes de quintas
 //   apiladas y escala lidia; el bajo da vueltas de 12 pasos sobre compases de 16, y siguen el
 //   acento del heterocisto cada 9 pasos y las burbujas.
@@ -86,9 +87,10 @@
         VII: [9 / 10, 9 / 5, 9 / 4, 27 / 10, 18 / 5], v: [3 / 4, 3 / 2, 9 / 5, 9 / 4, 3],
       },
       progresiones: { s: ["im7", "im7", "IV", "im7"], r: ["im7", "VII", "IV", "v"], c: ["v", "VII", "im7", "v"], noche: ["im7", "IV"] },
-      escala: [1, 9 / 8, 6 / 5, 3 / 2, 5 / 3, 9 / 5], swing: 0.04,
-      bombo: en([0, 4, 8, 12]), rim: en([3, 11]), hat: en([2, 6, 10, 14]), hatExtra: 0.15, stab: en([2, 10]),
-      bajo: en([0, 7, 10]), bajoTipo: "sine", bajoOct: 0.25, bajoCaida: 0.45,
+      escala: [1, 9 / 8, 6 / 5, 3 / 2, 5 / 3, 9 / 5], swing: 0.12,
+      // Downtempo broken beat: la batería quebrada va en la base (_base), que suena siempre.
+      bombo: en([]), hat: en([]), hatExtra: 0.1, stab: en([2, 10]),
+      bajo: en([0, 3, 10]), bajoTipo: "sine", bajoOct: 0.25, bajoCaida: 0.55,
       arpe: (tn) => euclides(Math.round(2 + 2 * tn), 16, 5), arpeTipo: "triangle", arpeCaida: 1.6, arpeVol: 0.035,
       pad: 0.09, ecoPasos: 3, ecoVuelta: 0.58,
       voz: { tipo: "sine", armonico: 3, caida: 1.4, vol: 0.06 },          // eventos: gotas que se van en el eco
@@ -120,7 +122,7 @@
     },
   };
   // Tempo de la música en cada ecosistema: el rango sube con la tensión (ritmo da 72 a 100).
-  const TEMPOS = { pulgas: [116, 128], fijo: [106, 118], cianobacterias: [120, 132], microcystis: [136, 150] };
+  const TEMPOS = { pulgas: [116, 128], fijo: [88, 100], cianobacterias: [120, 132], microcystis: [136, 150] };
   function tempoMusica(r, especie) {
     const [lo, hi] = TEMPOS[especie] || TEMPOS.pulgas;
     const f = Math.min(1.2, Math.max(0, ((r ? r.bpm : 72) - 72) / 28));
@@ -454,10 +456,16 @@
               this._nota(t, RAIZ * r * (noche ? 1 : 2), { tipo: "triangle", vol: 0.016 * k * (s % 4 === 0 ? 1 : 0.6), ataque: 0.01,
                 caida: 0.16, destino: [this.filtroPad, this.envioEco] });
           break;
-        case "fijo":     // latido dub: un sub en negras y un siseo suave en semicorcheas
-          if (s % 4 === 0) this._nota(t, raiz / 4 * (raiz < 100 ? 2 : 1), { tipo: "sine", vol: 0.075 * k, ataque: 0.01, caida: 0.5 });
-          this._ruido(t, 0.05, "bandpass", 5200, 1.5, (s % 2 ? 0.006 : 0.011) * k, 0.003, this.envioEco);
+        case "fijo": {   // downtempo broken beat: bombo quebrado, caja atrasada, fantasmas y hats con swing
+          const tn = this.r.tn;
+          if (s === 0 || s === 7 || (s === 10 && paso % 32 >= 16)) this._bombo(t, (s === 0 ? 0.36 : 0.26) * k);
+          if (s === 4 || s === 12) this._caja(t, 0.11 * k);
+          if ((s === 14 || (s === 9 && paso % 32 < 16)) && Math.random() < 0.6 + 0.3 * tn) this._caja(t, 0.035 * k);
+          if (s % 2 === 0 || Math.random() < 0.15 + 0.3 * tn)
+            this._ruido(t, s % 4 === 2 ? 0.09 : 0.04, "highpass", 6800, 0.7, (s % 4 === 2 ? 0.04 : 0.02) * k, 0.003);
+          if (s === 6 && paso % 64 >= 32) this._rim(t, 0.06 * k);
           break;
+        }
         case "microcystis": {   // un ostinato grave en semicorcheas que no para
           const patron = [1, 1, 3 / 2, 1, 2, 1, 6 / 5, 1];
           this._nota(t, raiz / 2 * patron[paso % 8], { tipo: "sine", armonico: 2, vol: (s % 4 === 0 ? 0.05 : 0.032) * k, ataque: 0.004, caida: 0.11 });

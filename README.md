@@ -962,7 +962,7 @@ acordes, ritmo y timbre, y todos siguen reaccionando a la tensión, al día y a 
 | ecosistema | estilo | tempo | escala y acordes | lo propio |
 |---|---|---|---|---|
 | pulgas de agua | house saltarín, con swing | 116–128 | mayor (los acordes de arriba) | bombo en negras, palmas, bajo a contratiempo, arpegio de onda cuadrada y "saltos" (un blip que sube) |
-| hidra verde | dub techno | 106–118 | dórico (La m7, Re, Sol, Mi m) | acordes cortos que siguen en un eco largo, bajo profundo y chasquidos agudos de los nematocistos |
+| hidra verde | downtempo broken beat, con swing | 88–100 | dórico (La m7, Re, Sol, Mi m) | bombo quebrado y caja atrasada, acordes cortos que siguen en un eco largo, bajo profundo y chasquidos agudos de los nematocistos |
 | cianobacterias | minimal en polirritmia | 120–132 | quintas apiladas, escala lidia | el bajo gira cada 12 pasos sobre compases de 16, campanas en espiral de quintas, el acento del heterocisto cada 9 pasos y las burbujas |
 | Microcystis | breakbeat oscuro | 136–150 | frigio (la segunda menor tensa) | bombo y caja quebrados, golpes fantasma, y un bajo de dos sierras desafinadas que se abre y se ensucia con la microcistina |
 
@@ -988,8 +988,8 @@ colonia está amontonada (solo cuando crece y se juntan); en Microcystis, la mic
 
 **La base de fondo** suena siempre, también de noche y sin eventos. En las cianobacterias la base es el
 zumbido mismo, que ahí nunca baja de tres cuartos. En los otros tres es un pulso propio: en las pulgas, el
-acorde en corcheas cortitas, como un pad que bombea; en la hidra, un latido dub (un sub en negras y un
-siseo suave en semicorcheas); en Microcystis, un ostinato grave en semicorcheas que no para. El zumbido
+acorde en corcheas cortitas, como un pad que bombea; en la hidra, la batería quebrada del broken beat (bombo
+quebrado, caja atrasada, golpes fantasma y hats con swing); en Microcystis, un ostinato grave en semicorcheas que no para. El zumbido
 atado a eventos sigue encima.
 
 El panel "pulso y medición" muestra el tempo de la música del ecosistema que se ve. Todo sigue en
