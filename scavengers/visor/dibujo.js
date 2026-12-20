@@ -335,7 +335,9 @@
     const x = 1456, ancho = 400, ahora = vista.ahora || 0;
     titulo(ctx, "pulso y medición", x, 400);
     texto(ctx, vista.sonido ? "sonido: sí" : "sonido: no", x + ancho, 400, { tam: 12, color: C.muy, alinear: "right" });
-    const r = ritmo(est);
+    const r0 = ritmo(est);
+    // El tempo de la música de este ecosistema (cada uno tiene su rango).
+    const r = Object.assign({}, r0, { bpm: SCV.tempoMusica ? SCV.tempoMusica(r0, partida.inicio.mundo || "pulgas") : r0.bpm });
     const color = ZONA[r.zona];
     // Un punto que late al tempo del sonido.
     const fase = (ahora * r.bpm / 60) % 1, latido = Math.exp(-fase * 6);

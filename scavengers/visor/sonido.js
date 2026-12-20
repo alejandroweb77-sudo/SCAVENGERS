@@ -26,6 +26,17 @@
 // la melodía sube en espiral de quintas (3/2), como la hélice de un filamento; y de día, con
 // la fotosíntesis, suben burbujas de oxígeno: gotas agudas, más seguidas cuanto más fotosintetizan.
 // Con Microcystis (sin heterocistos) quedan solo las burbujas.
+//
+// Cada ecosistema tiene su propio carácter (PERFILES): tempo, escala, acordes, ritmo y timbre.
+// - Pulgas de agua: house saltarín, 116–128 pulsos, mayor, bombo en negras, bajo a contratiempo,
+//   arpegio de onda cuadrada y "saltos" (un blip que sube, como el salto de una Daphnia).
+// - Hidra verde: dub techno, 106–118 pulsos, dórico, acordes cortos que se repiten en un eco largo,
+//   bajo profundo y chasquidos agudos: los nematocistos de los tentáculos.
+// - Cianobacterias (Nodularia): minimal en polirritmia, 120–132 pulsos, acordes de quintas
+//   apiladas y escala lidia; el bajo da vueltas de 12 pasos sobre compases de 16, y siguen el
+//   acento del heterocisto cada 9 pasos y las burbujas.
+// - Microcystis: breakbeat oscuro, 136–150 pulsos, frigio (la segunda menor tensa), caja y
+//   bombo quebrados, y un bajo de dos sierras desafinadas que se abre con la microcistina.
 (function (g) {
   "use strict";
   const SCV = g.SCV || (g.SCV = {});
@@ -58,6 +69,60 @@
     return p;
   }
 
+  const en = (lista) => { const p = new Array(16).fill(false); for (const i of lista) p[i] = true; return p; };
+  // Los acordes y escalas de cada ecosistema, en afinación justa sobre RAIZ.
+  const PERFILES = {
+    pulgas: {
+      acordes: ACORDES, progresiones: PROGRESIONES, escala: PENTA, swing: 0.14,
+      bombo: en([0, 4, 8, 12]), palmas: en([4, 12]), hat: en([2, 6, 10, 14]), hatExtra: 0.5,
+      bajo: en([2, 6, 10, 14]), bajoTipo: "square", bajoOct: 0.5, bajoCaida: 0.18,
+      arpe: (tn) => euclides(Math.round(6 + 4 * tn), 16, 1), arpeTipo: "square", arpeCaida: 0.22, arpeVol: 0.04,
+      pad: 0.11, ecoPasos: 3, ecoVuelta: 0.3,
+    },
+    fijo: {
+      acordes: {
+        im7: [1, 3 / 2, 12 / 5, 3, 18 / 5], IV: [4 / 3, 5 / 3, 2, 8 / 3, 10 / 3],
+        VII: [9 / 10, 9 / 5, 9 / 4, 27 / 10, 18 / 5], v: [3 / 4, 3 / 2, 9 / 5, 9 / 4, 3],
+      },
+      progresiones: { s: ["im7", "im7", "IV", "im7"], r: ["im7", "VII", "IV", "v"], c: ["v", "VII", "im7", "v"], noche: ["im7", "IV"] },
+      escala: [1, 9 / 8, 6 / 5, 3 / 2, 5 / 3, 9 / 5], swing: 0.04,
+      bombo: en([0, 4, 8, 12]), rim: en([3, 11]), hat: en([2, 6, 10, 14]), hatExtra: 0.15, stab: en([2, 10]),
+      bajo: en([0, 7, 10]), bajoTipo: "sine", bajoOct: 0.25, bajoCaida: 0.45,
+      arpe: (tn) => euclides(Math.round(2 + 2 * tn), 16, 5), arpeTipo: "triangle", arpeCaida: 1.6, arpeVol: 0.035,
+      pad: 0.09, ecoPasos: 3, ecoVuelta: 0.58,
+    },
+    cianobacterias: {
+      acordes: {   // quintas apiladas: el acorde es una espiral de 3/2
+        Q1: [1, 3 / 2, 9 / 4, 27 / 8, 81 / 16], Q2: [4 / 3, 2, 3, 9 / 2], Q3: [9 / 8, 27 / 16, 81 / 32, 15 / 4], Q4: [5 / 6, 5 / 4, 15 / 8, 45 / 16],
+      },
+      progresiones: { s: ["Q1", "Q2", "Q1", "Q3"], r: ["Q1", "Q4", "Q2", "Q3"], c: ["Q4", "Q3", "Q4", "Q1"], noche: ["Q1", "Q2"] },
+      escala: [1, 9 / 8, 5 / 4, 45 / 32, 3 / 2, 15 / 8], swing: 0,
+      bombo: euclides(5, 16, 0), hat: euclides(7, 16, 3), hatExtra: 0.3, rim: euclides(3, 16, 6),
+      bajoCiclo: [0, 3, 7], bajoTipo: "triangle", bajoOct: 0.5, bajoCaida: 0.3,      // 12 pasos sobre 16
+      arpe: (tn) => euclides(Math.round(7 + 4 * tn), 16, 2), arpeTipo: "sine", arpeArmonico: 2.76, arpeCaida: 0.7, arpeVol: 0.05,
+      pad: 0.1, ecoPasos: 2, ecoVuelta: 0.4,
+    },
+    microcystis: {
+      acordes: {
+        i: [1, 3 / 2, 12 / 5, 3, 18 / 5], bII: [16 / 15, 8 / 5, 32 / 15, 8 / 3, 16 / 5],
+        iv: [2 / 3, 4 / 3, 8 / 5, 2, 8 / 3], VII: [9 / 10, 9 / 5, 9 / 4, 27 / 10],
+      },
+      progresiones: { s: ["i", "i", "VII", "i"], r: ["i", "bII", "VII", "i"], c: ["i", "bII", "iv", "bII"], noche: ["i", "iv"] },
+      escala: [1, 16 / 15, 6 / 5, 4 / 3, 3 / 2, 8 / 5, 9 / 5], swing: 0.08,
+      bombo: en([0, 10]), caja: en([4, 12]), fantasma: en([7, 9, 15]), hat: en([0, 2, 4, 6, 8, 10, 12, 14]), hatExtra: 0.6,
+      reese: true,
+      arpe: (tn) => euclides(Math.round(4 + 4 * tn), 16, 3), arpeTipo: "sawtooth", arpeCaida: 0.14, arpeVol: 0.025,
+      pad: 0.08, ecoPasos: 3, ecoVuelta: 0.35,
+    },
+  };
+  // Tempo de la música en cada ecosistema: el rango sube con la tensión (ritmo da 72 a 100).
+  const TEMPOS = { pulgas: [116, 128], fijo: [106, 118], cianobacterias: [120, 132], microcystis: [136, 150] };
+  function tempoMusica(r, especie) {
+    const [lo, hi] = TEMPOS[especie] || TEMPOS.pulgas;
+    const f = Math.min(1.2, Math.max(0, ((r ? r.bpm : 72) - 72) / 28));
+    return Math.round(lo + (hi - lo) * f);
+  }
+
   class Sonido {
     constructor() {
       this.ctx = null; this.activo = false; this.silencio = false;
@@ -65,7 +130,7 @@
       this.noche = false;
       this._paso = 0; this._proximoPaso = 0;
       this._acorde = null; this._voces = []; this._prog = 0; this._grado = 7;
-      this.especie = "pulgas"; this.burbujas = 0; this._espiral = 0;
+      this.especie = "pulgas"; this.burbujas = 0; this._espiral = 0; this.toxina = 0;
     }
 
     iniciar() {
@@ -131,6 +196,8 @@
       return ctx.state !== "suspended";
     }
 
+    get perfil() { return PERFILES[this.especie] || PERFILES.pulgas; }
+
     _impulso(seg) {
       const ctx = this.ctx, n = Math.floor(seg * ctx.sampleRate), b = ctx.createBuffer(2, n, ctx.sampleRate);
       for (let c = 0; c < 2; c++) {
@@ -159,6 +226,7 @@
       }
       this.r = r; this.noche = noche;
       if (est.foto && est.foto.length) this.burbujas = est.foto.reduce((a, b) => a + b, 0) / est.foto.length;
+      if (est.tox) this.toxina = Math.min(1, (est.tox[1] || est.tox[0] || 0) / 50);   // el sector peor, µg/L
     }
 
     // ---------------------------------------------------------------- piezas
@@ -203,10 +271,11 @@
     // Un acorde nuevo: las voces viejas se apagan despacio mientras entran las nuevas.
     _cambiarAcorde(t) {
       const ctx = this.ctx;
-      const prog = this.noche ? PROGRESIONES.noche : PROGRESIONES[this.r.zona] || PROGRESIONES.s;
+      const P = this.perfil, progs = P.progresiones;
+      const prog = this.noche ? progs.noche : progs[this.r.zona] || progs.s;
       const nombre = prog[this._prog++ % prog.length];
-      this._acorde = nombre;
-      const notas = ACORDES[nombre].map((r) => RAIZ * r * (this.noche ? 0.5 : 1));
+      this._acorde = nombre; this._acordes = P.acordes;
+      const notas = P.acordes[nombre].map((r) => RAIZ * r * (this.noche ? 0.5 : 1));
       const subida = 2.5, bajada = 5;
       for (const v of this._voces) {
         if (v.gn.gain.cancelAndHoldAtTime) v.gn.gain.cancelAndHoldAtTime(t);
@@ -230,18 +299,73 @@
         return { gn, osc };
       });
       // El bajo: la nota más grave del acorde, una octava abajo, que entra con el acorde.
-      if (!this.noche) this._nota(t, notas[0] / 2, { tipo: "sine", vol: 0.16, ataque: 0.4, caida: 6, armonico: 2 });
+      if (!this.noche && !P.reese) this._nota(t, notas[0] / 2, { tipo: "sine", vol: 0.12, ataque: 0.4, caida: 6, armonico: 2 });
     }
 
     // Una nota del arpegio: paseo por la pentatónica, con pasos chicos casi siempre.
     _arpegio(t, vol) {
+      const P = this.perfil, escala = [];
+      for (const oct of [2, 4, 8]) for (const r of P.escala) escala.push(r * oct);
       const pasos = [-2, -1, -1, 1, 1, 2, 3, -3];
       let k = this._grado + pasos[Math.floor(Math.random() * pasos.length)];
       if (k < 0) k = 1;
-      if (k >= ESCALA.length) k = ESCALA.length - 2;
+      if (k >= escala.length) k = escala.length - 2;
       this._grado = k;
-      const f = RAIZ * ESCALA[k] * (this.noche ? 0.5 : 1);
-      this._nota(t, f, { tipo: "triangle", vol, caida: 0.9, armonico: 2, destino: [this.maestro, this.envioEco, this.envioRev] });
+      const f = RAIZ * escala[k] * (this.noche ? 0.5 : 1);
+      this._nota(t, f, { tipo: P.arpeTipo || "triangle", vol, caida: P.arpeCaida || 0.9, armonico: P.arpeArmonico || 2,
+        destino: [this.maestro, this.envioEco, this.envioRev] });
+    }
+
+    // La raíz del acorde que suena ahora.
+    _raiz() { const a = (this._acordes || ACORDES)[this._acorde] || [1]; return RAIZ * a[0]; }
+
+    _caja(t, vol) {   // caja: ruido con cuerpo, más un tono corto
+      this._ruido(t, 0.16, "bandpass", 1800, 0.9, vol, 0.002, this.maestro);
+      this._ruido(t, 0.3, "bandpass", 1800, 0.9, vol * 0.4, 0.002, this.envioRev);
+      this._nota(t, 190, { tipo: "sine", vol: vol * 0.6, caida: 0.08 });
+    }
+
+    _palmas(t, vol) {   // palmas: tres ruidos muy juntos
+      for (let i = 0; i < 3; i++) this._ruido(t + i * 0.011, 0.09, "bandpass", 1300, 1.2, vol, 0.002, i === 2 ? this.envioRev : this.maestro);
+    }
+
+    _rim(t, vol) {   // aro: un golpe de madera corto y agudo
+      this._ruido(t, 0.03, "bandpass", 2600, 9, vol, 0.001, this.maestro);
+      this._nota(t, this._raiz() * 8, { tipo: "sine", vol: vol * 0.3, caida: 0.04 });
+    }
+
+    _stab(t) {   // dub: el acorde cortito, filtrado, que sigue sonando en el eco largo
+      const a = (this._acordes || ACORDES)[this._acorde] || [1, 3 / 2];
+      for (const r of a.slice(1, 4))
+        this._nota(t, RAIZ * r * 2, { tipo: "sawtooth", vol: 0.018, ataque: 0.004, caida: 0.22, destino: [this.envioEco, this.envioRev, this.filtroPad] });
+    }
+
+    _reese(t, frec, dur) {   // dos sierras desafinadas por un filtro que se abre con la microcistina
+      const ctx = this.ctx, f = ctx.createBiquadFilter(), gn = ctx.createGain();
+      f.type = "lowpass"; f.Q.value = 4 + 6 * this.toxina;
+      f.frequency.setValueAtTime(180 + 900 * this.toxina + 500 * this.r.tn, t);
+      f.frequency.exponentialRampToValueAtTime(140 + 300 * this.toxina, t + dur);
+      gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(0.09, t + 0.03);
+      gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      f.connect(gn).connect(this.maestro);
+      for (const lado of [-1, 1]) {
+        const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = frec; o.detune.value = lado * (9 + 14 * this.toxina);
+        o.connect(f); o.start(t); o.stop(t + dur + 0.05);
+      }
+    }
+
+    _salto(t) {   // pulgas: un blip que sube, como el salto de una Daphnia
+      const ctx = this.ctx, o = ctx.createOscillator(), gn = ctx.createGain(), f = this._raiz() * 4;
+      o.type = "square"; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 2, t + 0.07);
+      gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(0.022, t + 0.004);
+      gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(gn); gn.connect(this.maestro); gn.connect(this.envioEco);
+      o.start(t); o.stop(t + 0.15);
+    }
+
+    _picadura(t) {   // hidra: el chasquido de un nematocisto, agudo y seco
+      this._ruido(t, 0.018, "highpass", 7500, 0.8, 0.05, 0.0005, this.maestro);
+      this._nota(t, this._raiz() * 16, { tipo: "sine", vol: 0.012, caida: 0.05, destino: [this.envioEco] });
     }
 
     _campana(t, frec, vol, caida) {
@@ -251,20 +375,36 @@
     // Programa los pasos (semicorcheas) un poco por adelantado con el reloj del audio.
     _programar() {
       if (!this.activo) return;
-      const ctx = this.ctx, hasta = ctx.currentTime + 0.25, r = this.r, noche = this.noche;
-      const bpm = noche ? Math.max(60, r.bpm - 12) : r.bpm;
+      const ctx = this.ctx, hasta = ctx.currentTime + 0.25, r = this.r, noche = this.noche, P = this.perfil;
+      const bpm = tempoMusica(r, this.especie) * (noche ? 0.85 : 1);
       const semi = 60 / bpm / 4;
-      this.eco.delayTime.setTargetAtTime(semi * 3, ctx.currentTime, 0.5);   // corchea con puntillo
-      const bombo = euclides(4, 16, 0);
-      const shaker = euclides(Math.round(3 + 6 * r.tn), 16, 2);
-      const arpe = euclides(noche ? 3 : Math.round(5 + 4 * r.tn), 16, 1);
+      this.eco.delayTime.setTargetAtTime(semi * (P.ecoPasos || 3), ctx.currentTime, 0.5);
+      this.ecoVuelta.gain.setTargetAtTime(P.ecoVuelta || 0.38, ctx.currentTime, 1);
+      this.busPad.gain.setTargetAtTime(P.pad || 0.14, ctx.currentTime, 2);
+      const arpe = P.arpe(noche ? 0 : r.tn);
       while (this._proximoPaso < hasta) {
-        const t = this._proximoPaso, p = this._paso++ % 32;
+        const t0 = this._proximoPaso, paso = this._paso++, p = paso % 32, s = p % 16;
+        const t = t0 + (s % 2 ? (P.swing || 0) * semi : 0);       // el swing atrasa las semicorcheas impares
         if (p === 0 && this._paso > 1) this._cambiarAcorde(t);
-        const s = p % 16;
-        if (!noche && bombo[s] && (s === 0 || r.tn > 0.1 || s === 8)) this._bombo(t, s === 0 ? 0.42 : 0.3);
-        if (!noche && shaker[s]) this._ruido(t, 0.06, "highpass", 6500, 0.7, 0.035 + 0.04 * r.tn, 0.004);
-        if (arpe[s] && Math.random() < (noche ? 0.5 : 0.85)) this._arpegio(t, (s % 4 === 0 ? 0.075 : 0.05) * (noche ? 0.7 : 1));
+        if (!noche) {
+          if (P.bombo[s] && (s === 0 || r.tn > 0.05 || s === 8 || !P.bombo[4])) this._bombo(t, s === 0 ? 0.42 : 0.32);
+          if (P.caja && P.caja[s]) this._caja(t, 0.16 + 0.06 * r.tn);
+          if (P.fantasma && P.fantasma[s] && Math.random() < 0.35 + 0.4 * r.tn) this._caja(t, 0.05);
+          if (P.palmas && P.palmas[s]) this._palmas(t, 0.07);
+          if (P.rim && P.rim[s]) this._rim(t, 0.08);
+          if (P.hat[s] || Math.random() < P.hatExtra * (0.2 + r.tn) * 0.5)
+            this._ruido(t, P.hat[s] ? 0.07 : 0.03, "highpass", 7000, 0.7, (P.hat[s] ? 0.05 : 0.025) + 0.03 * r.tn, 0.003);
+          if (P.stab && P.stab[s]) this._stab(t);
+          if (P.bajo && P.bajo[s])
+            this._nota(t, this._raiz() * P.bajoOct, { tipo: P.bajoTipo, vol: P.bajoTipo === "square" ? 0.05 : 0.14, caida: P.bajoCaida, armonico: 2 });
+          if (P.bajoCiclo && P.bajoCiclo.includes(paso % 12))       // 12 pasos contra 16: polirritmia
+            this._nota(t, this._raiz() * P.bajoOct * (paso % 24 < 12 ? 1 : 3 / 2), { tipo: P.bajoTipo, vol: 0.12, caida: P.bajoCaida, armonico: 2 });
+          if (P.reese && (s === 0 || s === 8 || (s === 14 && r.tn > 0.3)))
+            this._reese(t, this._raiz() / 2 * (s === 14 ? 3 / 2 : 1), semi * (s === 14 ? 2 : 7.5));
+          if (this.especie === "pulgas" && Math.random() < 0.025 + 0.08 * r.tn) this._salto(t);
+          if (this.especie === "fijo" && Math.random() < 0.03 + 0.06 * r.tn) this._picadura(t);
+        }
+        if (arpe[s] && Math.random() < (noche ? 0.5 : 0.85)) this._arpegio(t, (s % 4 === 0 ? 1.4 : 1) * P.arpeVol * (noche ? 0.7 : 1));
         // Un respiro de aire cada compás, que se abre con la tensión.
         if (s === 12 && !noche) this._ruido(t, 1.6, "bandpass", 900 + 1500 * r.tn, 0.8, 0.02, 0.6, this.envioRev);
         if (this.especie === "cianobacterias" || this.especie === "microcystis") this._ciano(t, this._paso, noche);
@@ -288,7 +428,7 @@
 
     // ---------------------------------------------------------------- eventos del mundo
     _tonoAcorde(oct) {
-      const a = ACORDES[this._acorde || "I"];
+      const a = (this._acordes || ACORDES)[this._acorde] || ACORDES.I;
       return RAIZ * a[Math.floor(Math.random() * a.length)] * (oct || 1);
     }
 
@@ -308,7 +448,7 @@
 
     despertar() {   // el agente se despierta: el acorde subiendo, como una campana
       if (!this.activo) return;
-      const t = this.ctx.currentTime + 0.01, a = ACORDES[this._acorde || "I"];
+      const t = this.ctx.currentTime + 0.01, a = (this._acordes || ACORDES)[this._acorde] || ACORDES.I;
       a.slice(1).forEach((r, i) => this._campana(t + i * 0.14, RAIZ * r * 2, 0.06, 2.2));
     }
 
@@ -335,7 +475,7 @@
 
     muerte() {   // una nota grave que se apaga despacio
       if (!this.activo) return;
-      const t = this.ctx.currentTime + 0.01, f = RAIZ * ACORDES[this._acorde || "I"][0];
+      const t = this.ctx.currentTime + 0.01, f = this._raiz();
       this._nota(t, f, { tipo: "triangle", vol: 0.12, ataque: 0.05, caida: 6, armonico: 2, destino: [this.maestro, this.envioRev] });
     }
   }
@@ -343,5 +483,7 @@
   SCV.Sonido = Sonido;
   SCV.ACORDES = ACORDES;
   SCV.euclides = euclides;
+  SCV.PERFILES_MUSICA = PERFILES;
+  SCV.tempoMusica = tempoMusica;
   if (typeof module !== "undefined") module.exports = SCV;
 })(typeof globalThis !== "undefined" ? globalThis : this);

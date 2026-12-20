@@ -51,10 +51,22 @@ for (const [D, luz, zona, seg] of [[0.02, 1, "s", 40], [0.15, 1, "r", 30], [0.28
   for (let i = 0; i < seg * 20; i++) { s.ctx.currentTime += 0.05; s._programar(); }
   s.medicion(); s.lecturaRuidosa(); s.despertar(); s.regla(); s.nacimiento(true); s.efipio(); s.muerte();
 }
-// El mundo de las cianobacterias: acentos de heterocisto y burbujas de oxígeno.
-s.especie = "cianobacterias";
-s.actualizar(Object.assign(est(0.05, 1, "s"), { foto: [2, 3, 1] }));
-for (let i = 0; i < 400; i++) { s.ctx.currentTime += 0.05; s._programar(); }
+// Cada ecosistema con su música: las cianobacterias con burbujas, Microcystis con la toxina.
+const porMundo = {};
+for (const especie of ["fijo", "cianobacterias", "microcystis", "pulgas"]) {
+  s.especie = especie;
+  const antes = notas.length;
+  for (const [D, zona] of [[0.05, "s"], [0.2, "r"], [0.3, "c"]]) {
+    s.actualizar(Object.assign(est(D, 1, zona), { foto: [2, 3, 1], tox: [10, 40] }));
+    for (let i = 0; i < 300; i++) { s.ctx.currentTime += 0.05; s._programar(); }
+    s.despertar(); s.regla(); s.muerte(); s.nacimiento(false);
+  }
+  porMundo[especie] = notas.length - antes;
+  if (!(porMundo[especie] > 100)) throw new Error("casi no suena en " + especie);
+}
+const tempos = ["pulgas", "fijo", "cianobacterias", "microcystis"].map((m) => SCV.tempoMusica(SCV.ritmo(est(0.02, 1, "s")), m));
+if (new Set(tempos).size !== 4) throw new Error("los ecosistemas tienen el mismo tempo: " + tempos);
+if (!(Math.min(...tempos) >= 100)) throw new Error("tempo lento: " + tempos);
 const r = SCV.ritmo(est(0.02, 1, "s")), r2 = SCV.ritmo(est(0.3, 1, "c"));
 if (r.bpm < 70 || r2.bpm > 105) throw new Error(`tempo fuera de 70–105: ${r.bpm}, ${r2.bpm}`);
 
@@ -65,4 +77,4 @@ const raras = pads.filter((n) => !simple(n.f / 110));
 if (!pads.length) throw new Error("sin notas");
 if (raras.length) throw new Error("notas fuera de la afinación justa: " + raras.slice(0, 5).map((n) => n.f).join(", "));
 const acordes = new Set(pads.map((n) => n.f)).size;
-console.log(JSON.stringify({ notas: notas.length, pads: pads.length, alturas: acordes, bpm: [r.bpm, r2.bpm] }));
+console.log(JSON.stringify({ notas: notas.length, pads: pads.length, alturas: acordes, bpm: [r.bpm, r2.bpm], tempos, porMundo }));
