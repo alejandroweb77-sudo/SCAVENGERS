@@ -13,6 +13,7 @@
 //   &criatura=2                con una colonia, el número de la criatura que sigue la lupa (por defecto la primera)
 //   &mundo=cianobacterias      con varios mundos (o varias partidas), cuál mostrar; el menú de arriba los cambia
 //   &rotar=15                  con varios mundos, pasa al siguiente cada 15 minutos (para la transmisión)
+//   &menu                      con &transmision, muestra igual el menú de mundos (se esconde con el ratón quieto)
 (function () {
   "use strict";
   const SCV = window.SCV;
@@ -133,7 +134,7 @@
     listaMundos = lista.map((m) => m.clave);
     if (lista.length < 2) return;
     if (!lista.some((m) => m.clave === mundoActual)) mundoActual = lista[0].clave;
-    if (TRANSMISION) return;
+    if (TRANSMISION && !q.has("menu")) return;     // &menu: el menú también al transmitir
     menu.innerHTML = "";
     for (const m of lista) {
       const o = document.createElement("option");
@@ -324,13 +325,20 @@
   let quieto;
   window.addEventListener("mousemove", () => {
     document.body.classList.remove("sin-cursor");
+    document.body.classList.add("con-raton");          // al transmitir: el cursor y el menú vuelven un rato
     clearTimeout(quieto);
-    quieto = setTimeout(() => document.body.classList.add("sin-cursor"), 2500);
+    quieto = setTimeout(() => { document.body.classList.add("sin-cursor"); document.body.classList.remove("con-raton"); }, 2500);
   });
 
   // ---------------------------------------------------------------- reloj
   let antes = performance.now();
+  // El próximo cuadro se pide primero: si uno falla, el visor sigue andando en vez de congelarse.
   function cuadro(ahoraMs) {
+    requestAnimationFrame(cuadro);
+    try { dibujarCuadro(ahoraMs); }
+    catch (e) { console.error("cuadro:", e); }
+  }
+  function dibujarCuadro(ahoraMs) {
     const dt = Math.min(0.25, (ahoraMs - antes) / 1000);
     antes = ahoraMs;
     if (partida && partida.inicio) {
@@ -379,7 +387,6 @@
       particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0",
       elegida: partida ? (partida.idsEn(tick).includes(elegida) ? elegida : partida.idsEn(tick)[0]) : null,
     });
-    requestAnimationFrame(cuadro);
   }
 
   cargar().catch((e) => { mensaje = "no pude cargar: " + e.message; });

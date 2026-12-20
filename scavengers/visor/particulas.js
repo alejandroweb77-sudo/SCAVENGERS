@@ -85,6 +85,8 @@
       if (nombres.join() !== this.nombres.join()) {
         this.nombres = nombres; this.info = capas;
         this.estilos = nombres.map((k, i) => estiloDe(k, i));
+        // Otro mundo, otras capas: las partículas viejas apuntaban a capas que ya no están.
+        this.vida.fill(0); this.edad.fill(0); this.capa.fill(0);
       }
       const n = partida.lado, nn = n * n, L = nombres.length;
       this.lado = n;

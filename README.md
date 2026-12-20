@@ -994,7 +994,7 @@ python -m scavengers.perpetuo
 y abrí http://127.0.0.1:8765/?vivo. Por defecto corren **los cuatro mundos a la vez** (cada uno en una
 subcarpeta de `mundo/`), y el menú de arriba del visor pasa de uno a otro; `--mundo pulgas` corre
 uno solo. Para transmitir uno en particular: `/?vivo&transmision&mundo=cianobacterias`. Con
-`--jugador haiku` y los cuatro mundos, el gasto se multiplica por cuatro. Con `&rotar=15` el visor pasa solo de un mundo al siguiente cada 15 minutos (la transmisión lo usa por defecto; el servicio de systemd corre `--mundo pulgas` para no gastar de más, y el comentario dice cómo pasar a los cuatro). Corre a reloj: **1 minuto de juego por segundo real**, o sea
+`--jugador haiku` y los cuatro mundos, el gasto se multiplica por cuatro. Con `&rotar=15` el visor pasa solo de un mundo al siguiente cada 15 minutos (la transmisión lo usa por defecto; el servicio de systemd corre `--mundo pulgas` para no gastar de más, y el comentario dice cómo pasar a los cuatro). Con `&menu`, el menú de mundos aparece también en modo transmisión: se apaga con el ratón quieto y vuelve al moverlo, así que se puede cambiar de ecosistema a mano mientras se transmite (por ejemplo a un Chromecast). Para una transmisión por ecosistema, cada navegador abre su mundo con `&mundo=` (por ejemplo `/?vivo&transmision&mundo=fijo`); con `transmitir.sh` habría que darle a cada instancia su pantalla virtual (`PANTALLA`) y su propia salida de sonido. Corre a reloj: **1 minuto de juego por segundo real**, o sea
 un día de juego cada 24 minutos (`--velocidad` lo cambia). No espera al agente: mientras piensa, el
 mundo sigue. Si la criatura muere, a las 24 h de juego aparece otra.
 

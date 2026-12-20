@@ -257,3 +257,18 @@ def test_la_musica_suena_en_afinacion_justa():
     salida = json.loads(r.stdout)
     assert salida["pads"] > 100 and salida["alturas"] >= 10
     assert 70 <= salida["bpm"][0] < salida["bpm"][1] <= 105
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="hace falta Node para probar el dibujo")
+def test_visor_cambia_de_mundo_sin_trabarse(tmp_path):
+    from scavengers.config import config_de_mundo
+    from scavengers.partida import Partida
+    archivos = []
+    for mundo in ("fijo", "pulgas", "microcystis"):
+        a = tmp_path / f"{mundo}.jsonl"
+        Partida(1, crear("nunca"), dias=0.3, emisor=Emisor(a),
+                config=config_de_mundo(mundo, perturbaciones=False)).jugar()
+        archivos.append(str(a))
+    r = subprocess.run(["node", str(RAIZ / "tests" / "visor_cambio_humo.js"), *archivos],
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
