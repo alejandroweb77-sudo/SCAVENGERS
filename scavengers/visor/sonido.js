@@ -136,6 +136,7 @@
       this._acorde = null; this._voces = []; this._prog = 0; this._grado = 7;
       this.especie = "pulgas"; this.burbujas = 0; this._espiral = 0; this.toxina = 0;
       this._cola = [];   // eventos del mundo que esperan su paso del compás
+      this.zumbido = 0.3; this.amontonadas = 0;   // el colchón de fondo, atado a un evento de cada mundo
     }
 
     iniciar() {
@@ -218,6 +219,23 @@
       return this.silencio;
     }
 
+    // El zumbido de fondo (el colchón de acordes) ya no suena siempre: sube y baja con algo que
+    // pasa en cada ecosistema, así en unos suena mucho y en otros casi nada.
+    // - cianobacterias: la fotosíntesis de la floración (casi siempre);
+    // - hidra verde: la luz que les llega a sus algas internas (de día sí, de noche no);
+    // - pulgas de agua: cuántas están amontonadas (solo cuando la colonia crece y se juntan);
+    // - Microcystis: la microcistina del agua (con el agua limpia casi no suena).
+    _nivelZumbido(est) {
+      const media = (l) => (l && l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0);
+      const vivas = est.vivas ? est.vivas.filter((v) => v).length / Math.max(1, est.vivas.length) : 1;
+      switch (this.especie) {
+        case "cianobacterias": return Math.min(1, media(est.foto) / 1.2);
+        case "fijo": return Math.min(1, (est.luz || 0) * vivas);
+        case "microcystis": return Math.min(1, est.tox ? (est.tox[1] || 0) / 24 : 0);
+        default: return Math.min(1, this.amontonadas * 2);
+      }
+    }
+
     // Llamar unas veces por segundo con el estado actual.
     actualizar(est) {
       if (!this.activo || !est) return;
@@ -232,6 +250,7 @@
       this.r = r; this.noche = noche;
       if (est.foto && est.foto.length) this.burbujas = est.foto.reduce((a, b) => a + b, 0) / est.foto.length;
       if (est.tox) this.toxina = Math.min(1, (est.tox[1] || est.tox[0] || 0) / 50);   // el sector peor, µg/L
+      this.zumbido = this._nivelZumbido(est);
     }
 
     // ---------------------------------------------------------------- piezas
@@ -304,7 +323,8 @@
         return { gn, osc };
       });
       // El bajo: la nota más grave del acorde, una octava abajo, que entra con el acorde.
-      if (!this.noche && !P.reese) this._nota(t, notas[0] / 2, { tipo: "sine", vol: 0.12, ataque: 0.4, caida: 6, armonico: 2 });
+      if (!this.noche && !P.reese && this.zumbido > 0.05)
+        this._nota(t, notas[0] / 2, { tipo: "sine", vol: 0.12 * this.zumbido, ataque: 0.4, caida: 6, armonico: 2 });
     }
 
     // Una nota del arpegio: paseo por la pentatónica, con pasos chicos casi siempre.
@@ -385,7 +405,7 @@
       const semi = 60 / bpm / 4;
       this.eco.delayTime.setTargetAtTime(semi * (P.ecoPasos || 3), ctx.currentTime, 0.5);
       this.ecoVuelta.gain.setTargetAtTime(P.ecoVuelta || 0.38, ctx.currentTime, 1);
-      this.busPad.gain.setTargetAtTime(P.pad || 0.14, ctx.currentTime, 2);
+      this.busPad.gain.setTargetAtTime((P.pad || 0.14) * (0.04 + 0.96 * this.zumbido), ctx.currentTime, 3);
       const arpe = P.arpe(noche ? 0 : r.tn);
       while (this._proximoPaso < hasta) {
         const t0 = this._proximoPaso, paso = this._paso++, p = paso % 32, s = p % 16;

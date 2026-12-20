@@ -236,6 +236,10 @@
         }
       }
     juntas = ahora;
+    // Qué parte de la colonia está amontonada: el zumbido de las pulgas de agua.
+    const enGrupo = new Set();
+    for (const c of ahora) for (const id of c.split("-")) enGrupo.add(id);
+    sonido.amontonadas = pos.size ? enGrupo.size / pos.size : 0;
   }
   // El sonido arranca con el primer gesto en cualquier parte de la página (los navegadores
   // no dejan que suene antes). En el iPhone hace falta que el gesto sea un toque que termina.

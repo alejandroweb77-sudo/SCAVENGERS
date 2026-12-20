@@ -980,6 +980,12 @@ Los eventos esperan su paso del compás y suenan de a uno o dos por semicorchea;
 quedan los últimos 10, y con muchas criaturas no suena cada cambio de conducta, para que no se vuelva
 ruido.
 
+**El zumbido de fondo** (el colchón de acordes y su bajo) ya no suena siempre: sube y baja con un
+evento de cada mundo. En las cianobacterias sigue la fotosíntesis de la floración (suena casi siempre);
+en la hidra, la luz que les llega a sus algas (de día sí, de noche no); en las pulgas, qué parte de la
+colonia está amontonada (solo cuando crece y se juntan); en Microcystis, la microcistina del sector peor
+(con el agua limpia casi no suena, y llega al máximo en el valor de riesgo de la OMS, 24 µg/L).
+
 El panel "pulso y medición" muestra el tempo de la música del ecosistema que se ve. Todo sigue en
 afinación justa.
 

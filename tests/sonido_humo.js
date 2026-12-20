@@ -75,6 +75,17 @@ for (const especie of ["fijo", "cianobacterias", "microcystis", "pulgas"]) {
   porMundo[especie] = notas.length - antes;
   if (!(porMundo[especie] > 100)) throw new Error("casi no suena en " + especie);
 }
+// El zumbido de fondo sigue a un evento de cada mundo.
+s.especie = "fijo"; s.actualizar({ D: 0.02, luz: 0, z: {}, vivas: [true, true] });
+if (s.zumbido !== 0) throw new Error("la hidra zumba de noche");
+s.actualizar({ D: 0.02, luz: 1, z: {}, vivas: [true, true] });
+if (s.zumbido !== 1) throw new Error("la hidra no zumba de día");
+s.especie = "microcystis"; s.actualizar({ D: 0.02, luz: 1, z: {}, tox: [1, 2] });
+if (!(s.zumbido < 0.1)) throw new Error("Microcystis zumba con el agua limpia");
+s.especie = "cianobacterias"; s.actualizar({ D: 0.02, luz: 1, z: {}, foto: [1.5, 2] });
+if (!(s.zumbido > 0.9)) throw new Error("la floración no zumba");
+s.especie = "pulgas"; s.amontonadas = 0; s.actualizar({ D: 0.02, luz: 1, z: {} });
+if (s.zumbido !== 0) throw new Error("las pulgas zumban separadas");
 const tempos = ["pulgas", "fijo", "cianobacterias", "microcystis"].map((m) => SCV.tempoMusica(SCV.ritmo(est(0.02, 1, "s")), m));
 if (new Set(tempos).size !== 4) throw new Error("los ecosistemas tienen el mismo tempo: " + tempos);
 if (!(Math.min(...tempos) >= 100)) throw new Error("tempo lento: " + tempos);
