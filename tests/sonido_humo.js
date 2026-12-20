@@ -75,21 +75,45 @@ for (const especie of ["fijo", "cianobacterias", "microcystis", "pulgas"]) {
   porMundo[especie] = notas.length - antes;
   if (!(porMundo[especie] > 100)) throw new Error("casi no suena en " + especie);
 }
-// El zumbido de fondo sigue a un evento de cada mundo.
+// Arranca en ambient y sube hacia el ritmo con las interacciones; al despertar el agente, un salto.
+s.intensidad = 0; s.mezcla = 0; s.estilos = {};
+for (const especie of ["pulgas", "fijo", "cianobacterias", "microcystis"]) {
+  s.especie = especie;
+  if (s.perfil.bateria !== 0.5 || !(s.perfil.reverb >= 0.8)) throw new Error(especie + " no arranca ambient");
+}
+s.especie = "fijo";
+s.evento("despertar");
+if (!(s.mezcla >= 0.35)) throw new Error("despertar no da un salto hacia el ritmo: " + s.mezcla);
+for (const tipo of ["accion", "accion", "encuentro", "nacimiento", "pensando"]) s.evento(tipo);
+for (let i = 0; i < 200; i++) { s.ctx.currentTime += 0.05; s._programar(); }   // 10 s
+const alto = s.mezcla;
+if (!(alto > 0.6)) throw new Error("las interacciones no suben el ritmo: " + alto);
+if (!(s.perfil.bateria > 0.75 && s.perfil.pad < 0.12)) throw new Error("el perfil no se mueve hacia el broken beat");
+for (let i = 0; i < 6000; i++) { s.ctx.currentTime += 0.05; s._programar(); }  // 5 min de calma
+if (!(s.mezcla < 0.2)) throw new Error("con calma no vuelve al ambient: " + s.mezcla);
+s.intensidad = 0; s.mezcla = 0; s._cola = [];
+// El zumbido de fondo sigue a un evento de cada mundo; en ambient no baja de su colchón.
 s.especie = "fijo"; s.actualizar({ D: 0.02, luz: 0, z: {}, vivas: [true, true] });
 if (s.zumbido !== 0.45) throw new Error("la hidra ambient no queda en su colchón mínimo de noche");
-// La versión anterior quedó como estilo "broken beat": sin colchón de noche, batería entera.
-if (s.siguienteEstilo() !== "broken beat") throw new Error("la hidra no tiene el estilo broken beat");
+// La tecla b: automático → ambient fijo → estilo rítmico fijo (la versión anterior).
+if (s.siguienteEstilo() !== "ambient" || s.siguienteEstilo() !== "broken beat") throw new Error("la hidra no tiene el estilo broken beat");
 if (s.perfil.bateria !== 1 || s.perfil.pad !== 0.09) throw new Error("el broken beat no es la versión anterior");
 s.actualizar({ D: 0.02, luz: 0, z: {}, vivas: [true, true] });
 if (s.zumbido !== 0) throw new Error("el broken beat zumba de noche");
-if (s.siguienteEstilo() !== "ambient" || s.perfil.bateria !== 0.5) throw new Error("no vuelve al ambient");
-s.especie = "pulgas"; if (s.siguienteEstilo() !== null) throw new Error("las pulgas no tienen otro estilo");
+if (s.siguienteEstilo() !== "automático") throw new Error("no vuelve a automático");
+for (const [especie, nombre] of [["pulgas", "house"], ["cianobacterias", "minimal"], ["microcystis", "breakbeat"]]) {
+  s.especie = especie; s.estilos[especie] = nombre;
+  if (s.perfil.bateria !== 1) throw new Error(especie + " no guardó su estilo " + nombre);
+  s.estilos[especie] = null;
+}
 s.especie = "fijo";
 s.actualizar({ D: 0.02, luz: 1, z: {}, vivas: [true, true] });
 if (s.zumbido !== 1) throw new Error("la hidra no zumba de día");
 s.especie = "microcystis"; s.actualizar({ D: 0.02, luz: 1, z: {}, tox: [1, 2] });
-if (!(s.zumbido < 0.1)) throw new Error("Microcystis zumba con el agua limpia");
+if (s.zumbido !== 0.45) throw new Error("Microcystis ambient no queda en su colchón mínimo con el agua limpia");
+s.estilos.microcystis = "breakbeat"; s.actualizar({ D: 0.02, luz: 1, z: {}, tox: [1, 2] });
+if (!(s.zumbido < 0.1)) throw new Error("el breakbeat de Microcystis zumba con el agua limpia");
+s.estilos.microcystis = null;
 s.especie = "cianobacterias"; s.actualizar({ D: 0.02, luz: 1, z: {}, foto: [1.5, 2] });
 if (!(s.zumbido > 0.9)) throw new Error("la floración no zumba");
 s.actualizar({ D: 0.02, luz: 0, z: {}, foto: [0, 0] });
@@ -102,8 +126,20 @@ for (const especie of ["pulgas", "fijo", "microcystis"]) {
   for (let i = 0; i < 80; i++) { s.ctx.currentTime += 0.05; s._programar(); }
   if (!(notas.length - antes > 4)) throw new Error("sin base de fondo en " + especie);
 }
-s.especie = "pulgas"; s.amontonadas = 0; s.actualizar({ D: 0.02, luz: 1, z: {} });
+s.especie = "pulgas"; s.amontonadas = 0; s.estilos.pulgas = "house"; s.actualizar({ D: 0.02, luz: 1, z: {} });
 if (s.zumbido !== 0) throw new Error("las pulgas zumban separadas");
+s.estilos.pulgas = null;
+// La melodía la escriben las interacciones y la química: otra historia, otra melodía.
+s.especie = "fijo"; s._motivo = [];
+for (const [tipo, d] of [["accion", { accion: "poner_comida" }], ["encuentro", { a: 1, b: 2 }], ["nacimiento", { id: 5 }]]) s.evento(tipo, d);
+const m1 = s._motivo.join();
+s._motivo = [];
+for (const [tipo, d] of [["modo", { id: 3, modo: "comer" }], ["accion", { accion: "ajustar_sal" }], ["muerte", { id: 2 }]]) s.evento(tipo, d);
+if (s._motivo.join() === m1) throw new Error("dos historias distintas dan la misma melodía");
+const largo = s._motivo.length;
+s.actualizar({ D: 0.02, luz: 1, z: {}, vivas: [true], ind: { temperatura: 20, oxigeno: 8 } });
+s.actualizar({ D: 0.02, luz: 1, z: {}, vivas: [true], ind: { temperatura: 21.2, oxigeno: 8 } });
+if (s._motivo.length !== largo + 1 || !(s._motivo[largo] > s._motivo[largo - 1])) throw new Error("la química que sube no sube la melodía");
 // El pulso del panel late con las negras de la música.
 const f = s.fase();
 if (!(f >= 0 && f < 1)) throw new Error("fase del pulso rara: " + f);

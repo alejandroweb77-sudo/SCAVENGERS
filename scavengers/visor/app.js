@@ -32,8 +32,15 @@
   let mensaje = "cargando…";
   let mensajeHasta = 0;
   const sonido = new SCV.Sonido();
-  // &estilo=broken: la hidra con su versión anterior, el downtempo broken beat más seco.
-  if ((q.get("estilo") || "").startsWith("broken")) sonido.estilos.fijo = "broken beat";
+  // La música arranca en ambient y sube hacia el estilo rítmico de cada mundo con las interacciones
+  // (con un salto cuando el agente se despierta). &estilo= lo fija: ambient, ritmo (los cuatro), o
+  // el nombre de uno: house (pulgas), broken (hidra), minimal (cianobacterias), breakbeat (Microcystis).
+  for (const pedido of (q.get("estilo") || "").toLowerCase().split(",").map((x) => x.replace(/\s/g, "")).filter(Boolean))
+    for (const [mundo, estilos] of Object.entries(SCV.ESTILOS_MUSICA)) {
+      const nombre = Object.keys(estilos)[0];
+      if (pedido === "ambient") sonido.estilos[mundo] = "ambient";
+      else if (pedido === "ritmo" || nombre.replace(/\s/g, "").startsWith(pedido)) sonido.estilos[mundo] = nombre;
+    }
   let conSonido = q.get("sonido") !== "0";
   let sonidoListo = false;
   const camara = new SCV.Camara(parseFloat(q.get("giro")) || 77);

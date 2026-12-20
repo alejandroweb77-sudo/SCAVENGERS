@@ -73,8 +73,13 @@
   const en = (lista) => { const p = new Array(16).fill(false); for (const i of lista) p[i] = true; return p; };
   // Los acordes y escalas de cada ecosistema, en afinación justa sobre RAIZ.
   // Estilos alternativos: cambian solo lo que dicen y heredan el resto del perfil del mundo.
-  // La hidra era un downtempo broken beat más seco; quedó guardado como "broken beat".
+  // Los cuatro mundos suenan ambient por defecto (más colchón, más reverberación, la batería a la
+  // mitad); su versión anterior, más rítmica, quedó guardada como estilo con su nombre.
+  const SECO = { reverb: 0, zumbidoMinimo: 0, bateria: 1 };
   const ESTILOS = {
+    pulgas: { house: { ...SECO, arpeCaida: 0.22, pad: 0.11, ecoVuelta: 0.3 } },
+    cianobacterias: { minimal: { ...SECO, arpeCaida: 0.7, pad: 0.1, ecoVuelta: 0.4 } },
+    microcystis: { breakbeat: { ...SECO, arpeCaida: 0.14, pad: 0.08, ecoVuelta: 0.35 } },
     fijo: {
       "broken beat": {
         arpe: (tn) => euclides(Math.round(2 + 2 * tn), 16, 5), arpeCaida: 1.6, arpeVol: 0.035,
@@ -83,13 +88,22 @@
     },
   };
 
+  // Cuánto empuja cada cosa que pasa hacia el ritmo. El agente pesa más que el mundo.
+  const PESO_INTERACCION = {
+    despertar: 0.5, pensando: 0.12, accion: 0.3, medir: 0.1, leer: 0.08, reflexion: 0.2,
+    nacimiento: 0.2, muerte: 0.25, perturbacion: 0.35, cambio_de_zona: 0.1, encuentro: 0.06, modo: 0.02,
+  };
+
+  // Cuánto tiene que moverse cada indicador químico para escribir una nota.
+  const UMBRALES_QUIMICA = [["temperatura", 0.3], ["oxigeno", 0.3], ["ph", 0.05], ["amoniaco", 0.01], ["nitrito", 0.02], ["nitrato", 0.05], ["comida", 0.08], ["sal", 0.3]];
+
   const PERFILES = {
     pulgas: {
       acordes: ACORDES, progresiones: PROGRESIONES, escala: PENTA, swing: 0.14,
       bombo: en([0, 4, 8, 12]), palmas: en([4, 12]), hat: en([2, 6, 10, 14]), hatExtra: 0.5,
       bajo: en([2, 6, 10, 14]), bajoTipo: "square", bajoOct: 0.5, bajoCaida: 0.18,
-      arpe: (tn) => euclides(Math.round(6 + 4 * tn), 16, 1), arpeTipo: "square", arpeCaida: 0.22, arpeVol: 0.04,
-      pad: 0.11, ecoPasos: 3, ecoVuelta: 0.3,
+      arpe: (tn) => euclides(Math.round(6 + 4 * tn), 16, 1), arpeTipo: "square", arpeCaida: 0.45, arpeVol: 0.04,
+      pad: 0.165, ecoPasos: 3, ecoVuelta: 0.45, reverb: 0.8, zumbidoMinimo: 0.45, bateria: 0.5,   // ambient
       voz: { tipo: "square", armonico: 2, caida: 0.3, vol: 0.045 },        // eventos: plucks cortos
     },
     fijo: {
@@ -115,8 +129,8 @@
       escala: [1, 9 / 8, 5 / 4, 45 / 32, 3 / 2, 15 / 8], swing: 0,
       bombo: euclides(5, 16, 0), hat: euclides(7, 16, 3), hatExtra: 0.3, rim: euclides(3, 16, 6),
       bajoCiclo: [0, 3, 7], bajoTipo: "triangle", bajoOct: 0.5, bajoCaida: 0.3,      // 12 pasos sobre 16
-      arpe: (tn) => euclides(Math.round(7 + 4 * tn), 16, 2), arpeTipo: "sine", arpeArmonico: 2.76, arpeCaida: 0.7, arpeVol: 0.05,
-      pad: 0.1, ecoPasos: 2, ecoVuelta: 0.4,
+      arpe: (tn) => euclides(Math.round(7 + 4 * tn), 16, 2), arpeTipo: "sine", arpeArmonico: 2.76, arpeCaida: 1.2, arpeVol: 0.05,
+      pad: 0.15, ecoPasos: 2, ecoVuelta: 0.55, reverb: 0.8, bateria: 0.5,   // ambient
       voz: { tipo: "sine", armonico: 2.76, caida: 1.1, vol: 0.06 },       // eventos: campanas
     },
     microcystis: {
@@ -128,8 +142,8 @@
       escala: [1, 16 / 15, 6 / 5, 4 / 3, 3 / 2, 8 / 5, 9 / 5], swing: 0.08,
       bombo: en([0, 10]), caja: en([4, 12]), fantasma: en([7, 9, 15]), hat: en([0, 2, 4, 6, 8, 10, 12, 14]), hatExtra: 0.6,
       reese: true,
-      arpe: (tn) => euclides(Math.round(4 + 4 * tn), 16, 3), arpeTipo: "sawtooth", arpeCaida: 0.14, arpeVol: 0.025,
-      pad: 0.08, ecoPasos: 3, ecoVuelta: 0.35,
+      arpe: (tn) => euclides(Math.round(4 + 4 * tn), 16, 3), arpeTipo: "sawtooth", arpeCaida: 0.3, arpeVol: 0.025,
+      pad: 0.12, ecoPasos: 3, ecoVuelta: 0.5, reverb: 0.8, zumbidoMinimo: 0.45, bateria: 0.5,   // ambient
       voz: { tipo: "sawtooth", armonico: 1.5, caida: 0.2, vol: 0.03 },    // eventos: glitches ásperos
     },
   };
@@ -143,7 +157,9 @@
 
   class Sonido {
     constructor() {
-      this.estilos = {};   // estilo elegido por mundo (null = el de siempre)
+      this.estilos = {};   // por mundo: null = automático, "ambient" o el nombre de su estilo rítmico
+      this.intensidad = 0; this.mezcla = 0;   // 0 = ambient, 1 = el estilo rítmico del mundo
+      this._motivo = []; this._iMotivo = 0; this._huella = {};   // la melodía que escribe el ecosistema
       this.ctx = null; this.activo = false; this.silencio = false;
       this.r = { tn: 0, bpm: 72, cents: 2, zona: "s" };
       this.noche = false;
@@ -218,20 +234,103 @@
     }
 
     // Un mundo puede tener más de un estilo; el primero de ESTILOS es el que suena si no se elige otro.
+    // El perfil que suena: entre el ambient (mezcla 0) y el estilo rítmico del mundo (mezcla 1).
+    // Lo numérico se interpola; lo demás (como el patrón del arpegio) cambia a mitad de camino.
     get perfil() {
       const base = PERFILES[this.especie] || PERFILES.pulgas, v = ESTILOS[this.especie];
-      const e = v && this.estilos[this.especie];
-      return e && v[e] ? Object.assign({}, base, v[e]) : base;
+      if (!v) return base;
+      const nombre = Object.keys(v)[0], m = Math.round(this.mezclaDe(this.especie) * 50) / 50;
+      if (m === 0) return base;
+      const clave = this.especie + m;
+      if (this._perfilClave === clave) return this._perfilCache;
+      const r = Object.assign({}, base);
+      for (const [k, valor] of Object.entries(v[nombre])) {
+        const desde = k === "reverb" ? (base.reverb || 0.55) : (base[k] === undefined ? 0 : base[k]);
+        const hasta = k === "reverb" && !valor ? 0.55 : valor;
+        r[k] = typeof hasta === "number" && typeof desde === "number" ? desde + (hasta - desde) * m : (m >= 0.5 ? hasta : desde);
+      }
+      this._perfilClave = clave; this._perfilCache = r;
+      return r;
     }
 
-    // Cambia al siguiente estilo del mundo que suena; devuelve su nombre (o null si tiene uno solo).
+    // Cuánto ritmo lleva un mundo: el elegido a mano, o el que dan las interacciones.
+    mezclaDe(especie) {
+      const e = this.estilos[especie];
+      if (e === "ambient") return 0;
+      if (e) return 1;
+      return especie === this.especie ? this.mezcla : 0;
+    }
+
+    // Tecla b: automático (sube con las interacciones) → siempre ambient → siempre el estilo rítmico.
     siguienteEstilo() {
       const v = ESTILOS[this.especie];
       if (!v) return null;
-      const nombres = ["ambient"].concat(Object.keys(v)), i = nombres.indexOf(this.estilos[this.especie] || "ambient");
-      const n = nombres[(i + 1) % nombres.length];
-      this.estilos[this.especie] = n === "ambient" ? null : n;
-      return n;
+      const opciones = [null, "ambient", Object.keys(v)[0]];
+      const n = opciones[(opciones.indexOf(this.estilos[this.especie] || null) + 1) % 3];
+      this.estilos[this.especie] = n;
+      return n || "automático";
+    }
+
+    // Las interacciones del ecosistema suben el ritmo; cuando todo se calma, vuelve al ambient.
+    // Cada evento suma intensidad, que se va apagando sola (vida media de un minuto real); los
+    // encuentros en curso también cuentan. Al despertar el agente hay un salto claro y un redoble.
+    _interaccion(tipo, datos) {
+      const peso = PESO_INTERACCION[tipo] || 0.05;
+      this.intensidad += peso;
+      this._enCompas = (this._enCompas || 0) + 1;
+      this._anotar(this._gradoDeEvento(tipo, datos || {}));
+      if (tipo === "despertar") { this.mezcla = Math.min(1, this.mezcla + 0.35); this._redobleEn = true; }
+    }
+
+    // La melodía del ecosistema: el arpegio toca, en orden, las últimas 8 cosas que pasaron. Cada
+    // interacción (quién, qué hizo, con quién) y cada cambio real de la química escribe una nota
+    // nueva y borra la más vieja, así que la melodía cambia con el mundo y no vuelve a ser igual.
+    _gradoDeEvento(tipo, d) {
+      const n = this.perfil.escala.length, ultimo = this._motivo.length ? this._motivo[this._motivo.length - 1] : n + 2;
+      const id = d.id !== undefined ? d.id : (d.a !== undefined ? d.a + 3 * (d.b || 0) : 0);
+      const hash = (x) => { let h = 0; for (const c of String(x)) h = (h * 31 + c.charCodeAt(0)) % 997; return h; };
+      switch (tipo) {
+        case "despertar": return 2 * n;                              // el agente entra: la raíz arriba
+        case "pensando": return ultimo + 1;
+        case "accion": return n + hash(d.accion) % n;
+        case "nacimiento": return n + (id * 3 + 2) % n;
+        case "muerte": return ultimo - 3;
+        case "encuentro": return n + (id % n);
+        case "modo": return n + (id * 3 + hash(d.modo)) % n;
+        default: return n + hash(tipo + (d.detalle || "")) % n;
+      }
+    }
+
+    _anotar(grado) {
+      const largo = this.perfil.escala.length * 3;
+      this._motivo.push(Math.max(0, Math.min(largo - 1, Math.round(grado))));
+      if (this._motivo.length > 8) this._motivo.shift();
+    }
+
+    // La química también escribe: si un indicador se movió de verdad, la melodía sube o baja con él.
+    _anotarQuimica(ind) {
+      if (!ind) return;
+      const n = this.perfil.escala.length;
+      for (const [k, umbral] of UMBRALES_QUIMICA) {
+        const v = ind[k];
+        if (typeof v !== "number") continue;
+        const antes = this._huella[k];
+        if (antes === undefined) { this._huella[k] = v; continue; }
+        const cambio = (v - antes) / umbral;
+        if (Math.abs(cambio) < 1) continue;
+        this._huella[k] = v;
+        const ultimo = this._motivo.length ? this._motivo[this._motivo.length - 1] : n + 2;
+        this._anotar(ultimo + Math.sign(cambio) * Math.min(3, Math.floor(Math.abs(cambio))));
+      }
+    }
+
+    _seguirMezcla() {
+      const ahora = this.ctx.currentTime, dt = Math.max(0, Math.min(1, ahora - (this._ultimoSeguir || ahora)));
+      this._ultimoSeguir = ahora;
+      this.intensidad *= Math.exp(-dt * Math.LN2 / 60);
+      const meta = 1 - Math.exp(-(this.intensidad + (this.amontonadas || 0)));
+      const tau = meta > this.mezcla ? 6 : 25;          // sube en segundos, baja despacio
+      this.mezcla += (meta - this.mezcla) * (1 - Math.exp(-dt / tau));
     }
 
     // En qué parte de la negra va la música (0 = el golpe), para que el pulso del panel lata justo
@@ -266,9 +365,13 @@
     _nivelZumbido(est) {
       const media = (l) => (l && l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0);
       const vivas = est.vivas ? est.vivas.filter((v) => v).length / Math.max(1, est.vivas.length) : 1;
+      return Math.max(this.perfil.zumbidoMinimo || 0, this._zumbidoDelEvento(est, media, vivas));
+    }
+
+    _zumbidoDelEvento(est, media, vivas) {
       switch (this.especie) {
         case "cianobacterias": return Math.max(0.75, Math.min(1, media(est.foto) / 1.2));   // su base: siempre
-        case "fijo": return Math.max(this.perfil.zumbidoMinimo || 0, Math.min(1, (est.luz || 0) * vivas));
+        case "fijo": return Math.min(1, (est.luz || 0) * vivas);
         case "microcystis": return Math.min(1, est.tox ? (est.tox[1] || 0) / 24 : 0);
         default: return Math.min(1, this.amontonadas * 2);
       }
@@ -289,6 +392,7 @@
       if (est.foto && est.foto.length) this.burbujas = est.foto.reduce((a, b) => a + b, 0) / est.foto.length;
       if (est.tox) this.toxina = Math.min(1, (est.tox[1] || est.tox[0] || 0) / 50);   // el sector peor, µg/L
       this.zumbido = this._nivelZumbido(est);
+      this._anotarQuimica(est.ind);
     }
 
     // ---------------------------------------------------------------- piezas
@@ -335,7 +439,11 @@
       const ctx = this.ctx;
       const P = this.perfil, progs = P.progresiones;
       const prog = this.noche ? progs.noche : progs[this.r.zona] || progs.s;
-      const nombre = prog[this._prog++ % prog.length];
+      const nombre = prog[this._prog % prog.length];
+      // Lo que pasó en el último compás decide cuánto avanza la progresión: nunca da la misma vuelta.
+      const hubo = this._enCompas || 0;
+      this._prog += 1 + (prog.length > 2 ? hubo % (prog.length - 1) : 0);
+      this._rotacion = hubo % 16; this._enCompas = 0;
       this._acorde = nombre; this._acordes = P.acordes;
       const notas = P.acordes[nombre].map((r) => RAIZ * r * (this.noche ? 0.5 : 1));
       const subida = 2.5, bajada = 5;
@@ -370,7 +478,9 @@
       const P = this.perfil, escala = [];
       for (const oct of [2, 4, 8]) for (const r of P.escala) escala.push(r * oct);
       const pasos = [-2, -1, -1, 1, 1, 2, 3, -3];
-      let k = this._grado + pasos[Math.floor(Math.random() * pasos.length)];
+      let k = this._motivo.length
+        ? this._motivo[this._iMotivo++ % this._motivo.length] + (Math.random() < 0.15 ? (Math.random() < 0.5 ? -1 : 1) : 0)
+        : this._grado + pasos[Math.floor(Math.random() * pasos.length)];
       if (k < 0) k = 1;
       if (k >= escala.length) k = escala.length - 2;
       this._grado = k;
@@ -438,28 +548,34 @@
     // Programa los pasos (semicorcheas) un poco por adelantado con el reloj del audio.
     _programar() {
       if (!this.activo) return;
+      this._seguirMezcla();
       const ctx = this.ctx, hasta = ctx.currentTime + 0.25, r = this.r, noche = this.noche, P = this.perfil;
-      const bpm = tempoMusica(r, this.especie) * (noche ? 0.85 : 1);
+      const bpm = tempoMusica(r, this.especie) * (noche ? 0.85 : 1) * (1 + 0.06 * this.mezclaDe(this.especie));
       const semi = 60 / bpm / 4;
       this.eco.delayTime.setTargetAtTime(semi * (P.ecoPasos || 3), ctx.currentTime, 0.5);
       this.ecoVuelta.gain.setTargetAtTime(P.ecoVuelta || 0.38, ctx.currentTime, 1);
       this.busPad.gain.setTargetAtTime((P.pad || 0.14) * (0.04 + 0.96 * this.zumbido), ctx.currentTime, 3);
       const rev = P.reverb || 0.55;
       this.envioRev.gain.setTargetAtTime(noche ? Math.max(0.75, rev) : rev, ctx.currentTime, 3);
-      const arpe = P.arpe(noche ? 0 : r.tn);
+      const arpe = P.arpe(noche ? 0 : r.tn), bt = P.bateria || 1;
       while (this._proximoPaso < hasta) {
         const t0 = this._proximoPaso, paso = this._paso++, p = paso % 32, s = p % 16;
         const t = t0 + (s % 2 ? (P.swing || 0) * semi : 0);       // el swing atrasa las semicorcheas impares
         if (p === 0 && this._paso > 1) this._cambiarAcorde(t);
         if (s % 4 === 0) { this._negraEn = t0; this._negra = semi * 4; }   // para que el pulso del panel lata con la música
+        // El agente se despierta: un redoble de caja que entra en el próximo tiempo fuerte.
+        if (this._redobleEn && s % 4 === 0) {
+          this._redobleEn = false;
+          for (let i = 0; i < 4; i++) this._caja(t + i * semi / 2, (0.05 + 0.03 * i) * (noche ? 0.6 : 1));
+        }
         if (!noche) {
-          if (P.bombo[s] && (s === 0 || r.tn > 0.05 || s === 8 || !P.bombo[4])) this._bombo(t, s === 0 ? 0.42 : 0.32);
-          if (P.caja && P.caja[s]) this._caja(t, 0.16 + 0.06 * r.tn);
-          if (P.fantasma && P.fantasma[s] && Math.random() < 0.35 + 0.4 * r.tn) this._caja(t, 0.05);
-          if (P.palmas && P.palmas[s]) this._palmas(t, 0.07);
-          if (P.rim && P.rim[s]) this._rim(t, 0.08);
+          if (P.bombo[s] && (s === 0 || r.tn > 0.05 || s === 8 || !P.bombo[4])) this._bombo(t, (s === 0 ? 0.42 : 0.32) * bt);
+          if (P.caja && P.caja[s]) this._caja(t, (0.16 + 0.06 * r.tn) * bt);
+          if (P.fantasma && P.fantasma[s] && Math.random() < 0.35 + 0.4 * r.tn) this._caja(t, 0.05 * bt);
+          if (P.palmas && P.palmas[s]) this._palmas(t, 0.07 * bt);
+          if (P.rim && P.rim[s]) this._rim(t, 0.08 * bt);
           if (P.hat[s] || Math.random() < P.hatExtra * (0.2 + r.tn) * 0.5)
-            this._ruido(t, P.hat[s] ? 0.07 : 0.03, "highpass", 7000, 0.7, (P.hat[s] ? 0.05 : 0.025) + 0.03 * r.tn, 0.003);
+            this._ruido(t, P.hat[s] ? 0.07 : 0.03, "highpass", 7000, 0.7, ((P.hat[s] ? 0.05 : 0.025) + 0.03 * r.tn) * bt, 0.003);
           if (P.stab && P.stab[s]) this._stab(t);
           if (P.bajo && P.bajo[s])
             this._nota(t, this._raiz() * P.bajoOct, { tipo: P.bajoTipo, vol: P.bajoTipo === "square" ? 0.05 : 0.14, caida: P.bajoCaida, armonico: 2 });
@@ -470,7 +586,7 @@
           if (this.especie === "pulgas" && Math.random() < 0.025 + 0.08 * r.tn) this._salto(t);
           if (this.especie === "fijo" && Math.random() < 0.03 + 0.06 * r.tn) this._picadura(t);
         }
-        if (arpe[s] && Math.random() < (noche ? 0.5 : 0.85)) this._arpegio(t, (s % 4 === 0 ? 1.4 : 1) * P.arpeVol * (noche ? 0.7 : 1));
+        if (arpe[(s + (this._rotacion || 0)) % 16] && Math.random() < (noche ? 0.5 : 0.85)) this._arpegio(t, (s % 4 === 0 ? 1.4 : 1) * P.arpeVol * (noche ? 0.7 : 1));
         // Un respiro de aire cada compás, que se abre con la tensión.
         if (s === 12 && !noche) this._ruido(t, 1.6, "bandpass", 900 + 1500 * r.tn, 0.8, 0.02, 0.6, this.envioRev);
         if (this.especie === "cianobacterias" || this.especie === "microcystis") this._ciano(t, this._paso, noche);
@@ -538,6 +654,7 @@
     // los últimos 10.
     evento(tipo, datos) {
       if (!this.activo) return;
+      this._interaccion(tipo, datos);
       this._cola.push({ tipo, datos: datos || {} });
       if (this._cola.length > 10) this._cola.splice(0, this._cola.length - 10);
     }
