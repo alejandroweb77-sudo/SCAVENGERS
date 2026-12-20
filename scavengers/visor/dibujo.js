@@ -173,7 +173,14 @@
     fila(ctx, y, "DESECHOS", `${num(i.desechos, 1)} mg/L`, est.z.desechos, i.desechos / 10, [0, z.desechos.seguro[1] / 10], x, ancho); y += paso;
     const dia = est.luz > 0.5;
     const luz = (dia ? "día" : "noche") + (est.modo_luz && est.modo_luz !== "normal" ? ` · ${est.modo_luz}` : "");
-    fila(ctx, y, "LUZ", luz, est.z.luz, i.luz / 48, [0, 0.5], x, ancho); y += paso;
+    if (est.tox) {
+      // Microcistina, en lugar de la luz (el reloj ya dice si es de día): el sector peor contra la
+      // guía de la OMS para bañarse (24 µg/L) y el colapso (100).
+      const peor = est.tox[1], zt = peor > 100 ? "c" : peor > 24 ? "r" : "s";
+      fila(ctx, y, "MICROCISTINA", `${num(peor, 0)} µg/L`, zt, peor / 120, [0, 24 / 120], x, ancho); y += paso;
+    } else {
+      fila(ctx, y, "LUZ", luz, est.z.luz, i.luz / 48, [0, 0.5], x, ancho); y += paso;
+    }
     const colonia = (partida.criaturas > 1 || est.pob) && est.acts;
     const act = colonia ? est.acts.reduce((a, b) => a + b, 0) / Math.max(1, est.acts.length) : est.act;
     if (est.pob) {
@@ -201,9 +208,12 @@
     ctx.fillStyle = C.fondoBarra; ctx.fillRect(x, y0, ancho, alto);
     const regs = partida.entre(partida.est, desde, est.tick).filter((r) => r.pob);
     const hembras = Math.max(0, p.vivas - p.machos - p.juveniles);
-    const ciano = partida.inicio.mundo === "cianobacterias";
+    const micro = partida.inicio.mundo === "microcystis";
+    const ciano = micro || partida.inicio.mundo === "cianobacterias";
     // La leyenda, debajo, con los números de ahora.
-    const ley = ciano
+    const ley = micro
+      ? [[`${p.vivas} colonias`, C.claro], [`${p.efipios} en el sedimento`, C.desecho]]
+      : ciano
       ? [[`${p.fijando || 0} con heterocistos`, C.menta], [`${p.vivas - (p.fijando || 0)} sin`, C.claro],
         [`${p.efipios} acinetos`, C.desecho]]
       : [[`${p.juveniles} crías`, C.menta], [`${hembras} hembras`, C.claro], [`${p.machos} machos`, C.violeta],
@@ -245,8 +255,9 @@
     let id = colonia && ids.includes(vista.elegida) ? vista.elegida : (ids[0] || 1);
     const k = Math.max(0, ordenEst.indexOf(id));
     const ficha = partida.ficha ? partida.ficha(id) : null;
-    const ciano = partida.inicio.mundo === "cianobacterias";
-    titulo(ctx, colonia ? `${ciano ? "filamento" : "criatura"} ${id}` + (est && est.pob ? "" : ` de ${total}`) : "la criatura", x, 70);
+    const micro = partida.inicio.mundo === "microcystis";
+    const ciano = micro || partida.inicio.mundo === "cianobacterias";
+    titulo(ctx, colonia ? `${micro ? "colonia" : ciano ? "filamento" : "criatura"} ${id}` + (est && est.pob ? "" : ` de ${total}`) : "la criatura", x, 70);
     texto(ctx, colonia ? "el agente no lo ve" : "lo que siente · el agente no lo ve", x + ancho, 70, { tam: 12, color: C.muy, alinear: "right" });
     if (!est) return;
     const viva = colonia ? est.vivas[k] !== false : est.viva !== false;
@@ -259,7 +270,7 @@
     texto(ctx, (ciano ? NOMBRE_MODO_CIANO : NOMBRE_MODO)[modo] || modo, x + 40, 119, { tam: ciano ? 19 : 24, color: colorModo || C.texto });
     let lado;
     if (est.pob && ficha && ciano) {
-      lado = (est.het && est.het[k] ? "fija N2" : "toma N del agua") + ` · gen. ${ficha.generacion || 1}`;
+      lado = (micro ? "colonia" : est.het && est.het[k] ? "fija N2" : "toma N del agua") + ` · gen. ${ficha.generacion || 1}`;
     } else if (est.pob && ficha) {
       const sexo = ficha.sexo === "macho" ? "macho" : "hembra";
       const cria = est.cuerpos && est.cuerpos[k] !== undefined && est.cuerpos[k] < 0.6 * (ficha.sexo === "macho" ? 0.6 : 1);

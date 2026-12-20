@@ -622,6 +622,43 @@
     }
   }
 
+  // Una colonia de Microcystis: muchas células chicas en un mucílago transparente, un racimo
+  // irregular que crece con su tamaño. Flotando juntas contra la orilla forman la espuma verde.
+  const C_MICRO = "#7fe04a";
+  function dibujarColonia(ctx, pr, x, y, modo, ahora, color, semilla, cuerpo, foto) {
+    const k = Math.sqrt(pr.escala / 19);
+    const muerta = modo === "muerta";
+    const tinte = color ? mezclarHex(C_MICRO, color, 0.25) : C_MICRO;
+    const R = (0.35 + 0.28 * Math.sqrt(Math.min(2.4, cuerpo)));      // celdas
+    const c = pr(x, y, 0.35);
+    const radio = R * pr.escala * 0.9;
+    // El mucílago: un halo verdoso que respira apenas.
+    const gr = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, radio * 1.3);
+    gr.addColorStop(0, rgba(tinte, muerta ? 0.08 : 0.28)); gr.addColorStop(1, rgba(tinte, 0));
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(c.x, c.y, radio * 1.3, 0, 2 * Math.PI); ctx.fill();
+    // Las células: un racimo, más denso al centro.
+    const celdas = Math.round(14 + 16 * Math.min(2.4, cuerpo));
+    ctx.save();
+    ctx.globalAlpha = muerta ? 0.3 : modo === "dormir" ? 0.75 : 0.95;
+    ctx.fillStyle = tinte; ctx.shadowColor = tinte; ctx.shadowBlur = 4;
+    for (let i = 0; i < celdas; i++) {
+      const a = AZAR[(i * 13 + semilla * 7) % AZAR.length] * 6.283 + 0.15 * Math.sin(ahora * 0.4 + i);
+      const r = R * Math.sqrt(AZAR[(i * 29 + semilla * 3 + 1) % AZAR.length]);
+      const q = pr(x + r * Math.cos(a), y + r * Math.sin(a), 0.35 + 0.25 * AZAR[(i * 7 + 2) % AZAR.length]);
+      ctx.beginPath(); ctx.arc(q.x, q.y, 1.4 * k, 0, 2 * Math.PI); ctx.fill();
+    }
+    ctx.restore();
+    if (!muerta && foto > 0.05) {     // burbujas de oxígeno, de día
+      ctx.strokeStyle = rgba("#e6ffd8", 0.55); ctx.lineWidth = 1;
+      for (let b = 0; b < Math.min(4, Math.round(foto * 3)); b++) {
+        const t = (ahora * 0.3 + AZAR[(semilla * 11 + b * 17) % AZAR.length]) % 1;
+        const q = pr(x + (AZAR[(b * 5 + semilla) % AZAR.length] - 0.5) * R, y + (AZAR[(b * 9 + semilla) % AZAR.length] - 0.5) * R, 0.5 + t * 3.5);
+        ctx.globalAlpha = 1 - t; ctx.beginPath(); ctx.arc(q.x, q.y, (1 + 1.5 * t) * k, 0, 2 * Math.PI); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
   const BUF_LOCAL = { buf: null };
   function bufferPara(n) {
     if (!BUF_LOCAL.buf || BUF_LOCAL.buf.length < 7 * n) BUF_LOCAL.buf = new Float32Array(7 * n);
@@ -761,7 +798,8 @@
 
     // Efipios (huevos de resistencia) o acinetos (células de resistencia) en el fondo: óvalos
     // oscuros con un borde tibio; los acinetos, más grandes y granulosos, color ámbar.
-    const ciano = !!(partida.inicio && partida.inicio.mundo === "cianobacterias");
+    const micro = !!(partida.inicio && partida.inicio.mundo === "microcystis");
+    const ciano = micro || !!(partida.inicio && partida.inicio.mundo === "cianobacterias");
     for (const [x, y] of partida.efipiosEn ? partida.efipiosEn(tick) : []) {
       const q = pr(x, y, 0.05), r = (ciano ? 3.2 : 2.6) * Math.sqrt(pr.escala / 19);
       ctx.fillStyle = ciano ? "#3a2a0c" : "#120c08"; ctx.beginPath(); ctx.ellipse(q.x, q.y, r * 1.4, r, 0, 0, 2 * Math.PI); ctx.fill();
@@ -785,7 +823,8 @@
       ctx.strokeStyle = gr; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(piso.x, piso.y); ctx.lineTo(techo.x, techo.y); ctx.stroke();
       const modo = vive ? p.modo : "muerta", tono = tonos.get(cr);
-      if (ciano) dibujarFilamento(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tono, cr, cuerpo,
+      if (micro) dibujarColonia(ctx, pr, p.x, p.y, modo, ahora, tono, cr, cuerpo, est && est.foto ? est.foto[k] || 0 : 0);
+      else if (ciano) dibujarFilamento(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tono, cr, cuerpo,
         est && est.het ? !!est.het[k] : false, est && est.foto ? est.foto[k] || 0 : 0);
       else dibujarEnjambre(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tn, colorCriatura(modo, tono), cr, cuerpo);
       if (varias && (total <= 8 || cr === elegida)) {

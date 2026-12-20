@@ -26,6 +26,8 @@
     no2: { color: "#ff9ef0", parte: 0.1, tipico: 0.2, tam: 1.8 },
     no3: { color: "#c49bff", parte: 0.1, tipico: 0.3, tam: 1.8 },
     ph: { rampa: ["#ff6a6a", "#7dffcf", "#6a8cff"], tramos: [0.3, 0.5, 0.7], parte: 0.1, tipico: 0.5, tam: 1.5 },
+    // Microcistina: verde ácido, baja, pegada al agua de la orilla donde se junta.
+    toxina: { rampa: ["#9dff3d", "#d4ff3d", "#ff3df0"], tramos: [0.2, 0.48, 0.9], parte: 0.16, tipico: 0.12, z: [0.1, 0.9], tam: 2.3 },
   };
   const COLORES_LIBRES = ["#ffd36a", "#9effa1", "#ff8fb1", "#7fd1ff", "#d7a6ff", "#ffc49e"];
 

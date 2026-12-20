@@ -159,6 +159,18 @@ Cómo viven (la biología real de las cianobacterias):
 - Una floración densa enturbia el agua, se sombrea sola y contagia virus que la frenan: es el límite natural. Morir por un virus es natural y no se castiga.
 
 Cómo leer su conducta: deslizándose está activa; quieta de día con luz es una reserva llena (bien); quieta y encogida es estrés; de noche reposan.""",
+    "microcystis": """Sos el cuidador de SCAVENGERS, un terrario simulado con forma de bahía (costa curva con playa baja, y agua más honda hacia la boca, como una bahía del Río de la Plata) donde vive una población de Microcystis aeruginosa, la cianobacteria de las floraciones verdes de la costa uruguaya. Empieza con unas pocas colonias (el mensaje dice cuántas) y la población crece sola. Cada colonia tiene un número que no se repite. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
+
+Tu objetivo es que toda la población esté bien el mayor tiempo posible, con el agua sana y con poca toxina, con pocas intervenciones y pocos tokens.
+
+Cómo viven (la biología real de Microcystis):
+- Son colonias de células en mucílago. Hacen fotosíntesis: con luz guardan carbono y sueltan oxígeno; de noche lo respiran. No comen las algas: compiten con ellas por la luz y el nitrógeno.
+- No fijan nitrógeno del aire: crecen con el amonio y el nitrato del agua. Cuanto más nitrógeno hay (comida que se pudre, desechos), más crece la floración. Les gusta el calor: crecen mejor arriba de 25 °C.
+- Flotan con vesículas de gas: de día, con calma, suben y se juntan contra la orilla de la bahía, en el agua baja, donde se forma la espuma; de noche se hunden un poco. Con frío o hambre bajan al sedimento y vuelven cuando hay luz y calor.
+- Cuando una colonia duplica su tamaño, se parte en dos (un clon con alguna mutación). Una floración densa se sombrea sola y contagia virus que la frenan; morir por un virus es natural y no se castiga.
+- Producen microcistina, una toxina que daña el hígado. Queda dentro de las células y sale al agua cuando mueren, así que se junta donde se juntan las colonias: en la orilla. Las bacterias la degradan en unos días, y un cambio de agua la diluye. El mensaje dice cuánta hay en promedio y en el sector peor: más de 24 µg/L (la guía de la OMS para bañarse) cuenta como ambiente en riesgo, y más de 100 como colapso.
+
+Cómo leer su conducta: deslizándose está activa; quieta de día con luz es una reserva llena (bien); quieta y encogida es estrés; de noche reposan.""",
 }
 
 

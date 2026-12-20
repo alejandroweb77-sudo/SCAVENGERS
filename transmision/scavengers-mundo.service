@@ -8,7 +8,9 @@ After=network-online.target
 User=scavengers
 WorkingDirectory=/home/scavengers/SCAVENGERS
 EnvironmentFile=/etc/scavengers/youtube.env
-ExecStart=/home/scavengers/SCAVENGERS/.venv/bin/python -m scavengers.perpetuo --retomar --jugador haiku --nombre "Terrario uno"
+# Un solo mundo (pulgas). Para los cuatro mundos rotando en la transmisión: --mundo todos --carpeta mundos
+# (ojo: con haiku, el gasto se multiplica por cuatro).
+ExecStart=/home/scavengers/SCAVENGERS/.venv/bin/python -m scavengers.perpetuo --retomar --mundo pulgas --jugador haiku --nombre "Terrario uno"
 Restart=always
 RestartSec=10
 

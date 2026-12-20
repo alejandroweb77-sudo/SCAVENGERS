@@ -25,6 +25,7 @@
 // cada unas 9 células del filamento, así que un ciclo de 9 pasos marca un acento de campana;
 // la melodía sube en espiral de quintas (3/2), como la hélice de un filamento; y de día, con
 // la fotosíntesis, suben burbujas de oxígeno: gotas agudas, más seguidas cuanto más fotosintetizan.
+// Con Microcystis (sin heterocistos) quedan solo las burbujas.
 (function (g) {
   "use strict";
   const SCV = g.SCV || (g.SCV = {});
@@ -266,14 +267,14 @@
         if (arpe[s] && Math.random() < (noche ? 0.5 : 0.85)) this._arpegio(t, (s % 4 === 0 ? 0.075 : 0.05) * (noche ? 0.7 : 1));
         // Un respiro de aire cada compás, que se abre con la tensión.
         if (s === 12 && !noche) this._ruido(t, 1.6, "bandpass", 900 + 1500 * r.tn, 0.8, 0.02, 0.6, this.envioRev);
-        if (this.especie === "cianobacterias") this._ciano(t, this._paso, noche);
+        if (this.especie === "cianobacterias" || this.especie === "microcystis") this._ciano(t, this._paso, noche);
         this._proximoPaso += semi;
       }
     }
 
     // Cianobacterias: el acento del heterocisto cada 9 pasos, la espiral de quintas y las burbujas.
     _ciano(t, paso, noche) {
-      if (paso % 9 === 0) {
+      if (paso % 9 === 0 && this.especie === "cianobacterias") {
         // Espiral de quintas: cada acento sube una quinta (3/2), plegada a una octava y media.
         let r = Math.pow(1.5, this._espiral++ % 5);
         while (r > 3) r /= 2;

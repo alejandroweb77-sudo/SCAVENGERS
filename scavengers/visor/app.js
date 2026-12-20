@@ -12,6 +12,7 @@
 //   &lupa=0                    sin la lupa
 //   &criatura=2                con una colonia, el número de la criatura que sigue la lupa (por defecto la primera)
 //   &mundo=cianobacterias      con varios mundos (o varias partidas), cuál mostrar; el menú de arriba los cambia
+//   &rotar=15                  con varios mundos, pasa al siguiente cada 15 minutos (para la transmisión)
 (function () {
   "use strict";
   const SCV = window.SCV;
@@ -129,7 +130,10 @@
     try { const r = await fetch("/mundos", { cache: "no-store" }); if (!r.ok) return; info = await r.json(); }
     catch (_) { return; }
     const lista = info.mundos || [];
-    if (lista.length < 2 || TRANSMISION) return;
+    listaMundos = lista.map((m) => m.clave);
+    if (lista.length < 2) return;
+    if (!lista.some((m) => m.clave === mundoActual)) mundoActual = lista[0].clave;
+    if (TRANSMISION) return;
     menu.innerHTML = "";
     for (const m of lista) {
       const o = document.createElement("option");
@@ -140,8 +144,9 @@
     menu.value = mundoActual;
     menu.hidden = false;
   }
-  menu.addEventListener("change", async () => {
-    mundoActual = menu.value;
+  let listaMundos = [];
+  async function cambiarMundo(clave) {
+    mundoActual = clave;
     const u = new URL(location.href);
     u.searchParams.set("mundo", mundoActual);
     history.replaceState(null, "", u);
@@ -150,7 +155,16 @@
     menu.blur();
     if (vivo) return empezarVivo();
     try { usarPartida(await traer(conMundo("partida.jsonl"))); } catch (e) { mensaje = "no pude cargar esa partida"; }
-  });
+  }
+  menu.addEventListener("change", () => cambiarMundo(menu.value));
+  // Transmisión: rota por los mundos cada tantos minutos.
+  const rotar = parseFloat(q.get("rotar"));
+  if (rotar > 0) setInterval(() => {
+    if (listaMundos.length < 2) return;
+    const i = listaMundos.indexOf(mundoActual);
+    cambiarMundo(listaMundos[(i + 1) % listaMundos.length]);
+    if (!menu.hidden) menu.value = mundoActual;
+  }, rotar * 60000);
   // Que las teclas del visor no muevan el menú.
   menu.addEventListener("keydown", (e) => { if (e.key !== "Enter" && e.key !== "Escape") e.stopPropagation(); });
 

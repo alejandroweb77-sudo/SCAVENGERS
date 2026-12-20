@@ -223,8 +223,21 @@ class Config:
     ciano_lisis_dia: float = 0.015   # muerte por virus (cianófagos), natural
     ciano_division: float = 2.0      # el filamento se parte (hormogonio) al duplicar su tamaño
 
+    # --- Microcystis aeruginosa (Río de la Plata), en una bahía --------------------------
+    # Colonias en mucílago, sin heterocistos (no fijan N2: dependen del nitrógeno del agua), que
+    # flotan con vesículas de gas y con calma se juntan en la superficie de la orilla (espuma).
+    # Producen microcistina, una toxina del hígado que sale al agua cuando las células mueren.
+    micro_mu_dia: float = 0.5        # 0,3–0,6 por día a 25 °C (Reynolds 2006)
+    micro_t_optima: float = 30.0     # crecen mejor arriba de 25 °C (Paerl y Huisman 2008)
+    micro_deriva: float = 0.015      # celdas por tick de día: la brisa empuja la espuma a la costa
+    toxina_por_cuerpo_ug: float = 1.5  # microcistina dentro de una colonia de tamaño 1 (µg), a escala
+    toxina_fuga_dia: float = 0.02    # lo que sale de células vivas (casi toda es intracelular)
+    toxina_degradacion_dia: float = 0.14  # vida media de unos 5 días por bacterias (Jones y Orr 1994)
+    toxina_riesgo_ug: float = 24.0   # guía de la OMS para bañarse (2020)
+    toxina_colapso_ug: float = 100.0
+
     # --- Colonia -------------------------------------------------------------------------
-    mundo: str = "pulgas"            # "fijo" (sin reproducción), "pulgas" (Daphnia) o "cianobacterias"
+    mundo: str = "pulgas"            # "fijo" (sin reproducción), "pulgas" (Daphnia), "cianobacterias" o "microcystis"
     num_criaturas: int = 4           # de 1 a 6, misma especie, cada una con su estado oculto
     variacion_individual: float = 0.08  # desvío de cada rasgo (velocidad, apetito, metabolismo)
     radio_amontonamiento: float = 1.5   # celdas: más cerca que esto, se molestan despiertas
@@ -252,6 +265,7 @@ MUNDOS = {
     "fijo": "colonia fija",
     "pulgas": "pulgas de agua",
     "cianobacterias": "cianobacterias",
+    "microcystis": "Microcystis en la bahía",
 }
 
 

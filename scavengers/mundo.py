@@ -42,7 +42,7 @@ RHO_CP_AGUA = 1000.0 * 4186.0     # J/(m³·K) (CRC Handbook)
 # Las variables del ambiente, en el orden en que se muestran.
 VARIABLES = ("comida", "sal", "temperatura", "desechos", "oxigeno", "amoniaco", "nitrito", "nitrato", "ph")
 # Campos disueltos que se mueven con el agua (difusión, evaporación, cambios de agua).
-DISUELTOS = ("sal", "oxigeno", "amonio", "nitrito", "nitrato", "dic", "alcalinidad")
+DISUELTOS = ("sal", "oxigeno", "amonio", "nitrito", "nitrato", "dic", "alcalinidad", "toxina")
 
 
 def media_3x3(campo: np.ndarray) -> np.ndarray:
@@ -104,18 +104,41 @@ def generar_relieve(rng: np.random.Generator, lado: int, amplitud_m: float) -> n
     return z / tope * amplitud_m if tope > 0 and amplitud_m > 0 else np.zeros((lado, lado))
 
 
+def generar_bahia(rng: np.random.Generator, lado: int, alto_costa_m: float, hondo_boca_m: float) -> np.ndarray:
+    """Altura del fondo (m) de una bahía: una costa curva (en U) que abraza el agua, con playa
+    baja contra la orilla y el fondo que baja hacia la boca, abierta en un borde. Como las bahías
+    de la costa del Río de la Plata. Media 0, para que el volumen de agua sea el mismo.
+
+    La boca queda en el borde de arriba (fila 0) y la cabecera de la bahía, en el de abajo."""
+    ys, xs = np.mgrid[0:lado, 0:lado].astype(float) + 0.5
+    # Distancia al centro de la boca, deformada para que la U sea un poco más larga que ancha.
+    r = np.hypot((xs - lado / 2) / (0.52 * lado), (ys + 0.1 * lado) / (1.02 * lado))
+    # De la boca (r ≈ 0) a la orilla (r ≈ 1): baja de a poco, y la playa sube rápido al final.
+    perfil = np.clip(r, 0.0, 1.25)
+    z = -hondo_boca_m + (alto_costa_m + hondo_boca_m) * perfil ** 2.2
+    z = np.minimum(z, alto_costa_m)
+    # Detalle: un poco de ondulación en el fondo y en la línea de costa.
+    z += 0.08 * (alto_costa_m + hondo_boca_m) * (ruido_suave(rng, lado, celdas=8, pasadas=3) - 0.5)
+    return z - z.mean()
+
+
 class Mundo:
     def __init__(self, config: Config, rng: np.random.Generator, rng_relieve: np.random.Generator | None = None):
         self.cfg = c = config
         n = c.lado
         # El relieve sale de su propio generador: no cambia el resto del mapa de la semilla.
-        self.relieve = generar_relieve(rng_relieve if rng_relieve is not None else np.random.default_rng(0),
-                                       n, c.relieve_mm / 1000.0)
+        rng_r = rng_relieve if rng_relieve is not None else np.random.default_rng(0)
+        if getattr(c, "mundo", "") == "microcystis":
+            # Una bahía: playa de unos 5 mm de agua contra la costa, hasta unos 40 mm en la boca.
+            self.relieve = generar_bahia(rng_r, n, 0.024, 0.012)
+        else:
+            self.relieve = generar_relieve(rng_r, n, c.relieve_mm / 1000.0)
         self.fertilidad = ruido_suave(rng, n)
         capacidad = self.capacidad()
         self.comida = capacidad * (0.3 + 0.4 * rng.random((n, n)))
         self.sal = c.zona_sal.seguro[0] + (c.zona_sal.seguro[1] - c.zona_sal.seguro[0]) * ruido_suave(rng, n)
         self.desechos = np.full((n, n), c.desechos_inicial)
+        self.toxina = np.zeros((n, n))          # microcistina disuelta (µg/L), de Microcystis
         # Rastro, sedimento y plantas: en mg N/L a la profundidad de referencia (no se
         # concentran al evaporarse: están en el fondo).
         self.rastro = np.zeros((n, n))          # pellets frescos de la criatura
@@ -172,9 +195,10 @@ class Mundo:
 
     def __setstate__(self, estado: dict) -> None:
         """Retoma también mundos guardados antes del relieve (fondo plano)."""
+        n = estado["cfg"].lado
         if "relieve" not in estado:
-            n = estado["cfg"].lado
             estado["relieve"] = np.zeros((n, n))
+        estado.setdefault("toxina", np.zeros((n, n)))
         self.__dict__.update(estado)
 
     def litros_celda(self) -> np.ndarray:
@@ -226,13 +250,18 @@ class Mundo:
         "rastro": ("rastro", 0.0, 3.0, "mg N/L"), "sedimento": ("sedimento", 0.0, 2.0, "mg N/L"),
         "planta": ("planta", 0.0, 1.0, "mg N/L"),
     }
+    # Con Microcystis, además la microcistina (la guía de la OMS para bañarse es 24 µg/L).
+    CAPA_TOXINA = {"toxina": ("toxina", 0.0, 50.0, "µg/L")}
+
+    def _capas(self) -> dict:
+        return {**self.CAPAS_VISOR, **(self.CAPA_TOXINA if getattr(self.cfg, "mundo", "") == "microcystis" else {})}
 
     def capas_visor(self) -> dict[str, np.ndarray]:
-        return {nombre: getattr(self, attr) for nombre, (attr, *_rest) in self.CAPAS_VISOR.items()}
+        return {nombre: getattr(self, attr) for nombre, (attr, *_rest) in self._capas().items()}
 
     @property
     def rangos_capas(self) -> dict[str, tuple[float, float, str]]:
-        return {nombre: (lo, hi, u) for nombre, (_a, lo, hi, u) in self.CAPAS_VISOR.items()}
+        return {nombre: (lo, hi, u) for nombre, (_a, lo, hi, u) in self._capas().items()}
 
     def desechos_totales(self) -> np.ndarray:
         """Materia orgánica (mg N/L): restos en el agua más los pellets de la criatura."""
@@ -279,6 +308,11 @@ class Mundo:
         self._evaporacion(dt)
         self._difundir(dt)
         self._deslizar(dt)
+        if self.toxina.any():
+            # Las bacterias degradan la microcistina: vida media de unos 5 días (2 a 10 en la
+            # literatura, después de un retraso; Jones y Orr 1994). La luz la degrada un poco más.
+            k = (self.cfg.toxina_degradacion_dia + 0.05 * self.luz) / 86400.0
+            self.toxina *= np.exp(-k * dt)
         self._actualizar_ph()
 
     def _actualizar_ph(self, constantes=None) -> None:
@@ -691,7 +725,8 @@ class Mundo:
         ta = np.full_like(t, c.alcalinidad_inicial)
         return {"sal": sal, "oxigeno": q.oxigeno_saturacion(t, sal),
                 "amonio": np.zeros_like(t), "nitrito": np.zeros_like(t), "nitrato": np.zeros_like(t),
-                "alcalinidad": ta, "dic": q.dic_en_equilibrio(ta, t, sal, c.pco2_aire_uatm)}
+                "alcalinidad": ta, "dic": q.dic_en_equilibrio(ta, t, sal, c.pco2_aire_uatm),
+                "toxina": np.zeros_like(t)}
 
     def _renovar(self, forma, fraccion: float, sal_nueva: float) -> None:
         """Cambia ``fraccion`` del agua (de ``forma`` o de toda la placa si es None)."""

@@ -193,7 +193,9 @@ class Observacion:
     prof_criatura_mm: float | None = None     # profundidad del agua donde está (la primera viva)
     # Con reproducción: cuántas hay y qué pasó desde el último despertar.
     poblacion: dict | None = None
-    mundo: str = "pulgas"          # "fijo", "pulgas" o "cianobacterias"
+    mundo: str = "pulgas"          # "fijo", "pulgas", "cianobacterias" o "microcystis"
+    # Con Microcystis: microcistina en el agua (µg/L), la media y la del sector peor.
+    toxina: dict | None = None
 
     MAX_LINEAS_CRIATURAS = 6
 
@@ -225,7 +227,15 @@ class Observacion:
         c = self.conducta
         if self.colonia:
             vivas = sum(1 for x in self.colonia if x["viva"])
-            if self.poblacion is not None and self.mundo == "cianobacterias":
+            if self.poblacion is not None and self.mundo == "microcystis":
+                p = self.poblacion
+                criaturas = [
+                    f"Población: {p['vivas']} colonias · {p['efipios']} colonias en el sedimento"
+                    f" · desde tu último despertar se dividieron {p['nacieron']}"
+                    + (f" ({p['de_efipio']} volvieron del sedimento)" if p.get("de_efipio") else "")
+                    + f" y murieron {p['murieron']}"
+                    + (f" ({p['causas']})" if p.get("causas") else "")]
+            elif self.poblacion is not None and self.mundo == "cianobacterias":
                 p = self.poblacion
                 criaturas = [
                     f"Población: {p['vivas']} filamentos ({p.get('fijando', 0)} con heterocistos)"
@@ -253,7 +263,7 @@ class Observacion:
             for x in mostrar:
                 quien = ", ".join(v for v in (x.get("etapa"), x.get("sexo")) if v)
                 criaturas.append(
-                    f"{'Filamento' if self.mundo == 'cianobacterias' else 'Criatura'} {x['numero']} ({quien + ', ' if quien else ''}"
+                    f"{'Colonia' if self.mundo == 'microcystis' else 'Filamento' if self.mundo == 'cianobacterias' else 'Criatura'} {x['numero']} ({quien + ', ' if quien else ''}"
                     f"últimas {_num(x['conducta'].get('ventana_horas', 2), 0)} h): "
                     + (f"{texto_conducta(x['conducta'])} · está en la celda {x['celda']} (sector {x['sector']})"
                        + (f", a {_num(x['prof_mm'], 0)} mm de profundidad" if x.get("prof_mm") is not None else "")
@@ -266,6 +276,10 @@ class Observacion:
                          f"está en la celda {self.celda_criatura} (sector {self.sector_criatura})"
                          + (f", a {_num(self.prof_criatura_mm, 0)} mm de profundidad"
                             if self.prof_criatura_mm is not None else "")]
+        if self.toxina is not None:
+            t = self.toxina
+            amb.append(f"microcistina {t['zona']} ~{_num(t['media'], 1)} µg/L (sector peor ~{_num(t['peor'], 0)} µg/L, "
+                       f"sector {t['sector']})")
         lineas = [
             f"DESPERTAR {self.hora} · motivo: {'; '.join(self.motivos)}",
             "Ambiente: " + " · ".join(amb),
@@ -420,8 +434,19 @@ class Partida:
             colonia=colonia,
             poblacion=poblacion,
             mundo=getattr(sim.cfg, "mundo", "pulgas"),
+            toxina=self._toxina(sim) if sim.es_micro else None,
             prof_criatura_mm=round(float(sim.mundo.prof()[sim.criaturas[primera].celda()]) * 1000, 1),
         )
+
+    def _toxina(self, sim) -> dict:
+        """La microcistina como la mide un kit (±20 %): la media y el sector peor."""
+        m, cfg = sim.mundo, sim.cfg
+        sectores = m.medias_por_sector(m.toxina)
+        sy, sx = np.unravel_index(int(np.argmax(sectores)), sectores.shape)
+        ruido = lambda v: max(0.0, v * (1.0 + float(self.rng_sensores.normal(0, 0.2))))
+        peor = float(sectores.max())
+        zona = "colapso" if peor > cfg.toxina_colapso_ug else "riesgo" if peor > cfg.toxina_riesgo_ug else "seguro"
+        return {"media": ruido(float(m.toxina.mean())), "peor": ruido(peor), "sector": (int(sx), int(sy)), "zona": zona}
 
     def criatura_de_referencia(self) -> int:
         """La primera criatura viva (o la primera, si no queda ninguna)."""

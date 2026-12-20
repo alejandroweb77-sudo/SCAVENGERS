@@ -16,7 +16,7 @@ import numpy as np
 
 from . import perturbaciones as pert
 from .config import TICKS_POR_HORA, TICKS_POR_DIA, Config, completar_config
-from .cianobacteria import Cianobacteria
+from .cianobacteria import Cianobacteria, Microcystis
 from .criatura import MODOS_DORMIDOS, Criatura, Modo, mezclar, mutar
 from .mundo import Mundo
 from .zonas import Nivel
@@ -71,11 +71,17 @@ class Simulacion:
     @property
     def _clase(self) -> type:
         """Qué vive en este mundo: filamentos de cianobacterias o pulgas de agua (o la colonia fija)."""
-        return Cianobacteria if getattr(self.cfg, "mundo", "") == "cianobacterias" else Criatura
+        m = getattr(self.cfg, "mundo", "")
+        return Cianobacteria if m == "cianobacterias" else Microcystis if m == "microcystis" else Criatura
 
     @property
     def es_ciano(self) -> bool:
-        return getattr(self.cfg, "mundo", "") == "cianobacterias"
+        """Cianobacterias (Nodularia o Microcystis): se dividen y guardan células de resistencia."""
+        return getattr(self.cfg, "mundo", "") in ("cianobacterias", "microcystis")
+
+    @property
+    def es_micro(self) -> bool:
+        return getattr(self.cfg, "mundo", "") == "microcystis"
 
     @property
     def criatura(self) -> Criatura:
@@ -300,7 +306,8 @@ class Simulacion:
                 por = ef["n_mg"] / len(ef["genomas"])
                 for g in ef["genomas"]:
                     self._nacer(g, "hembra", ef["x"], ef["y"], ef["generacion"], ef["padres"], por, sexual=True)
-                self._evento("eclosion", "germinó un acineto" if self.es_ciano else "eclosionó un efipio",
+                self._evento("eclosion", "una colonia volvió del sedimento" if self.es_micro
+                             else "germinó un acineto" if self.es_ciano else "eclosionó un efipio",
                              {"x": round(ef["x"], 2), "y": round(ef["y"], 2)})
             else:
                 quedan.append(ef)
@@ -319,6 +326,7 @@ class Simulacion:
             # Un filamento: su nitrógeno es su tamaño; la reserva de carbono no lleva nitrógeno.
             cria.cuerpo = n_mg / cria.n_ref
             cria.energia = energia_ciano if energia_ciano is not None else 0.5
+            cria.toxina_ug = cria.cuerpo * self.cfg.toxina_por_cuerpo_ug if cria.produce_toxina else 0.0
             n_por = None
         else:
             n_por = cria.n_por_energia(self.mundo)
@@ -331,7 +339,7 @@ class Simulacion:
                  "x": round(cx, 2), "y": round(cy, 2), "generacion": generacion,
                  "genoma": {k: round(v, 3) for k, v in genoma.items()}}
         self.nacimientos.append({"tick": self.tick, **datos})
-        tipo = ("acineto" if sexual else "división") if self.es_ciano else \
+        tipo = ("del sedimento" if self.es_micro and sexual else "acineto" if sexual else "división") if self.es_ciano else \
             "efipio" if sexual else ("macho" if sexo == "macho" else "clon")
         self._evento("nacimiento", f"nació la criatura {cria.id} ({tipo}, generación {generacion})", datos)
         return cria
@@ -349,8 +357,9 @@ class Simulacion:
             if c.cuerpo >= cfg.ciano_division * c.genoma["tamano"] and pob["vivas"] < cfg.poblacion_maxima:
                 mitad = c.cuerpo / 2.0
                 c.cuerpo = mitad
-                self._nacer(mutar(c.genoma, rng, cfg.mutacion), "hembra", c.x, c.y, c.generacion + 1, (c.id,),
-                            mitad * c.n_ref, sexual=False, energia_ciano=c.energia)
+                hija = self._nacer(mutar(c.genoma, rng, cfg.mutacion), "hembra", c.x, c.y, c.generacion + 1, (c.id,),
+                                   mitad * c.n_ref, sexual=False, energia_ciano=c.energia)
+                hija.toxina_ug = c.toxina_ug = c.toxina_ug / 2.0     # la toxina se reparte con las células
                 continue
             fila, col = c.celda()
             t = float(m.temp[fila, col])
@@ -362,7 +371,8 @@ class Simulacion:
                 self.efipios.append({"id": self._proximo_efipio - 1, "tick": self.tick, "x": c.x, "y": c.y,
                                      "genomas": [mutar(c.genoma, rng, cfg.mutacion)], "n_mg": parte * c.n_ref,
                                      "padres": (c.id,), "generacion": c.generacion + 1})
-                self._evento("efipio", f"el filamento {c.id} formó un acineto",
+                self._evento("efipio", f"la colonia {c.id} bajó al sedimento" if self.es_micro
+                             else f"el filamento {c.id} formó un acineto",
                              {"madre": c.id, "padre": None, "x": round(c.x, 2), "y": round(c.y, 2)})
 
     def _refundar(self) -> None:
@@ -396,7 +406,7 @@ class Simulacion:
             obs["tick"] = self.tick
             c.conducta.append(obs)
             if estaba_viva and not c.viva:
-                quien = f"{'filamento' if self.es_ciano else 'criatura'} {c.id}, " if varias else ""
+                quien = f"{'colonia' if self.es_micro else 'filamento' if self.es_ciano else 'criatura'} {c.id}, " if varias else ""
                 self.muertes.append({"tick": self.tick, "criatura": i, "id": c.id, "generacion": c.generacion,
                                      "causa": c.causa_muerte, "juvenil": not c.adulta,
                                      "vejez": any(k in (c.causa_muerte or "") for k in ("vejez", "lisis"))})

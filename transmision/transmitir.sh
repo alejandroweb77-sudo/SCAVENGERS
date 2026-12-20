@@ -18,14 +18,15 @@
 #   PRUEBA=prueba.mp4 ./transmision/transmitir.sh
 #
 # Otras variables (opcionales):
-#   URL_VISOR   por defecto http://127.0.0.1:8765/?vivo&transmision
+#   URL_VISOR   por defecto http://127.0.0.1:8765/?vivo&transmision&rotar=15 (con varios mundos, pasa
+#               de uno a otro cada 15 minutos)
 #   RTMP        por defecto rtmp://a.rtmp.youtube.com/live2
 #   FPS         cuadros por segundo (por defecto 30)
 #   VIDEO_KBPS  por defecto 4500 (YouTube recomienda 4500 a 9000 para 1080p30)
 #   NAVEGADOR   ruta de Chromium o Chrome, si no lo encuentra solo
 set -euo pipefail
 
-URL_VISOR="${URL_VISOR:-http://127.0.0.1:8765/?vivo&transmision}"
+URL_VISOR="${URL_VISOR:-http://127.0.0.1:8765/?vivo&transmision&rotar=15}"
 RTMP="${RTMP:-rtmp://a.rtmp.youtube.com/live2}"
 FPS="${FPS:-30}"
 VIDEO_KBPS="${VIDEO_KBPS:-4500}"

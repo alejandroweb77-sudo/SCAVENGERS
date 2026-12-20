@@ -388,6 +388,9 @@ class Emisor:
             **({"het": [bool(getattr(x, "fijando", False)) for x in sim.criaturas],
                 "foto": [_r(getattr(x, "fotosintesis", 0.0) * 1000, 2) for x in sim.criaturas]}
                if getattr(sim, "es_ciano", False) else {}),
+            **({"tox": [_r(float(sim.mundo.toxina.mean()), 2),
+                        _r(float(sim.mundo.medias_por_sector(sim.mundo.toxina).max()), 1)]}
+               if getattr(sim, "es_micro", False) else {}),
             **({"pob": sim.poblacion(), "nac": len(sim.nacimientos), "mue": len(sim.muertes)}
                if sim.cfg.reproduccion else {}),
             "luz": _r(sim.mundo.luz, 2),

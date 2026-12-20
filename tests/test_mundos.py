@@ -14,7 +14,7 @@ from scavengers.simulacion import Simulacion
 
 
 def test_los_tres_mundos_se_eligen_por_nombre():
-    assert set(MUNDOS) == {"fijo", "pulgas", "cianobacterias"}
+    assert set(MUNDOS) == {"fijo", "pulgas", "cianobacterias", "microcystis"}
     assert Config().mundo == "pulgas" and Config().reproduccion
     assert Config(reproduccion=False).mundo == "fijo"
     assert not config_de_mundo("fijo").reproduccion
@@ -80,3 +80,49 @@ def test_el_servidor_ofrece_un_menu_de_mundos(tmp_path):
         assert b"fijo" in urllib.request.urlopen(base + "/partida.jsonl").read()
     finally:
         srv.shutdown()
+
+
+@pytest.fixture(scope="module")
+def bahia():
+    sim = Simulacion(0, config_de_mundo("microcystis", perturbaciones=False))
+    inicio = sim.nitrogeno_total_mg()
+    sim.correr_dias(9.5)      # termina al mediodía, cuando flotan
+    return sim, inicio
+
+
+def test_la_bahia_es_baja_en_la_orilla_y_honda_en_la_boca(bahia):
+    sim, _ = bahia
+    p = sim.mundo.prof() * 1000
+    assert p[0, 12:20].mean() > 30            # la boca, abierta al borde de arriba
+    assert p[-1, :].mean() < 10                # la cabecera: playa
+    assert p[:, 0].mean() < p[:, 16].mean()    # las costas laterales, más bajas que el medio
+    assert p.mean() == pytest.approx(20, abs=0.5)
+
+
+def test_microcystis_no_fija_nitrogeno_y_su_toxina_se_junta_en_la_orilla(bahia):
+    sim, inicio = bahia
+    from scavengers.cianobacteria import Microcystis
+    assert isinstance(sim.criaturas[0], Microcystis)
+    assert sim.mundo.balance["n_entra_mg"] == 0          # sin heterocistos: nada entra del aire
+    assert sim.nitrogeno_total_mg() == pytest.approx(inicio, rel=1e-9)
+    assert len(sim.nacimientos) >= 4
+    tox, p = sim.mundo.toxina, sim.mundo.prof()
+    assert tox.max() > 1.0
+    assert tox[p < 0.012].mean() > tox[p > 0.03].mean()  # más toxina en el agua baja
+    vivas = [c for c in sim.criaturas if c.viva]
+    assert sum(float(p[c.celda()]) for c in vivas) / len(vivas) < float(p.mean())   # flotan hacia la orilla
+
+
+def test_la_toxina_cuenta_en_el_puntaje_y_el_agente_la_ve():
+    from scavengers.puntaje import Contador
+    sim = Simulacion(0, config_de_mundo("microcystis", perturbaciones=False))
+    cont = Contador(sim)
+    sim.paso(); cont.registrar(sim)
+    assert cont.ticks_riesgo == 0
+    sim.mundo.toxina[:8, :8] = 50.0
+    sim.paso(); cont.registrar(sim)
+    assert cont.ticks_riesgo == 1
+    p = Partida(0, Nunca(), dias=1, config=config_de_mundo("microcystis"))
+    p.sim.mundo.toxina[:8, :8] = 50.0
+    texto = p.observar(["prueba"]).texto()
+    assert "microcistina riesgo" in texto and "colonias" in texto
