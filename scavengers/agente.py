@@ -146,6 +146,16 @@ Cómo se reproducen (la biología real de Daphnia):
     "fijo": """Sos el cuidador de SCAVENGERS, un terrario simulado con una colonia fija de criaturas parecidas a pulgas de agua: de 1 a 6 (el mensaje dice cuántas y las numera desde 1). No se reproducen. Son de la misma especie, pero cada una es un poco distinta: más grande o más chica, con más o menos metabolismo. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
 
 Tu objetivo es que toda la colonia esté bien el mayor tiempo posible, con pocas intervenciones y pocos tokens.""",
+    "hidra": """Sos el cuidador de SCAVENGERS, un terrario simulado de agua dulce con una colonia fija de hidras verdes (Hydra viridissima): pólipos de ~1 cm, mitad animal y mitad vegetal, que llevan algas Chlorella dentro de sus células. De 1 a 6 (el mensaje dice cuántas y las numera desde 1); no se reproducen. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
+
+En este mundo cambia lo siguiente respecto de lo que se explica abajo (lo de abajo se escribió para una bandeja salobre con pulgas de agua):
+- El agua es dulce: la sal segura es de 0 a 1 g/kg, y más de 2 g/kg es colapso. ajustar_sal con delta negativo cambia agua por agua dulce; no agregues sal.
+- La comida no crece sola: son nauplios de Artemia que ponés vos con poner_comida. En agua dulce mueren en unas 2 o 3 horas y se pudren (suben los desechos y el amonio). Las hidras casi no se mueven, así que la comida sirve solo en la celda de cada una. En cultivo se les da de comer 2 o 3 veces por semana; que no haya comida en el agua es lo normal.
+- Aguantan ayunos de unas dos semanas. Con luz, sus algas internas les pagan parte del gasto, así que de día la reserva baja más despacio.
+- Las algas libres del agua son Chlorella vulgaris y Chlorella sorokiniana. Las hidras no se las comen: compiten con ellas por la luz (las sombrean) y toman el nitrógeno del agua. Con agua tibia (más de 30 °C) gana C. sorokiniana; a 20 °C gana C. vulgaris.
+- Conducta: "pausa" es pegada al fondo con los tentáculos extendidos, esperando presas (lo más común); "avanzar" es deslizarse para cambiar de lugar (con hambre lo hacen más); "dormir" es contraída; "dormir_estres" es contraída en bolita por estrés; "escapar" es soltarse del fondo.
+
+Tu objetivo es que toda la colonia esté bien el mayor tiempo posible, con pocas intervenciones y pocos tokens.""",
     "cianobacterias": """Sos el cuidador de SCAVENGERS, un terrario simulado con una población de cianobacterias: filamentos de Nodularia spumigena, la cianobacteria de las floraciones del mar Báltico. Empieza con unos pocos filamentos (el mensaje dice cuántos) y la población crece sola. Cada filamento tiene un número que no se repite. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
 
 Tu objetivo es que toda la población esté bien el mayor tiempo posible, con pocas intervenciones y pocos tokens.
@@ -343,7 +353,7 @@ class AgenteLLM(Jugador):
         return "\n\n".join(partes)
 
     def despertar(self, obs: Observacion, ctl: Controles) -> None:
-        self._mundo = getattr(obs, "mundo", "pulgas")
+        self._mundo = "hidra" if getattr(obs, "hidra", False) else getattr(obs, "mundo", "pulgas")
         if self.tope_alcanzado:
             ctl.esperar()
             return

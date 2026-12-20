@@ -236,6 +236,24 @@ class Config:
     toxina_riesgo_ug: float = 24.0   # guía de la OMS para bañarse (2020)
     toxina_colapso_ug: float = 100.0
 
+    # --- Hidra verde (Hydra viridissima) y Chlorella, en agua dulce -------------------
+    # El mundo de la colonia fija: pólipos de agua dulce de ~1 cm, carnívoros, pegados al
+    # fondo por el disco basal; se mueven despacio (se deslizan o dan volteretas). Llevan
+    # algas Chlorella dentro de sus células (simbionte de la cepa A99, cercana a C. variabilis)
+    # que con luz les pasan maltosa; a cambio, el alga depende del nitrógeno de la hidra
+    # (glutamina): afuera no crece (Hamada y otros 2018, eLife). Comen nauplios de Artemia, que
+    # en agua dulce mueren a las 2–3 horas (FAO 1996, Manual on the production of live food).
+    # Solo se usa con config_de_mundo("fijo"): Config(reproduccion=False) sigue siendo la colonia
+    # fija de pulgas de antes.
+    hidra: bool = False
+    hidra_velocidad: float = 0.004   # celdas por tick: unos 2 mm por hora, casi quieta
+    # Gasta mucho menos que una pulga de agua: aguanta ayunos de 10 a 20 días; algunas se deshacen
+    # después de los 15 (Bossert y Slobodkin, informe NASA N83-31281). Con 0,15 del gasto de una
+    # pulga, la reserva le dura unas dos semanas a oscuras.
+    hidra_metabolismo: float = 0.15
+    hidra_foto: float = 0.5          # parte del gasto en reposo que pagan las algas con luz plena (supuesto)
+    presa_vida_h: float = 2.5        # vida media de los nauplios de Artemia en agua dulce
+
     # --- Colonia -------------------------------------------------------------------------
     mundo: str = "pulgas"            # "fijo" (sin reproducción), "pulgas" (Daphnia), "cianobacterias" o "microcystis"
     num_criaturas: int = 4           # de 1 a 6, misma especie, cada una con su estado oculto
@@ -262,7 +280,7 @@ class Config:
 
 # Los tres mundos que se pueden elegir, con su nombre en pantalla.
 MUNDOS = {
-    "fijo": "colonia fija",
+    "fijo": "hidra verde y Chlorella",
     "pulgas": "pulgas de agua",
     "cianobacterias": "cianobacterias",
     "microcystis": "Microcystis en la bahía",
@@ -270,15 +288,37 @@ MUNDOS = {
 
 # Nombre científico de lo que vive en cada mundo (el título del visor).
 ESPECIES = {
-    "fijo": "Daphnia magna",
+    "fijo": "Hydra viridissima · Chlorella vulgaris · C. sorokiniana",
     "pulgas": "Daphnia magna",
     "cianobacterias": "Nodularia spumigena",
     "microcystis": "Microcystis aeruginosa",
 }
 
 
+# Algas libres del mundo de la hidra: dos especies de Chlorella, con su modelo de temperaturas
+# cardinales (Rosso 1993) y los valores de la recopilación de Rossi y otros (2023, tabla 3):
+# temperatura mínima, óptima y máxima (°C), y el crecimiento máximo por día (1,7–2 para las dos).
+CHLORELLAS = (
+    {"clave": "vulgaris", "nombre": "Chlorella vulgaris", "tmin": 2.2, "topt": 28.9, "tmax": 42.8, "mu_dia": 1.8},
+    {"clave": "sorokiniana", "nombre": "Chlorella sorokiniana", "tmin": 12.5, "topt": 36.6, "tmax": 44.4, "mu_dia": 1.8},
+)
+
+# Lo que cambia en el mundo de la hidra: agua dulce, presas en vez de algas como comida.
+_HIDRA = {
+    "hidra": True,
+    "sal_agua_nueva": 0.2,           # agua dulce (agua de canilla sin cloro o de estanque)
+    "sal_escala": 5.0,               # una hidra de agua dulce sufre con poca sal: ~1,5 g/kg ya es extremo
+    "sal_isosmotica": 0.2,
+    # Sin presas en el agua es lo normal (se alimenta 2 o 3 veces por semana); de más, se pudren.
+    "zona_comida": Zona((-1.0, 0.5), (-1.0, 1.01)),
+    "zona_sal": Zona((0.0, 1.0), (-1.0, 2.0)),
+}
+
+
 def config_de_mundo(mundo: str, **kw) -> "Config":
-    """La configuración de uno de los tres mundos."""
+    """La configuración de uno de los cuatro mundos."""
+    if mundo == "fijo":
+        kw = {**_HIDRA, **kw}
     return Config(mundo=mundo, reproduccion=mundo != "fijo", **kw)
 
 

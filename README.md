@@ -4,7 +4,8 @@ Un terrario simulado, pensado como banco de pruebas para agentes de IA: una band
 con química y física reales (calor, luz, oxígeno, ciclo del nitrógeno, pH) y un fondo con lomas y
 cuencas, donde vive una colonia. Hay cuatro mundos para elegir (`--mundo`):
 
-- **colonia fija** (`fijo`): cuatro criaturas que no se reproducen;
+- **colonia fija: hidra verde y Chlorella** (`fijo`): cuatro hidras verdes (*Hydra viridissima*),
+  mitad animal y mitad vegetal, que no se reproducen, en agua dulce con dos especies de *Chlorella*;
 - **pulgas de agua** (`pulgas`, el de siempre): *Daphnia magna* que se clonan, ponen huevos de
   resistencia, heredan genes y envejecen;
 - **cianobacterias** (`cianobacterias`): filamentos de *Nodularia spumigena* que hacen fotosíntesis,
@@ -446,10 +447,47 @@ Sin reproducción (`Config(reproduccion=False)`) el puntaje es el de antes.
 
 | mundo | qué vive | cómo se renueva |
 |---|---|---|
-| `fijo` (colonia fija) | 4 criaturas parecidas a pulgas de agua | no se reproducen; en el mundo perpetuo, una que muere reaparece a las 24 h |
+| `fijo` (hidra verde y Chlorella) | 4 hidras verdes (*Hydra viridissima*), en agua dulce con *Chlorella vulgaris* y *C. sorokiniana* | no se reproducen; en el mundo perpetuo, una que muere reaparece a las 24 h |
 | `pulgas` (pulgas de agua, por defecto) | *Daphnia magna* | clones, machos y efipios, genes y vejez (ver arriba) |
 | `cianobacterias` | filamentos de *Nodularia spumigena* | se dividen al duplicar su tamaño; acinetos de resistencia |
 | `microcystis` (Microcystis en la bahía) | colonias de *Microcystis aeruginosa* | se dividen al duplicar su tamaño; pasan el frío en el sedimento |
+
+### La hidra verde y las Chlorella (colonia fija)
+
+La colonia fija es de hidras verdes (*Hydra viridissima*, `scavengers/hidra.py`): pólipos de agua dulce
+de ~1 cm, carnívoros, pegados al fondo por el disco basal, que llevan algas *Chlorella* dentro de sus
+células. Son mitad animal y mitad vegetal: cazan con los tentáculos y sus algas les pasan azúcar
+(maltosa) con la luz. Solo con `config_de_mundo("fijo")` (lo que usan `--mundo fijo`, `evaluar` y
+`perpetuo`); `Config(reproduccion=False)` sigue siendo la colonia fija de pulgas de antes.
+
+| Qué | Valor | Fuente |
+|---|---|---|
+| Agua | dulce: sal segura 0 a 1 g/kg, más de 2 es colapso | *H. viridissima* vive en agua dulce quieta; en laboratorio, agua desionizada (0 PSU) |
+| Comida | nauplios de Artemia que pone el cuidador; en agua dulce mueren con vida media de 2,5 h y se pudren | mueren a las 2–3 h en agua dulce (FAO 1996, *Manual on the production and use of live food*); en cultivo se les da 2 o 3 veces por semana (Hamada y otros 2018) |
+| Ayuno | 0,15 del gasto de una pulga: la reserva dura unas 2 semanas a oscuras | ayunos de 10 a 20 días, con algunas que se deshacen después de los 15 (Bossert y Slobodkin, NASA N83-31281) |
+| Simbionte | con luz plena, sus algas pagan la mitad de su gasto (no suelta amonio ni gasta oxígeno por esa parte) | la *Chlorella* A99 le pasa maltosa y depende del nitrógeno de la hidra; las hidras con algas crecen más rápido (Hamada y otros 2018, eLife 7:e35122). La mitad es un **supuesto**: no encontré un número medido |
+| Movimiento | unos 2 mm por hora; casi siempre fija, con hambre se cambia de lugar más seguido | se desliza o da volteretas (*Hydra viridissima*, Wikipedia) |
+
+Las algas libres del agua son dos *Chlorella* reales que compiten por la luz y el nitrógeno, cada
+una con su curva de temperaturas cardinales (modelo de Rosso y otros 1993, `quimica.ctmi`), con los
+valores de la recopilación de Rossi y otros (2023, tabla 3) y crecimiento máximo de 1,7–2 por día:
+
+| Especie | mínima | óptima | máxima |
+|---|---|---|---|
+| *Chlorella vulgaris* | 2,2 °C | 28,9 °C | 42,8 °C |
+| *Chlorella sorokiniana* | 12,5 °C | 36,6 °C | 44,4 °C |
+
+A 20 °C *C. vulgaris* crece 4 veces más rápido y le gana; con el agua tibia (más de unos 33 °C) gana
+*C. sorokiniana*, que es termotolerante. Las hidras no se las comen: las Chlorella libres le quitan
+luz a sus algas y toman el nitrógeno del agua. Las plagas matan Chlorella, no presas. El simbionte de
+adentro es una tercera *Chlorella* (la cepa A99, cercana a *C. variabilis*), que fuera de la hidra no
+crece.
+
+En el visor, cada hidra es un tubo verde con su corona de seis tentáculos que se mecen; dormida se
+contrae, estresada queda en bolita y de día suelta burbujitas de oxígeno. Las dos Chlorella son
+capas de partículas propias (verde pasto y verde limón). El termostato les da nauplios junto a cada
+una cada dos días; sin comida se mueren de hambre en unas dos semanas, y sobreactuar llena el agua de
+presas muertas.
 
 ### Las cianobacterias (Nodularia spumigena)
 
@@ -678,7 +716,7 @@ Los cuatro mundos, con `python -m scavengers.evaluar --semillas 10 --mundo todos
 
 | mundo | nunca | termostato | sobreactuar | el termostato gana |
 |---|---|---|---|---|
-| colonia fija | −0,808 (3 de 40 vivas) | −0,129 (36 de 40 vivas) | −1,014 (0 de 40) | 10/10 |
+| hidra verde y Chlorella (colonia fija) | −0,929 (0 de 40 vivas: hambre) | −0,075 (40 de 40 vivas) | −1,196 (0 de 40) | 10/10 |
 | pulgas de agua | −1,436 (población media 2,6) | −0,230 (16,9) | −2,052 (4,5) | 10/10 |
 | cianobacterias | −0,183 (22,6) | −0,152 (22,6) | −0,866 (21,3; 43 muertes antes de tiempo) | 9/10 |
 | Microcystis en la bahía | −0,696 (18,0) | −0,276 (17,4) | −1,845 (22,0; 118 muertes antes de tiempo) | 10/10 |

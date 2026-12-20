@@ -126,3 +126,63 @@ def test_la_toxina_cuenta_en_el_puntaje_y_el_agente_la_ve():
     p.sim.mundo.toxina[:8, :8] = 50.0
     texto = p.observar(["prueba"]).texto()
     assert "microcistina riesgo" in texto and "colonias" in texto
+
+
+# ---------------------------------------------------------------- la hidra verde y las Chlorella
+def test_hidra_verde_en_agua_dulce_con_chlorella():
+    from scavengers.config import CHLORELLAS, config_de_mundo
+    from scavengers.hidra import Hidra
+    from scavengers.simulacion import Simulacion
+    from scavengers import quimica as q
+
+    cfg = config_de_mundo("fijo", perturbaciones=False)
+    assert cfg.hidra and not cfg.reproduccion
+    sim = Simulacion(3, cfg)
+    assert all(isinstance(c, Hidra) for c in sim.criaturas)
+    m = sim.mundo
+    assert m.sal.max() <= 1.0                      # agua dulce
+    assert m.comida.sum() == 0                      # sin presas hasta que el cuidador las pone
+    assert m.chlorella.shape[0] == len(CHLORELLAS) == 2 and m.chlorella.sum() > 0
+    n0 = sim.nitrogeno_total_mg()
+    for _ in range(2 * 1440):
+        sim.paso()
+    # El nitrógeno se conserva con las dos Chlorella, las presas y las hidras.
+    assert abs(sim.nitrogeno_total_mg() - n0 - m.balance["n_entra_mg"] + m.balance["n_sale_mg"]) < 1e-6 * n0
+    # A unos 20 °C gana Chlorella vulgaris (óptimo 28,9 °C) sobre C. sorokiniana (36,6 °C).
+    assert q.ctmi(20.0, 2.2, 28.9, 42.8) > 3 * q.ctmi(20.0, 12.5, 36.6, 44.4)
+    assert m.chlorella[0].sum() > m.chlorella[1].sum()
+    # Casi quietas, y vivas sin comer dos días.
+    assert all(c.viva for c in sim.criaturas)
+    assert all(c.modo.value in ("pausa", "dormir", "dormir_estres", "avanzar", "girar", "escapar") for c in sim.criaturas)
+
+
+def test_hidra_las_algas_pagan_parte_del_gasto_con_luz():
+    from scavengers.config import config_de_mundo
+    from scavengers.simulacion import Simulacion
+
+    sim = Simulacion(5, config_de_mundo("fijo", perturbaciones=False))
+    h = sim.criaturas[0]
+    sim.mundo.luz = 1.0
+    assert h._ayuda_fotosintesis(sim.mundo, *h.celda(), 1.0) > 0.1
+    sim.mundo.luz = 0.0
+    assert h._ayuda_fotosintesis(sim.mundo, *h.celda(), 1.0) == 0.0
+
+
+def test_presas_mueren_en_agua_dulce_y_se_pudren():
+    from scavengers.config import config_de_mundo
+    from scavengers.simulacion import Simulacion
+
+    sim = Simulacion(2, config_de_mundo("fijo", perturbaciones=False))
+    m = sim.mundo
+    m.comida[10, 10] = 0.5
+    antes = m.desechos[10, 10]
+    for _ in range(5 * 60):        # 5 horas
+        sim.paso()
+    assert m.comida[10, 10] < 0.5 * 0.5 * 1.2     # vida media de 2,5 h (con lo que comen y se difunde)
+    assert m.desechos.sum() > 0
+
+
+def test_titulo_y_emisor_de_la_hidra():
+    from scavengers.config import ESPECIES, MUNDOS
+    assert "Hydra viridissima" in ESPECIES["fijo"] and "Chlorella" in ESPECIES["fijo"]
+    assert "hidra" in MUNDOS["fijo"]

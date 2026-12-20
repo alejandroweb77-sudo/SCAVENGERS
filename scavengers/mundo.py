@@ -31,7 +31,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import quimica as q
-from .config import TICKS_POR_HORA, TICKS_POR_DIA, Config
+from .config import CHLORELLAS, TICKS_POR_HORA, TICKS_POR_DIA, Config
 from .zonas import Nivel, SeguidorZona
 
 MODOS_LUZ = ("normal", "encendida", "apagada")
@@ -136,6 +136,12 @@ class Mundo:
         self.fertilidad = ruido_suave(rng, n)
         capacidad = self.capacidad()
         self.comida = capacidad * (0.3 + 0.4 * rng.random((n, n)))
+        # Mundo de la hidra: la comida son presas (nauplios de Artemia) que pone el cuidador, y las
+        # algas libres son Chlorella de dos especies que crecen solas y compiten por luz y nitrógeno.
+        self.chlorella = np.zeros((len(CHLORELLAS), n, n))
+        if getattr(c, "hidra", False):
+            self.chlorella[:] = self.comida / len(CHLORELLAS)
+            self.comida = np.zeros((n, n))
         self.sal = c.zona_sal.seguro[0] + (c.zona_sal.seguro[1] - c.zona_sal.seguro[0]) * ruido_suave(rng, n)
         self.desechos = np.full((n, n), c.desechos_inicial)
         self.toxina = np.zeros((n, n))          # microcistina disuelta (µg/L), de Microcystis
@@ -199,7 +205,24 @@ class Mundo:
         if "relieve" not in estado:
             estado["relieve"] = np.zeros((n, n))
         estado.setdefault("toxina", np.zeros((n, n)))
+        estado.setdefault("chlorella", np.zeros((len(CHLORELLAS), n, n)))
         self.__dict__.update(estado)
+
+    @property
+    def es_hidra(self) -> bool:
+        return bool(getattr(self.cfg, "hidra", False))
+
+    @property
+    def chlorella_vulgaris(self) -> np.ndarray:
+        return self.chlorella[0]
+
+    @property
+    def chlorella_sorokiniana(self) -> np.ndarray:
+        return self.chlorella[1]
+
+    def algas_libres(self) -> list[np.ndarray]:
+        """Las algas que crecen solas: la comida de las pulgas, o las Chlorella con la hidra."""
+        return list(self.chlorella) if self.es_hidra else [self.comida]
 
     def litros_celda(self) -> np.ndarray:
         """Litros de agua en cada celda (cambia con el relieve y el nivel)."""
@@ -252,9 +275,13 @@ class Mundo:
     }
     # Con Microcystis, además la microcistina (la guía de la OMS para bañarse es 24 µg/L).
     CAPA_TOXINA = {"toxina": ("toxina", 0.0, 50.0, "µg/L")}
+    # Con la hidra, las dos Chlorella libres, cada una por su lado.
+    CAPAS_CHLORELLA = {"chlorella_vulgaris": ("chlorella_vulgaris", 0.0, 1.0, ""),
+                       "chlorella_sorokiniana": ("chlorella_sorokiniana", 0.0, 1.0, "")}
 
     def _capas(self) -> dict:
-        return {**self.CAPAS_VISOR, **(self.CAPA_TOXINA if getattr(self.cfg, "mundo", "") == "microcystis" else {})}
+        return {**self.CAPAS_VISOR, **(self.CAPA_TOXINA if getattr(self.cfg, "mundo", "") == "microcystis" else {}),
+                **(self.CAPAS_CHLORELLA if self.es_hidra else {})}
 
     def capas_visor(self) -> dict[str, np.ndarray]:
         return {nombre: getattr(self, attr) for nombre, (attr, *_rest) in self._capas().items()}
@@ -270,7 +297,7 @@ class Mundo:
     def nitrogeno_total_mg(self) -> float:
         """Todo el nitrógeno del agua y las algas, en mg (sin la criatura)."""
         disuelto = ((self.desechos + self.amonio + self.nitrito + self.nitrato) * self.litros_celda()).sum()
-        algas = self.comida.sum() * self.cfg.n_algas_por_cobertura * self.litros_celda_ref()
+        algas = (self.comida.sum() + self.chlorella.sum()) * self.cfg.n_algas_por_cobertura * self.litros_celda_ref()
         fondo = (self.rastro + self.sedimento + self.planta).sum() * self.litros_celda_ref()
         return float(disuelto + algas + fondo)
 
@@ -338,58 +365,25 @@ class Mundo:
         n_a = c.n_algas_por_cobertura * self.litros_celda_ref() / self.litros_celda()
         f_t = q.arrhenius(self.temp, c.ea_bacterias_ev)
         f_o2 = self.oxigeno / (c.ks_o2_mg + self.oxigeno)
-        a = self.comida
         cap = self.capacidad()
-
-        # --- Crecimiento de algas: luz, temperatura, nitrógeno y espacio ----
-        din = self.amonio + self.nitrato
         f_t_alg = q.arrhenius(self.temp, c.ea_algas_ev)
         sombra = 1.0 - c.planta_sombra * np.minimum(1.0, self.planta / c.planta_maximo)
         self._luz_fondo = self.luz_fondo()
-        mu = (c.comida_crecimiento / SEGUNDOS_POR_TICK * self.luz * self._luz_fondo * sombra * f_t_alg
-              * din / (c.comida_ks_n + din) * np.maximum(0.0, 1.0 - a / cap))
-        crece = np.minimum(mu * a * dt, 0.9 * din / n_a)          # cobertura nueva
-        n_toma = crece * n_a                                     # mg N/L tomados del agua
-        peso_nh4 = c.comida_preferencia_amonio * self.amonio
-        de_nh4 = np.minimum(n_toma * peso_nh4 / (peso_nh4 + self.nitrato + 1e-12), self.amonio)
-        de_no3 = n_toma - de_nh4
-        self.amonio -= de_nh4
-        self.nitrato -= de_no3
-        mmol_nh4, mmol_no3 = de_nh4 / q.MASA_N, de_no3 / q.MASA_N
-        mmol_c = (mmol_nh4 + mmol_no3) * q.CN_REDFIELD
-        self.dic -= mmol_c
-        # Fotosíntesis: 1 O2 por C; con nitrato 2 O2 más por N (138 O2 / 106 C, Redfield).
-        self.oxigeno += (mmol_c + 2.0 * mmol_no3) * q.MASA_O2
-        self.alcalinidad += mmol_no3 - mmol_nh4                  # Wolf-Gladrow y otros 2007
-
-        # --- Respiración de algas (día y noche): biomasa → CO2 + NH4⁺ ---------
-        resp = np.minimum(c.comida_respiracion_dia / DIA_S * f_t * f_o2 * a * dt, a)
-        a -= resp
-        mmol_n = resp * n_a / q.MASA_N
-        self.amonio += resp * n_a
-        self.dic += mmol_n * q.CN_REDFIELD
-        self.oxigeno -= mmol_n * q.CN_REDFIELD * q.MASA_O2
-        self.alcalinidad += mmol_n
-
-        # --- Muerte: recambio, calor y hacinamiento → desechos ----------------
-        tasa = (c.comida_mortalidad_dia / DIA_S
-                + c.comida_hacinamiento_dia / DIA_S * np.maximum(0.0, a / cap - 1.0)
-                + c.comida_muerte_calor / SEGUNDOS_POR_TICK * np.maximum(0.0, self.temp - 25.0))
-        muerta = a * np.minimum(1.0, tasa * dt)
-        a += crece - muerta
-        self.desechos += muerta * n_a
-        # Rebrote desde los bordes si casi no queda (esporas): toma nitrógeno del agua.
-        if self.luz > 0:
-            borde = np.zeros_like(a, dtype=bool)
-            borde[0, :] = borde[-1, :] = borde[:, 0] = borde[:, -1] = True
-            brote = np.where(borde & (a < 0.05), c.comida_brote_bordes * dt / SEGUNDOS_POR_TICK, 0.0)
-            brote = np.minimum(brote, 0.9 * self.nitrato / n_a)
-            a += brote
-            self.nitrato -= brote * n_a
-            self.dic -= brote * n_a / q.MASA_N * q.CN_REDFIELD
-            self.oxigeno += brote * n_a / q.MASA_N * (q.CN_REDFIELD + 2.0) * q.MASA_O2
-            self.alcalinidad += brote * n_a / q.MASA_N
-        self.comida = np.clip(a, 0.0, 1.0)
+        if self.es_hidra:
+            # Las presas no crecen: en agua dulce los nauplios mueren en unas horas y se pudren.
+            muertas = self.comida * (1.0 - np.exp(-np.log(2.0) * dt / (c.presa_vida_h * 3600.0)))
+            self.comida = self.comida - muertas
+            self.desechos += muertas * n_a
+            # Las dos Chlorella comparten el espacio (la capacidad) y el nitrógeno; cada una
+            # crece según su curva de temperaturas cardinales.
+            for i, esp in enumerate(CHLORELLAS):
+                mu_max = esp["mu_dia"] / DIA_S * q.ctmi(self.temp, esp["tmin"], esp["topt"], esp["tmax"])
+                total = self.chlorella.sum(axis=0)
+                self.chlorella[i] = self._algas(self.chlorella[i], total, mu_max, cap, sombra, n_a, f_t, f_o2,
+                                                dt, muerte_calor=False, brote=0.5 / len(CHLORELLAS))
+        else:
+            self.comida = self._algas(self.comida, None, c.comida_crecimiento / SEGUNDOS_POR_TICK * f_t_alg,
+                                      cap, sombra, n_a, f_t, f_o2, dt)
 
         # --- Amonificación: desechos → NH4⁺, gasta O2 (Redfield) --------------
         am = np.minimum(c.amonificacion_dia / DIA_S * f_t * f_o2 * self.desechos * dt, self.desechos)
@@ -414,6 +408,63 @@ class Mundo:
         self.oxigeno -= (1.5 * n1 + 0.5 * n2) / q.MASA_N * q.MASA_O2
         self.alcalinidad -= 2.0 * n1 / q.MASA_N
         np.maximum(self.oxigeno, 0.0, out=self.oxigeno)
+
+    def _algas(self, a, total, mu_max, cap, sombra, n_a, f_t, f_o2, dt, muerte_calor=True, brote=1.0):
+        """Algas de una especie: crecen con luz, temperatura, nitrógeno y espacio (``total`` es
+        lo que ocupan todas; ``None`` si es la única), respiran, mueren y rebrotan de los bordes.
+        Estequiometría de Redfield (C:N = 106:16). Devuelve la nueva cobertura."""
+        c = self.cfg
+        a = a.copy()
+        sola = total is None
+        if sola:
+            total = a.copy()
+        # --- Crecimiento: luz, temperatura, nitrógeno y espacio ----
+        din = self.amonio + self.nitrato
+        mu = (mu_max * self.luz * self._luz_fondo * sombra
+              * din / (c.comida_ks_n + din) * np.maximum(0.0, 1.0 - total / cap))
+        crece = np.minimum(mu * a * dt, 0.9 * din / n_a)          # cobertura nueva
+        n_toma = crece * n_a                                     # mg N/L tomados del agua
+        peso_nh4 = c.comida_preferencia_amonio * self.amonio
+        de_nh4 = np.minimum(n_toma * peso_nh4 / (peso_nh4 + self.nitrato + 1e-12), self.amonio)
+        de_no3 = n_toma - de_nh4
+        self.amonio -= de_nh4
+        self.nitrato -= de_no3
+        mmol_nh4, mmol_no3 = de_nh4 / q.MASA_N, de_no3 / q.MASA_N
+        mmol_c = (mmol_nh4 + mmol_no3) * q.CN_REDFIELD
+        self.dic -= mmol_c
+        # Fotosíntesis: 1 O2 por C; con nitrato 2 O2 más por N (138 O2 / 106 C, Redfield).
+        self.oxigeno += (mmol_c + 2.0 * mmol_no3) * q.MASA_O2
+        self.alcalinidad += mmol_no3 - mmol_nh4                  # Wolf-Gladrow y otros 2007
+
+        # --- Respiración (día y noche): biomasa → CO2 + NH4⁺ ---------
+        resp = np.minimum(c.comida_respiracion_dia / DIA_S * f_t * f_o2 * a * dt, a)
+        a -= resp
+        mmol_n = resp * n_a / q.MASA_N
+        self.amonio += resp * n_a
+        self.dic += mmol_n * q.CN_REDFIELD
+        self.oxigeno -= mmol_n * q.CN_REDFIELD * q.MASA_O2
+        self.alcalinidad += mmol_n
+
+        # --- Muerte: recambio, calor y hacinamiento → desechos ----------------
+        tasa = (c.comida_mortalidad_dia / DIA_S
+                + c.comida_hacinamiento_dia / DIA_S * np.maximum(0.0, (a if sola else total) / cap - 1.0))
+        if muerte_calor:
+            tasa = tasa + c.comida_muerte_calor / SEGUNDOS_POR_TICK * np.maximum(0.0, self.temp - 25.0)
+        muerta = a * np.minimum(1.0, tasa * dt)
+        a += crece - muerta
+        self.desechos += muerta * n_a
+        # Rebrote desde los bordes si casi no queda (esporas): toma nitrógeno del agua.
+        if self.luz > 0:
+            borde = np.zeros_like(a, dtype=bool)
+            borde[0, :] = borde[-1, :] = borde[:, 0] = borde[:, -1] = True
+            rb = np.where(borde & (a < 0.05 * brote), brote * c.comida_brote_bordes * dt / SEGUNDOS_POR_TICK, 0.0)
+            rb = np.minimum(rb, 0.9 * self.nitrato / n_a)
+            a += rb
+            self.nitrato -= rb * n_a
+            self.dic -= rb * n_a / q.MASA_N * q.CN_REDFIELD
+            self.oxigeno += rb * n_a / q.MASA_N * (q.CN_REDFIELD + 2.0) * q.MASA_O2
+            self.alcalinidad += rb * n_a / q.MASA_N
+        return np.clip(a, 0.0, 1.0)
 
     def _fondo(self, dt: float, f_t, f_o2, f_t_alg) -> None:
         """El rastro de la criatura se pudre en el sedimento y de ahí crecen plantas.
@@ -511,6 +562,9 @@ class Mundo:
         for nombre, campo in zip((*DISUELTOS, "desechos"), pila):
             setattr(self, nombre, np.maximum(campo, 0.0))
         self.comida = np.clip(d(self.comida, c.difusion_algas, dt), 0.0, 1.0)
+        for i in range(len(self.chlorella)):
+            if self.chlorella[i].any():
+                self.chlorella[i] = np.clip(d(self.chlorella[i], c.difusion_algas, dt), 0.0, 1.0)
         self.sedimento = np.maximum(d(self.sedimento, c.difusion_sedimento, dt), 0.0)
         self.planta = np.maximum(d(self.planta, c.difusion_planta, dt), 0.0)
 

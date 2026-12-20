@@ -31,6 +31,10 @@
     avanzar: "se desliza", girar: "gira", escapar: "se repliega", pausa: "flota al sol",
     dormir: "reposa", dormir_estres: "enrollada por estrés", muerta: "sin filamento",
   };
+  const NOMBRE_MODO_HIDRA = {
+    avanzar: "se desliza", girar: "se reorienta", escapar: "se suelta", pausa: "fija al fondo",
+    dormir: "contraída", dormir_estres: "en bolita por estrés", muerta: "sin hidra",
+  };
   const NOMBRE_ACCION = {
     poner_comida: "comida", ajustar_sal: "sal", ajustar_temperatura: "temperatura",
     luz: "luz", limpiar: "limpieza", tocar_suave: "toque",
@@ -257,7 +261,8 @@
     const ficha = partida.ficha ? partida.ficha(id) : null;
     const micro = partida.inicio.mundo === "microcystis";
     const ciano = micro || partida.inicio.mundo === "cianobacterias";
-    titulo(ctx, colonia ? `${micro ? "colonia" : ciano ? "filamento" : "criatura"} ${id}` + (est && est.pob ? "" : ` de ${total}`) : "la criatura", x, 70);
+    const hidra = !!partida.inicio.hidra;
+    titulo(ctx, colonia ? `${micro ? "colonia" : ciano ? "filamento" : hidra ? "hidra" : "criatura"} ${id}` + (est && est.pob ? "" : ` de ${total}`) : "la criatura", x, 70);
     texto(ctx, colonia ? "el agente no lo ve" : "lo que siente · el agente no lo ve", x + ancho, 70, { tam: 12, color: C.muy, alinear: "right" });
     if (!est) return;
     const viva = colonia ? est.vivas[k] !== false : est.viva !== false;
@@ -267,7 +272,8 @@
     const colorDe = (m, idj, j) => (SCV.colorCriatura ? SCV.colorCriatura(m, colonia ? tonoK(j, idj) : null) : COLOR_MODO[m]);
     const colorModo = colorDe(modo, id, k);
     SCV.orbital(ctx, modo, x + 14, 112, 10, vista.ahora || 0, 14);
-    texto(ctx, (ciano ? NOMBRE_MODO_CIANO : NOMBRE_MODO)[modo] || modo, x + 40, 119, { tam: ciano ? 19 : 24, color: colorModo || C.texto });
+    texto(ctx, (hidra ? NOMBRE_MODO_HIDRA : ciano ? NOMBRE_MODO_CIANO : NOMBRE_MODO)[modo] || modo, x + 40, 119,
+      { tam: ciano || hidra ? 19 : 24, color: colorModo || C.texto });
     let lado;
     if (est.pob && ficha && ciano) {
       lado = (micro ? "colonia" : est.het && est.het[k] ? "fija N2" : "toma N del agua") + ` · gen. ${ficha.generacion || 1}`;
@@ -569,14 +575,15 @@
   // Nombre común y científico de cada mundo (los mismos que usa la simulación).
   const TITULOS_MUNDO = {
     fijo: { comun: "Colonia Fija", cientifico: "Daphnia magna" },
+    hidra: { comun: "Hidra Verde y Chlorella", cientifico: "Hydra viridissima · Chlorella vulgaris · C. sorokiniana" },
     pulgas: { comun: "Pulgas de Agua", cientifico: "Daphnia magna" },
     cianobacterias: { comun: "Cianobacterias", cientifico: "Nodularia spumigena" },
     microcystis: { comun: "Microcystis en la Bahía", cientifico: "Microcystis aeruginosa" },
   };
   function tituloMundo(ini) {
-    const m = ini.mundo || (ini.reproduccion === false ? "fijo" : "pulgas");
+    const m = ini.hidra ? "hidra" : ini.mundo || (ini.reproduccion === false ? "fijo" : "pulgas");
     const t = TITULOS_MUNDO[m] || { comun: ini.nombre_mundo || "", cientifico: "" };
-    return { comun: ini.titulo_mundo || t.comun, cientifico: ini.especie || t.cientifico };
+    return { comun: t.comun, cientifico: ini.especie || t.cientifico };
   }
 
   function dibujarEncabezado(ctx, partida, tick, est, vista) {

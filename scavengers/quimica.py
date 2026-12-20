@@ -82,6 +82,17 @@ def k0_co2(temp_c, sal):
 
 
 # ---------------------------------------------------------------------- sistema carbonato y pH
+def ctmi(temp_c, tmin, topt, tmax):
+    """Crecimiento relativo (0 a 1) con el modelo de temperaturas cardinales de Rosso y otros
+    (1993, Journal of Theoretical Biology 162:447), el de Bernard y Rémond (2012) para microalgas:
+    0 fuera de (tmin, tmax) y 1 en la óptima."""
+    t = np.asarray(temp_c, dtype=float)
+    num = (t - tmax) * (t - tmin) ** 2
+    den = (topt - tmin) * ((topt - tmin) * (t - topt) - (topt - tmax) * (topt + tmin - 2.0 * t))
+    f = np.where((t > tmin) & (t < tmax), num / np.where(den == 0, 1.0, den), 0.0)
+    return np.clip(f, 0.0, 1.0)
+
+
 def constantes_carbonato(temp_c, sal):
     """K1, K2 del ácido carbónico, Kw del agua y KB del ácido bórico (mol/kg).
 

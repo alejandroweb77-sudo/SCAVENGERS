@@ -17,6 +17,7 @@ import numpy as np
 from . import perturbaciones as pert
 from .config import TICKS_POR_HORA, TICKS_POR_DIA, Config, completar_config
 from .cianobacteria import Cianobacteria, Microcystis
+from .hidra import Hidra
 from .criatura import MODOS_DORMIDOS, Criatura, Modo, mezclar, mutar
 from .mundo import Mundo
 from .zonas import Nivel
@@ -72,6 +73,8 @@ class Simulacion:
     def _clase(self) -> type:
         """Qué vive en este mundo: filamentos de cianobacterias o pulgas de agua (o la colonia fija)."""
         m = getattr(self.cfg, "mundo", "")
+        if getattr(self.cfg, "hidra", False):
+            return Hidra
         return Cianobacteria if m == "cianobacterias" else Microcystis if m == "microcystis" else Criatura
 
     @property

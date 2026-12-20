@@ -659,6 +659,67 @@
     }
   }
 
+  // Hidra verde: un pólipo de ~1 cm pegado al fondo por el disco basal, con el cuerpo verde por
+  // las Chlorella de adentro y una corona de tentáculos que se mece buscando presas. Dormida se
+  // contrae; estresada queda hecha una bolita; al cambiar de lugar se inclina hacia donde va.
+  const C_HIDRA = "#5fd36a", C_TENTACULO = "#c9f5b0";
+  function dibujarHidra(ctx, pr, x, y, modo, rumbo, ahora, color, semilla, cuerpo, luz) {
+    const k = Math.sqrt(pr.escala / 19);
+    const muerta = modo === "muerta";
+    const tinte = color ? mezclarHex(C_HIDRA, color, 0.2) : C_HIDRA;
+    const contraida = modo === "dormir" ? 0.45 : modo === "dormir_estres" ? 0.2 : muerta ? 0.15 : 1;
+    const alto = (1.4 + 0.5 * Math.sqrt(cuerpo)) * contraida;          // en unidades de altura
+    const fase = AZAR[semilla % AZAR.length] * 6.283;
+    const inclina = modo === "avanzar" || modo === "escapar" ? 0.35 : 0.08 * Math.sin(ahora * 0.5 + fase);
+    const dx = Math.cos(rumbo || fase) * inclina, dy = Math.sin(rumbo || fase) * inclina;
+    const base = pr(x, y, 0.05);
+    // El disco basal.
+    ctx.fillStyle = rgba(tinte, muerta ? 0.2 : 0.5);
+    ctx.beginPath(); ctx.ellipse(base.x, base.y, 2.6 * k, 1.4 * k, 0, 0, 2 * Math.PI); ctx.fill();
+    // El cuerpo: un tubo que se angosta hacia el pedúnculo.
+    const pasos = 8, pts = [];
+    for (let i = 0; i <= pasos; i++) {
+      const t = i / pasos;
+      pts.push(pr(x + dx * t * t * alto * 0.5, y + dy * t * t * alto * 0.5, 0.05 + alto * t));
+    }
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.shadowColor = tinte; ctx.shadowBlur = muerta ? 0 : 6;
+    for (let i = 0; i < pasos; i++) {
+      const t = (i + 0.5) / pasos;
+      ctx.strokeStyle = rgba(tinte, muerta ? 0.25 : 0.9);
+      ctx.lineWidth = (1.6 + 2.6 * t) * k * (modo === "dormir_estres" ? 1.6 : 1);
+      ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[i + 1].x, pts[i + 1].y); ctx.stroke();
+    }
+    // La corona de tentáculos (6), que ondulan; contraída casi no se ven.
+    const cima = pts[pasos], largo = 1.1 * contraida * (0.8 + 0.3 * Math.sqrt(cuerpo));
+    if (contraida > 0.3) {
+      ctx.shadowBlur = 3;
+      ctx.strokeStyle = rgba(C_TENTACULO, muerta ? 0.2 : 0.75); ctx.lineWidth = 0.9 * k;
+      for (let j = 0; j < 6; j++) {
+        const a = fase + j * 1.047;
+        ctx.beginPath(); ctx.moveTo(cima.x, cima.y);
+        for (let u = 1; u <= 5; u++) {
+          const f = u / 5, ond = 0.25 * Math.sin(ahora * 1.3 + j * 1.7 + f * 3);
+          const q = pr(x + dx * alto * 0.5 + Math.cos(a + ond) * largo * f, y + dy * alto * 0.5 + Math.sin(a + ond) * largo * f,
+            0.05 + alto + 0.6 * f - 0.9 * f * f);
+          ctx.lineTo(q.x, q.y);
+        }
+        ctx.stroke();
+      }
+    }
+    // De día, burbujitas de oxígeno de sus algas.
+    if (!muerta && luz > 0.3) {
+      ctx.shadowBlur = 0; ctx.strokeStyle = rgba("#e6ffd8", 0.5); ctx.lineWidth = 1;
+      for (let b = 0; b < 2; b++) {
+        const t = (ahora * 0.25 + AZAR[(semilla * 11 + b * 17) % AZAR.length]) % 1;
+        const q = pr(x, y, 0.3 + alto * 0.6 + t * 3);
+        ctx.globalAlpha = 1 - t; ctx.beginPath(); ctx.arc(q.x + (b - 0.5) * 4 * k, q.y, (0.8 + 1.2 * t) * k, 0, 2 * Math.PI); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   const BUF_LOCAL = { buf: null };
   function bufferPara(n) {
     if (!BUF_LOCAL.buf || BUF_LOCAL.buf.length < 7 * n) BUF_LOCAL.buf = new Float32Array(7 * n);
@@ -800,6 +861,7 @@
     // oscuros con un borde tibio; los acinetos, más grandes y granulosos, color ámbar.
     const micro = !!(partida.inicio && partida.inicio.mundo === "microcystis");
     const ciano = micro || !!(partida.inicio && partida.inicio.mundo === "cianobacterias");
+    const hidra = !!(partida.inicio && partida.inicio.hidra);
     for (const [x, y] of partida.efipiosEn ? partida.efipiosEn(tick) : []) {
       const q = pr(x, y, 0.05), r = (ciano ? 3.2 : 2.6) * Math.sqrt(pr.escala / 19);
       ctx.fillStyle = ciano ? "#3a2a0c" : "#120c08"; ctx.beginPath(); ctx.ellipse(q.x, q.y, r * 1.4, r, 0, 0, 2 * Math.PI); ctx.fill();
@@ -823,7 +885,8 @@
       ctx.strokeStyle = gr; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(piso.x, piso.y); ctx.lineTo(techo.x, techo.y); ctx.stroke();
       const modo = vive ? p.modo : "muerta", tono = tonos.get(cr);
-      if (micro) dibujarColonia(ctx, pr, p.x, p.y, modo, ahora, tono, cr, cuerpo, est && est.foto ? est.foto[k] || 0 : 0);
+      if (hidra) dibujarHidra(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tono, cr, cuerpo, est ? est.luz : 0);
+      else if (micro) dibujarColonia(ctx, pr, p.x, p.y, modo, ahora, tono, cr, cuerpo, est && est.foto ? est.foto[k] || 0 : 0);
       else if (ciano) dibujarFilamento(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tono, cr, cuerpo,
         est && est.het ? !!est.het[k] : false, est && est.foto ? est.foto[k] || 0 : 0);
       else dibujarEnjambre(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tn, colorCriatura(modo, tono), cr, cuerpo);

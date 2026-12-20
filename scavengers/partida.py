@@ -196,6 +196,7 @@ class Observacion:
     mundo: str = "pulgas"          # "fijo", "pulgas", "cianobacterias" o "microcystis"
     # Con Microcystis: microcistina en el agua (µg/L), la media y la del sector peor.
     toxina: dict | None = None
+    hidra: bool = False            # el mundo de la hidra verde: agua dulce, la comida son presas
 
     MAX_LINEAS_CRIATURAS = 6
 
@@ -263,7 +264,7 @@ class Observacion:
             for x in mostrar:
                 quien = ", ".join(v for v in (x.get("etapa"), x.get("sexo")) if v)
                 criaturas.append(
-                    f"{'Colonia' if self.mundo == 'microcystis' else 'Filamento' if self.mundo == 'cianobacterias' else 'Criatura'} {x['numero']} ({quien + ', ' if quien else ''}"
+                    f"{'Colonia' if self.mundo == 'microcystis' else 'Filamento' if self.mundo == 'cianobacterias' else 'Hidra' if self.hidra else 'Criatura'} {x['numero']} ({quien + ', ' if quien else ''}"
                     f"últimas {_num(x['conducta'].get('ventana_horas', 2), 0)} h): "
                     + (f"{texto_conducta(x['conducta'])} · está en la celda {x['celda']} (sector {x['sector']})"
                        + (f", a {_num(x['prof_mm'], 0)} mm de profundidad" if x.get("prof_mm") is not None else "")
@@ -434,6 +435,7 @@ class Partida:
             colonia=colonia,
             poblacion=poblacion,
             mundo=getattr(sim.cfg, "mundo", "pulgas"),
+            hidra=bool(getattr(sim.cfg, "hidra", False)),
             toxina=self._toxina(sim) if sim.es_micro else None,
             prof_criatura_mm=round(float(sim.mundo.prof()[sim.criaturas[primera].celda()]) * 1000, 1),
         )

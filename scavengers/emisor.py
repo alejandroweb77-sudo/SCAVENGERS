@@ -323,8 +323,12 @@ class Emisor:
             "relieve": self._relieve(p.sim.mundo),
             "reproduccion": bool(getattr(cfg, "reproduccion", False)),
             "mundo": getattr(cfg, "mundo", "pulgas"),
-            "nombre_mundo": MUNDOS.get(getattr(cfg, "mundo", "pulgas"), ""),
-            "especie": ESPECIES.get(getattr(cfg, "mundo", "pulgas"), ""),
+            "nombre_mundo": ("colonia fija" if getattr(cfg, "mundo", "") == "fijo" and not getattr(cfg, "hidra", False)
+                             else MUNDOS.get(getattr(cfg, "mundo", "pulgas"), "")),
+            "especie": (ESPECIES["fijo"] if getattr(cfg, "hidra", False) else
+                        "Daphnia magna" if getattr(cfg, "mundo", "pulgas") == "fijo" else
+                        ESPECIES.get(getattr(cfg, "mundo", "pulgas"), "")),
+            "hidra": bool(getattr(cfg, "hidra", False)),
             "fundadoras": [{"id": c.id, "sexo": c.sexo, "generacion": c.generacion,
                             "genoma": {k: _r(v, 3) for k, v in c.genoma.items()}} for c in p.sim.criaturas],
         }

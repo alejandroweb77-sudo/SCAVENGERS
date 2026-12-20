@@ -35,6 +35,9 @@ class Nunca(Jugador):
 class Termostato(Jugador):
     nombre = "termostato"
 
+    def __init__(self) -> None:
+        self._ultima_comida = -10 ** 9
+
     def despertar(self, obs: Observacion, ctl: Controles) -> None:
         if not obs.reglas:
             # El termómetro tiene ±0,5 °C: los umbrales dejan margen sobre el ciclo día/noche.
@@ -47,7 +50,15 @@ class Termostato(Jugador):
             ctl.anotar("reglas: enfriar >23, calentar <17,5, limpiar desechos >4,5, "
                        "cambiar agua si NH3 >0,1 o NO3 >30, airear si O2 <4")
         amb = obs.ambiente
-        if amb["comida"]["zona"] != "seguro" and amb["comida"]["aprox"] < 0.2:
+        if obs.hidra:
+            # Hidras: nauplios junto a cada una cada dos días (en cultivo se les da 2 o 3 veces
+            # por semana); en agua dulce se mueren en horas, así que va donde está cada una.
+            if obs.tick - self._ultima_comida >= 2 * 1440:
+                self._ultima_comida = obs.tick
+                for c in obs.colonia or [{"viva": True, "celda": obs.celda_criatura}]:
+                    if c["viva"]:
+                        ctl.poner_comida(*c["celda"], 0.3)
+        elif amb["comida"]["zona"] != "seguro" and amb["comida"]["aprox"] < 0.2:
             # Siembra donde está cada criatura viva (con una sola, donde está ella).
             celdas = [c["celda"] for c in obs.colonia if c["viva"]] or [obs.celda_criatura]
             for x, y in celdas:
@@ -64,7 +75,10 @@ class Termostato(Jugador):
                     ctl.poner_comida(*c["celda"], 0.2)
         if amb["sal"]["zona"] != "seguro":
             sx, sy = obs.sector_criatura
-            ctl.ajustar_sal(sx, sy, -2.0 if amb["sal"]["aprox"] > 9.0 else 2.0)
+            if obs.hidra:
+                ctl.ajustar_sal(sx, sy, -max(0.3, amb["sal"]["aprox"] - 0.5))   # agua dulce: solo baja
+            else:
+                ctl.ajustar_sal(sx, sy, -2.0 if amb["sal"]["aprox"] > 9.0 else 2.0)
         ctl.esperar()
 
 

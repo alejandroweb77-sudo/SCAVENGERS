@@ -422,6 +422,8 @@ class Criatura:
         gasto = ((0.0006 if se_mueve else 0.0002) * f_met * self.rasgos["metabolismo"]
                  * (1.0 + 0.04 * max(0.0, self.genoma["calor"])) * k ** -0.25
                  * (1.0 + cfg.costo_osmotico * abs(sal_gkg - iso)))
+        # Con algas simbiontes (la hidra verde), la luz paga parte del gasto sin quemar reserva.
+        gasto -= self._ayuda_fotosintesis(mundo, fila, col, gasto)
         if not duerme and self.modo != Modo.ESCAPAR:
             # Con comida muy densa sigue comiendo aunque esté llena: así
             # sobrealimentar la empacha (energía > 0,85 la pone lenta).
@@ -513,6 +515,10 @@ class Criatura:
             "sobre_comida": comida_aca > 0.1,
             "amontonada": bool(cerca_despiertas),
         }
+
+    def _ayuda_fotosintesis(self, mundo: Mundo, fila: int, col: int, gasto: float) -> float:
+        """Parte del gasto que pagan algas simbiontes con luz. Una pulga de agua no tiene."""
+        return 0.0
 
     def _mover(self, vel: float) -> None:
         n = self.cfg.lado
