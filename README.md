@@ -1024,6 +1024,22 @@ mundo sigue. Si la criatura muere, a las 24 h de juego aparece otra.
   se puede repetir con `python -m scavengers.ver`.
 - `--nombre "Terrario uno"` pone el nombre en pantalla.
 
+
+**Qué opina el agente.** El mundo perpetuo anota un diario por día de juego (`diario.jsonl` en la
+carpeta de cada mundo): quiénes viven, nacimientos y muertes, qué hizo el agente, cuántas horas estuvo
+cada variable fuera de la zona segura y su nota. Cada 30 días (`--reflexion-cada`, 0 = nunca) le pasa
+ese diario a Haiku en una sola consulta y guarda su reflexión en `reflexiones/dia-00030.md`: qué vio,
+qué decidió, qué aprendió y qué haría distinto. El visor la muestra como una tarjeta durante 8 horas
+de juego, y la tecla **o** la vuelve a mostrar. Cuesta menos de un centavo de dólar por mundo (unos
+3.000 tokens de diario y 300 de respuesta). La clave se lee de `ANTHROPIC_API_KEY`, como en el SDK;
+sin clave, o si la consulta falla, la tarjeta es un resumen armado con los datos, sin API. Con el
+agente simulado, Haiku escribe como quien leyó el diario de ese cuidador; con `--jugador haiku`,
+reflexiona sobre lo que hizo él. Para escribirla ahora, sin esperar al día 30:
+
+```bash
+python3 -m scavengers.reflexion --carpeta tele/fijo
+```
+
 ### Mirarlo desde el iPhone (misma red Wi-Fi)
 
 `ver` y `perpetuo` aceptan `--host 0.0.0.0`: así escuchan en la red local y escriben la dirección

@@ -306,6 +306,14 @@
   lienzo.addEventListener("dblclick", (e) => { if (enMundo(enLienzo(e))) camara.reiniciar(performance.now() / 1000); });
 
   window.addEventListener("keydown", (e) => { if (e.key === "Escape") lupa = null; });
+  // o: volver a ver (o cerrar) lo que opina el agente.
+  let verReflexion = false;
+  window.addEventListener("keydown", (e) => {
+    if ((e.key === "o" || e.key === "O") && !e.metaKey && !e.ctrlKey) {
+      verReflexion = !verReflexion && !!(partida && partida.reflexiones && partida.reflexiones.length);
+      if (!partida || !partida.reflexiones || !partida.reflexiones.length) avisar("el agente opina cada 30 días de juego");
+    }
+  });
 
   lienzo.addEventListener("click", (e) => {
     activarSonido();
@@ -403,7 +411,7 @@
     SCV.dibujar(ctx, partida, tick, {
       ahora: ahoraMs / 1000, vivo, sonido: sonidoListo && !sonido.silencio, ayuda, mensaje,
       camara: camara.actualizar(ahoraMs / 1000),
-      particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0",
+      particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0", verReflexion,
       elegida: partida ? (partida.idsEn(tick).includes(elegida) ? elegida : partida.idsEn(tick)[0]) : null,
     });
   }

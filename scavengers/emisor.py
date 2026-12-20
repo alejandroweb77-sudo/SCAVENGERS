@@ -280,6 +280,10 @@ class Emisor:
         self._vaciar_mov()
         self.escribir({"t": "pensando", "tick": obs.tick, "n": p.despertares, "motivos": obs.motivos})
 
+    def reflexion(self, tick: int, dia: int, texto: str, autor: str) -> None:
+        """Lo que opina el agente después de unos días (scavengers/reflexion.py)."""
+        self.escribir({"t": "reflexion", "tick": tick, "dia": dia, "texto": texto, "autor": autor})
+
     def terminar(self, p: "Partida", resultado: dict) -> None:
         self._vaciar_mov()
         self._estado(p, None)

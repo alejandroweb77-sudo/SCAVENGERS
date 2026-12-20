@@ -94,7 +94,7 @@ class Difusor:
                 limite = tick - self.ventana
                 while self._buffer and self._buffer[0][0] < limite:
                     _, tipo, viejo = self._buffer.popleft()
-                    if tipo in ("campo", "regla", "est"):
+                    if tipo in ("campo", "regla", "est", "reflexion"):
                         self._ultimos[tipo] = viejo
             clientes = list(self._clientes)
         for q in clientes:

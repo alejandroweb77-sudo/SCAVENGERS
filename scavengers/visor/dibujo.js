@@ -688,8 +688,44 @@
     dibujarTension(ctx, partida, tick, vista);
     dibujarBitacora(ctx, partida, tick);
     dibujarPie(ctx, partida, vista);
+    dibujarReflexion(ctx, partida, tick, vista);
     if (vista.mensaje) texto(ctx, vista.mensaje, MUNDO.x + MUNDO.lado / 2, MUNDO.y + MUNDO.lado - 30,
       { tam: 16, color: C.texto, alinear: "center", espacio: 2 });
+    ctx.restore();
+  }
+
+  // Qué opina el agente (cada 30 días de juego): una tarjeta sobre el mundo durante 8 horas de juego,
+  // o cuando se pide con la tecla o (vista.verReflexion).
+  const HORAS_REFLEXION = 8;
+  function reflexionVisible(partida, tick, vista) {
+    const rs = (partida.reflexiones || []).filter((r) => r.tick <= tick + 1);
+    if (!rs.length) return null;
+    const r = rs[rs.length - 1];
+    return vista.verReflexion || tick - r.tick < HORAS_REFLEXION * 60 ? r : null;
+  }
+  function dibujarReflexion(ctx, partida, tick, vista) {
+    const r = reflexionVisible(partida, tick, vista);
+    if (!r) return;
+    const x = MUNDO.x + 30, ancho = MUNDO.lado - 60;
+    fuente(ctx, 17);
+    const parrafos = String(r.texto || "").split(/\n+/).filter((l) => l.trim());
+    const lineas = [];
+    for (const p of parrafos) { lineas.push(...cortar(ctx, p, ancho - 48)); lineas.push(""); }
+    if (lineas.length && lineas[lineas.length - 1] === "") lineas.pop();
+    const visibles = lineas.slice(0, 26);
+    const alto = 110 + visibles.length * 25;
+    const y = MUNDO.y + Math.max(20, (MUNDO.lado - alto) / 2);
+    ctx.save();
+    ctx.fillStyle = "rgba(10,9,16,0.88)"; ctx.strokeStyle = rgba(C.violeta, 0.55); ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, ancho, alto, 10); else ctx.rect(x, y, ancho, alto);
+    ctx.fill(); ctx.stroke();
+    titulo(ctx, `qué opina el agente · día ${r.dia}`, x + 24, y + 38, C.texto);
+    texto(ctx, r.autor === "haiku" ? "escrito por Haiku" : "resumen sin API", x + ancho - 24, y + 38,
+      { tam: 12, color: C.tenue, alinear: "right" });
+    visibles.forEach((l, i) => texto(ctx, l, x + 24, y + 78 + i * 25, { tam: 17, color: C.texto }));
+    texto(ctx, vista.verReflexion ? "o: cerrar" : "o: volver a verla", x + ancho - 24, y + alto - 16,
+      { tam: 11, color: C.muy, alinear: "right" });
     ctx.restore();
   }
 
