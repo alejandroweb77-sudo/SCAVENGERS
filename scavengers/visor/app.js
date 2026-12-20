@@ -155,6 +155,7 @@
     u.searchParams.set("mundo", mundoActual);
     history.replaceState(null, "", u);
     partida = null; elegida = null; lupa = null; tickPrevio = null;
+    modosPrevios = new Map(); juntas = new Set();
     mensaje = "cargando…";
     menu.blur();
     if (vivo) return empezarVivo();
@@ -199,18 +200,42 @@
   }
   if (conSonido && TRANSMISION) activarSonido();   // Chromium con --autoplay-policy=no-user-gesture-required
 
+  // Cada cosa que pasa entre ``desde`` y ``hasta`` suena con su tono (ver sonido.evento).
+  let modosPrevios = new Map(), juntas = new Set();
   function sonarEventos(desde, hasta) {
     if (!sonidoListo || !partida || hasta <= desde || hasta - desde > 180) return;
-    if (partida.entre(partida.despertares, desde, hasta).length) sonido.despertar();
-    const lect = partida.entre(partida.lecturas, desde, hasta);
-    if (lect.some((l) => l.tipo === "medir")) sonido.medicion();
-    else if (lect.length) sonido.lecturaRuidosa();
-    if (partida.entre(partida.acciones, desde, hasta).length) sonido.regla();
-    const evs = partida.entre(partida.eventos, desde, hasta);
-    if (evs.some((e) => e.tipo === "muerte")) sonido.muerte();
-    const nac = evs.filter((e) => e.tipo === "nacimiento" || e.tipo === "eclosion");
-    if (nac.length) sonido.nacimiento(nac.some((e) => e.tipo === "eclosion" || (e.datos && e.datos.sexual)));
-    if (evs.some((e) => e.tipo === "efipio")) sonido.efipio();
+    for (const _ of partida.entre(partida.despertares, desde, hasta)) sonido.evento("despertar");
+    for (const _ of partida.entre(partida.pensando, desde, hasta)) sonido.evento("pensando");
+    for (const l of partida.entre(partida.lecturas, desde, hasta)) sonido.evento(l.tipo === "medir" ? "medir" : "leer");
+    for (const a of partida.entre(partida.acciones, desde, hasta)) sonido.evento("accion", a);
+    for (const e of partida.entre(partida.eventos, desde, hasta)) {
+      if (e.tipo === "accion") continue;   // ya sonó como acción
+      sonido.evento(e.tipo, Object.assign({ detalle: e.detalle }, e.datos || {}));
+    }
+    for (const r of partida.reflexiones || []) if (r.tick > desde && r.tick <= hasta) sonido.evento("reflexion");
+    // Cada criatura: sus cambios de conducta, y los encuentros (dos que se acercan a menos de 1,5 celdas).
+    const ids = partida.idsEn(hasta), pos = new Map();
+    for (const id of ids) {
+      const p = partida.pos(hasta, id);
+      if (!p) continue;
+      pos.set(id, p);
+      const antes = modosPrevios.get(id);
+      // Con muchas, no todas suenan: así 24 filamentos no tapan la música.
+      if (antes && antes !== p.modo && Math.random() < Math.min(1, 3 / Math.sqrt(ids.length + 1)))
+        sonido.evento("modo", { id, modo: p.modo });
+      modosPrevios.set(id, p.modo);
+    }
+    const ahora = new Set(), lista = [...pos.entries()];
+    for (let i = 0; i < lista.length; i++)
+      for (let j = i + 1; j < lista.length; j++) {
+        const [a, pa] = lista[i], [b, pb] = lista[j];
+        if ((pa.x - pb.x) ** 2 + (pa.y - pb.y) ** 2 < 2.25) {
+          const clave = a + "-" + b;
+          ahora.add(clave);
+          if (!juntas.has(clave)) sonido.evento("encuentro", { a, b });
+        }
+      }
+    juntas = ahora;
   }
   // El sonido arranca con el primer gesto en cualquier parte de la página (los navegadores
   // no dejan que suene antes). En el iPhone hace falta que el gesto sea un toque que termina.

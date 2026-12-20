@@ -966,6 +966,20 @@ acordes, ritmo y timbre, y todos siguen reaccionando a la tensión, al día y a 
 | cianobacterias | minimal en polirritmia | 120–132 | quintas apiladas, escala lidia | el bajo gira cada 12 pasos sobre compases de 16, campanas en espiral de quintas, el acento del heterocisto cada 9 pasos y las burbujas |
 | Microcystis | breakbeat oscuro | 136–150 | frigio (la segunda menor tensa) | bombo y caja quebrados, golpes fantasma, y un bajo de dos sierras desafinadas que se abre y se ensucia con la microcistina |
 
+**Cada cosa que pasa suena con su tono**, en la escala, el compás y el timbre de su ecosistema
+(plucks cuadrados en las pulgas, gotas que se van en el eco en la hidra, campanas en las
+cianobacterias, glitches ásperos en Microcystis). Cada criatura tiene su nota, un grado de la escala
+según su número, y con esa nota suenan su nacimiento, sus cambios de conducta (escapar sube rápido,
+dormirse baja suave, girar es un tic), sus encuentros (dos que se acercan suenan sus dos notas juntas) y
+su muerte. Cada acción del agente tiene su gesto: la comida un arpegio que sube, la sal un cristal
+agudo, la temperatura dos notas que suben o bajan según el cambio, la luz una campana, limpiar un
+barrido de ruido, cambiar el agua un lavado grave y el aireador burbujas; las que hace una regla suenan
+más suaves. También suenan el despertar y el pensar del agente, sus lecturas y mediciones, los cambios
+de zona (mejora: sube; empeora: baja), las perturbaciones (un rumor grave) y la opinión de los 30 días.
+Los eventos esperan su paso del compás y suenan de a uno o dos por semicorchea; si se juntan muchos
+quedan los últimos 10, y con muchas criaturas no suena cada cambio de conducta, para que no se vuelva
+ruido.
+
 El panel "pulso y medición" muestra el tempo de la música del ecosistema que se ve. Todo sigue en
 afinación justa.
 

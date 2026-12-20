@@ -60,6 +60,17 @@ for (const especie of ["fijo", "cianobacterias", "microcystis", "pulgas"]) {
     s.actualizar(Object.assign(est(D, 1, zona), { foto: [2, 3, 1], tox: [10, 40] }));
     for (let i = 0; i < 300; i++) { s.ctx.currentTime += 0.05; s._programar(); }
     s.despertar(); s.regla(); s.muerte(); s.nacimiento(false);
+    // Todo lo que pasa suena: acciones, conductas, encuentros, zonas, perturbaciones...
+    for (const accion of ["poner_comida", "ajustar_sal", "ajustar_temperatura", "luz", "limpiar", "cambiar_agua", "aireador", "tocar_suave", "otra"])
+      s.evento("accion", { accion, delta: -1, origen: accion === "luz" ? "regla 2" : "agente", criatura: 2 });
+    for (const modo of ["escapar", "dormir", "dormir_estres", "girar", "pausa"]) s.evento("modo", { id: 3, modo });
+    for (const [tipo, datos] of [["encuentro", { a: 1, b: 4 }], ["cambio_de_zona", { detalle: "desechos → seguro" }],
+      ["cambio_de_zona", { detalle: "oxigeno → riesgo" }], ["perturbacion", {}], ["efecto_listo", {}], ["reaparicion", { id: 2 }],
+      ["eclosion", { id: 5 }], ["pensando", {}], ["leer", {}], ["medir", {}], ["reflexion", {}], ["desconocido", {}]])
+      s.evento(tipo, datos);
+    if (s._cola.length > 10) throw new Error("la cola de eventos no se recorta");
+    for (let i = 0; i < 60; i++) { s.ctx.currentTime += 0.05; s._programar(); }
+    if (s._cola.length) throw new Error("quedaron eventos sin sonar");
   }
   porMundo[especie] = notas.length - antes;
   if (!(porMundo[especie] > 100)) throw new Error("casi no suena en " + especie);

@@ -78,6 +78,7 @@
       bajo: en([2, 6, 10, 14]), bajoTipo: "square", bajoOct: 0.5, bajoCaida: 0.18,
       arpe: (tn) => euclides(Math.round(6 + 4 * tn), 16, 1), arpeTipo: "square", arpeCaida: 0.22, arpeVol: 0.04,
       pad: 0.11, ecoPasos: 3, ecoVuelta: 0.3,
+      voz: { tipo: "square", armonico: 2, caida: 0.3, vol: 0.045 },        // eventos: plucks cortos
     },
     fijo: {
       acordes: {
@@ -90,6 +91,7 @@
       bajo: en([0, 7, 10]), bajoTipo: "sine", bajoOct: 0.25, bajoCaida: 0.45,
       arpe: (tn) => euclides(Math.round(2 + 2 * tn), 16, 5), arpeTipo: "triangle", arpeCaida: 1.6, arpeVol: 0.035,
       pad: 0.09, ecoPasos: 3, ecoVuelta: 0.58,
+      voz: { tipo: "sine", armonico: 3, caida: 1.4, vol: 0.06 },          // eventos: gotas que se van en el eco
     },
     cianobacterias: {
       acordes: {   // quintas apiladas: el acorde es una espiral de 3/2
@@ -101,6 +103,7 @@
       bajoCiclo: [0, 3, 7], bajoTipo: "triangle", bajoOct: 0.5, bajoCaida: 0.3,      // 12 pasos sobre 16
       arpe: (tn) => euclides(Math.round(7 + 4 * tn), 16, 2), arpeTipo: "sine", arpeArmonico: 2.76, arpeCaida: 0.7, arpeVol: 0.05,
       pad: 0.1, ecoPasos: 2, ecoVuelta: 0.4,
+      voz: { tipo: "sine", armonico: 2.76, caida: 1.1, vol: 0.06 },       // eventos: campanas
     },
     microcystis: {
       acordes: {
@@ -113,6 +116,7 @@
       reese: true,
       arpe: (tn) => euclides(Math.round(4 + 4 * tn), 16, 3), arpeTipo: "sawtooth", arpeCaida: 0.14, arpeVol: 0.025,
       pad: 0.08, ecoPasos: 3, ecoVuelta: 0.35,
+      voz: { tipo: "sawtooth", armonico: 1.5, caida: 0.2, vol: 0.03 },    // eventos: glitches ásperos
     },
   };
   // Tempo de la música en cada ecosistema: el rango sube con la tensión (ritmo da 72 a 100).
@@ -131,6 +135,7 @@
       this._paso = 0; this._proximoPaso = 0;
       this._acorde = null; this._voces = []; this._prog = 0; this._grado = 7;
       this.especie = "pulgas"; this.burbujas = 0; this._espiral = 0; this.toxina = 0;
+      this._cola = [];   // eventos del mundo que esperan su paso del compás
     }
 
     iniciar() {
@@ -408,6 +413,9 @@
         // Un respiro de aire cada compás, que se abre con la tensión.
         if (s === 12 && !noche) this._ruido(t, 1.6, "bandpass", 900 + 1500 * r.tn, 0.8, 0.02, 0.6, this.envioRev);
         if (this.especie === "cianobacterias" || this.especie === "microcystis") this._ciano(t, this._paso, noche);
+        // Los eventos del mundo suenan en el compás: uno o dos por paso (uno de noche), para que
+        // muchos juntos no se vuelvan ruido.
+        for (let n = noche ? 1 : 2; n > 0 && this._cola.length; n--) this._tocarEvento(t, this._cola.shift(), semi);
         this._proximoPaso += semi;
       }
     }
@@ -427,56 +435,122 @@
     }
 
     // ---------------------------------------------------------------- eventos del mundo
+    // Todo lo que pasa suena con su tono, en la escala, el timbre (voz) y el compás de su
+    // ecosistema. Cada criatura tiene su nota (un grado de la escala según su número), así que su
+    // nacimiento, sus cambios de conducta, sus encuentros y su muerte suenan con la misma nota.
+    // Los eventos esperan en una cola y se tocan en el próximo paso; si se juntan muchos, quedan
+    // los últimos 10.
+    evento(tipo, datos) {
+      if (!this.activo) return;
+      this._cola.push({ tipo, datos: datos || {} });
+      if (this._cola.length > 10) this._cola.splice(0, this._cola.length - 10);
+    }
+
+    _escalaEv() {
+      const P = this.perfil, e = [];
+      for (const oct of [1, 2, 4, 8]) for (const r of P.escala) e.push(r * oct);
+      return e;
+    }
+    _gradoDe(id) { const n = this.perfil.escala.length; return ((id || 0) * 3) % n + n; }   // segunda octava
+    _tono(k) { const e = this._escalaEv(); return RAIZ * e[Math.max(0, Math.min(e.length - 1, k))] * (this.noche ? 0.5 : 1); }
+    _voz(t, k, o) {
+      const V = this.perfil.voz || { tipo: "triangle", armonico: 2, caida: 0.6, vol: 0.05 };
+      o = o || {};
+      this._nota(t, o.frec || this._tono(k), { tipo: o.tipo || V.tipo, armonico: o.armonico || V.armonico,
+        caida: o.caida || V.caida, vol: (o.vol || 1) * V.vol, ataque: o.ataque,
+        destino: [this.maestro, this.envioEco, this.envioRev] });
+    }
+
+    _tocarEvento(t, ev, semi) {
+      const d = ev.datos, n = this.perfil.escala.length, mio = this._gradoDe(d.id);
+      switch (ev.tipo) {
+        case "accion": {
+          const suave = String(d.origen || "").startsWith("regla") ? 0.6 : 1;
+          switch (d.accion) {
+            case "poner_comida": [0, 2, 4].forEach((i, j) => this._voz(t + j * semi / 2, n + i, { vol: 0.8 * suave })); break;
+            case "ajustar_sal": this._voz(t, 3 * n + 1, { tipo: "sine", armonico: 3, caida: 1.2, vol: 0.7 * suave }); break;
+            case "ajustar_temperatura": {
+              const sube = (d.delta || 0) >= 0;
+              this._voz(t, n + (sube ? 1 : 4), { vol: 0.8 * suave });
+              this._voz(t + semi, n + (sube ? 4 : 1), { vol: 0.8 * suave });
+              break;
+            }
+            case "luz": this._voz(t, 3 * n, { tipo: "sine", armonico: 2.76, caida: 2, vol: suave }); this._voz(t, 3 * n + 2, { tipo: "sine", caida: 2, vol: 0.6 * suave }); break;
+            case "limpiar": this._ruido(t, 0.5, "bandpass", 700 + Math.random() * 2000, 2, 0.06 * suave, 0.05, this.envioEco); break;
+            case "cambiar_agua": this._ruido(t, 1.4, "lowpass", 900, 0.7, 0.07 * suave, 0.3, this.envioRev); this._voz(t, n, { caida: 1.5, vol: 0.7 * suave }); break;
+            case "aireador": for (let b = 0; b < 4; b++) this._voz(t + b * semi / 2, 3 * n + ((b * 2) % n), { tipo: "sine", caida: 0.15, vol: 0.5 }); break;
+            case "tocar_suave": this._voz(t, d.criatura ? this._gradoDe(d.criatura) : n, { caida: 0.5, vol: 0.6 }); break;
+            default: this._rim(t, 0.08 * suave);
+          }
+          break;
+        }
+        case "despertar": {   // el agente se despierta: el acorde subiendo
+          const a = (this._acordes || ACORDES)[this._acorde] || ACORDES.I;
+          a.slice(1).forEach((r, i) => this._campana(t + i * 0.14, RAIZ * r * 2, 0.06, 2.2));
+          break;
+        }
+        case "pensando": this._voz(t, 2 * n + 4, { tipo: "sine", caida: 0.4, vol: 0.5 }); this._voz(t + semi * 2, 2 * n + 4, { tipo: "sine", caida: 0.4, vol: 0.35 }); break;
+        case "medir":   // un cristal: la quinta y la octava juntas
+          this._campana(t, RAIZ * 12, 0.09, 1.4); this._campana(t + 0.04, RAIZ * 8, 0.07, 1.8);
+          this._ruido(t, 0.01, "highpass", 4000, 0.7, 0.12);
+          break;
+        case "leer":
+          for (let i = 0; i < 3; i++) this._voz(t + i * semi, 3 * n + ((i * 2) % n), { tipo: "sine", caida: 0.8, vol: 0.5 });
+          break;
+        case "nacimiento": case "eclosion":
+          this._voz(t, mio + n, { caida: 2.5, vol: 1.1 });
+          if (ev.tipo === "eclosion" || d.sexual) this._voz(t + semi, mio + n + 2, { caida: 2.5, vol: 0.9 });
+          break;
+        case "efipio":
+          this._nota(t, RAIZ, { tipo: "sine", vol: 0.08, ataque: 0.3, caida: 3.5, destino: [this.maestro, this.envioRev] });
+          this._nota(t + 0.2, RAIZ * 3 / 2, { tipo: "sine", vol: 0.06, ataque: 0.3, caida: 3.5, destino: [this.maestro, this.envioRev] });
+          break;
+        case "muerte": this._voz(t, mio - n, { tipo: "triangle", ataque: 0.05, caida: 5, vol: 1.6 }); break;
+        case "cambio_de_zona": {
+          const mejora = /seguro\s*$/.test(String(d.detalle || ""));
+          if (mejora) { this._voz(t, 2 * n, { vol: 0.8 }); this._voz(t + semi, 2 * n + 2, { vol: 0.8 }); }
+          else { this._voz(t, 2 * n + 1, { vol: 0.8 }); this._voz(t + semi, 2 * n, { vol: 0.8, tipo: "sawtooth" }); }
+          break;
+        }
+        case "perturbacion":
+          this._ruido(t, 2.5, "lowpass", 220, 1, 0.12, 0.6, this.envioRev);
+          this._nota(t, this._raiz() / 2, { tipo: "triangle", vol: 0.1, ataque: 0.5, caida: 4, destino: [this.maestro, this.envioRev] });
+          break;
+        case "efecto_listo": this._voz(t, 2 * n + 3, { tipo: "sine", caida: 0.12, vol: 0.4 }); break;
+        case "reaparicion": this._voz(t, mio, { caida: 1.5 }); this._voz(t + semi * 2, mio + 4, { caida: 1.5 }); break;
+        case "modo": {   // una criatura cambia de conducta: su nota, con el gesto de esa conducta
+          const m = d.modo;
+          if (m === "escapar") { this._voz(t, mio, { caida: 0.12, vol: 0.6 }); this._voz(t + semi / 2, mio + 2, { caida: 0.2, vol: 0.6 }); }
+          else if (m === "dormir") this._voz(t, mio - n, { tipo: "sine", caida: 1.2, vol: 0.5, ataque: 0.15 });
+          else if (m === "dormir_estres") this._voz(t, mio - n + 1, { tipo: "triangle", caida: 0.9, vol: 0.55 });
+          else if (m === "girar") this._voz(t, mio + n, { tipo: "sine", caida: 0.06, vol: 0.35 });
+          else this._voz(t, mio, { caida: 0.25, vol: 0.45 });
+          break;
+        }
+        case "encuentro":   // dos criaturas se juntan: sus dos notas a la vez
+          this._voz(t, this._gradoDe(d.a), { vol: 0.6 }); this._voz(t, this._gradoDe(d.b), { vol: 0.6 });
+          break;
+        case "reflexion": {   // el agente opina: el acorde entero, despacio
+          const a = (this._acordes || ACORDES)[this._acorde] || ACORDES.I;
+          a.forEach((r, i) => this._nota(t + i * 0.3, RAIZ * r * 2, { tipo: "sine", vol: 0.05, ataque: 1, caida: 6, destino: [this.maestro, this.envioRev] }));
+          break;
+        }
+        default: break;
+      }
+    }
+
+    // Los nombres de antes, para quien los llame: ahora van a la cola.
+    medicion() { this.evento("medir"); }
+    lecturaRuidosa() { this.evento("leer"); }
+    despertar() { this.evento("despertar"); }
+    regla() { this.evento("accion", { accion: "regla", origen: "regla" }); }
+    nacimiento(sexual) { this.evento("nacimiento", { sexual }); }
+    efipio() { this.evento("efipio"); }
+    muerte() { this.evento("muerte"); }
+
     _tonoAcorde(oct) {
       const a = (this._acordes || ACORDES)[this._acorde] || ACORDES.I;
       return RAIZ * a[Math.floor(Math.random() * a.length)] * (oct || 1);
-    }
-
-    medicion() {   // medir: un cristal, la quinta y la octava juntas
-      if (!this.activo) return;
-      const t = this.ctx.currentTime + 0.01;
-      this._campana(t, RAIZ * 12, 0.09, 1.4);
-      this._campana(t + 0.04, RAIZ * 8, 0.07, 1.8);
-      this._ruido(t, 0.01, "highpass", 4000, 0.7, 0.12);
-    }
-
-    lecturaRuidosa() {   // leer u observar: unas gotas suaves de la escala, arriba
-      if (!this.activo) return;
-      const t = this.ctx.currentTime;
-      for (let i = 0; i < 3; i++) this._campana(t + 0.1 + Math.random() * 1.2, RAIZ * PENTA[Math.floor(Math.random() * 5)] * 8, 0.035, 1.2);
-    }
-
-    despertar() {   // el agente se despierta: el acorde subiendo, como una campana
-      if (!this.activo) return;
-      const t = this.ctx.currentTime + 0.01, a = (this._acordes || ACORDES)[this._acorde] || ACORDES.I;
-      a.slice(1).forEach((r, i) => this._campana(t + i * 0.14, RAIZ * r * 2, 0.06, 2.2));
-    }
-
-    regla() {   // una regla actúa: un golpe de madera afinado
-      if (!this.activo) return;
-      const t = this.ctx.currentTime + 0.01, f = this._tonoAcorde(4);
-      this._ruido(t, 0.06, "bandpass", f, 14, 0.18);
-      this._nota(t, f, { tipo: "sine", vol: 0.05, caida: 0.15 });
-    }
-
-    nacimiento(sexual) {   // una campana alta; si nació de un efipio, dos (la mezcla de los padres)
-      if (!this.activo) return;
-      const t = this.ctx.currentTime + 0.02, f = this._tonoAcorde(4);
-      this._campana(t, f, 0.06, 3);
-      if (sexual) this._campana(t + 0.18, f * 3 / 2, 0.05, 3);
-    }
-
-    efipio() {   // un efipio: una quinta grave y quieta, que queda en el fondo
-      if (!this.activo) return;
-      const t = this.ctx.currentTime + 0.02;
-      this._nota(t, RAIZ, { tipo: "sine", vol: 0.08, ataque: 0.3, caida: 3.5, destino: [this.maestro, this.envioRev] });
-      this._nota(t + 0.2, RAIZ * 3 / 2, { tipo: "sine", vol: 0.06, ataque: 0.3, caida: 3.5, destino: [this.maestro, this.envioRev] });
-    }
-
-    muerte() {   // una nota grave que se apaga despacio
-      if (!this.activo) return;
-      const t = this.ctx.currentTime + 0.01, f = this._raiz();
-      this._nota(t, f, { tipo: "triangle", vol: 0.12, ataque: 0.05, caida: 6, armonico: 2, destino: [this.maestro, this.envioRev] });
     }
   }
 
