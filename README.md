@@ -2,13 +2,15 @@
 
 Un terrario simulado, pensado como banco de pruebas para agentes de IA: una bandeja de agua salobre
 con química y física reales (calor, luz, oxígeno, ciclo del nitrógeno, pH) y un fondo con lomas y
-cuencas, donde vive una colonia. Hay tres mundos para elegir (`--mundo`):
+cuencas, donde vive una colonia. Hay cuatro mundos para elegir (`--mundo`):
 
 - **colonia fija** (`fijo`): cuatro criaturas que no se reproducen;
 - **pulgas de agua** (`pulgas`, el de siempre): *Daphnia magna* que se clonan, ponen huevos de
   resistencia, heredan genes y envejecen;
 - **cianobacterias** (`cianobacterias`): filamentos de *Nodularia spumigena* que hacen fotosíntesis,
-  fijan nitrógeno del aire, se dividen y pueden formar floraciones.
+  fijan nitrógeno del aire, se dividen y pueden formar floraciones;
+- **Microcystis en la bahía** (`microcystis`): colonias de *Microcystis aeruginosa*, la cianobacteria
+  de las floraciones del Río de la Plata, en una bandeja con forma de bahía, que sueltan microcistina.
 
 El agente cuida el ambiente y la colonia, pero no ve lo que siente cada una: lo tiene que deducir de
 cómo se mueve. Gana quien la mantiene bien con pocas intervenciones y pocos tokens. Las personas miran
@@ -436,10 +438,10 @@ envenenada. La variación es el desvío de la población dividido por su media (
 se desploma pierde). Así el puntaje se compara entre semillas aunque las poblaciones sean distintas.
 Sin reproducción (`Config(reproduccion=False)`) el puntaje es el de antes.
 
-### Los tres mundos
+### Los cuatro mundos
 
 `--mundo` elige qué vive en la bandeja, en `scavengers`, `scavengers.evaluar` (también varios, o
-`todos`, con una tabla por mundo) y `scavengers.perpetuo` (por defecto los tres a la vez). En Python,
+`todos`, con una tabla por mundo) y `scavengers.perpetuo` (por defecto los cuatro a la vez). En Python,
 `config_de_mundo("cianobacterias")`.
 
 | mundo | qué vive | cómo se renueva |
@@ -447,6 +449,7 @@ Sin reproducción (`Config(reproduccion=False)`) el puntaje es el de antes.
 | `fijo` (colonia fija) | 4 criaturas parecidas a pulgas de agua | no se reproducen; en el mundo perpetuo, una que muere reaparece a las 24 h |
 | `pulgas` (pulgas de agua, por defecto) | *Daphnia magna* | clones, machos y efipios, genes y vejez (ver arriba) |
 | `cianobacterias` | filamentos de *Nodularia spumigena* | se dividen al duplicar su tamaño; acinetos de resistencia |
+| `microcystis` (Microcystis en la bahía) | colonias de *Microcystis aeruginosa* | se dividen al duplicar su tamaño; pasan el frío en el sedimento |
 
 ### Las cianobacterias (Nodularia spumigena)
 
@@ -487,6 +490,36 @@ heterocistos son células más grandes y pálidas; de día suben burbujas de ox�
 óvalos ámbar en el fondo, y el gráfico de población separa los filamentos con y sin heterocistos.
 La música toma su biología: un acento de campana cada 9 pasos (un heterocisto cada unas 9 células),
 una melodía en espiral de quintas (la hélice del filamento) y gotas agudas con la fotosíntesis.
+
+### Microcystis en la bahía (Microcystis aeruginosa)
+
+La cianobacteria de las floraciones de verano del Río de la Plata y de las costas de Montevideo, y
+la de los avisos de playa. Cada "criatura" es una colonia de células en un mucílago
+(`Microcystis` en `scavengers/cianobacteria.py`). Comparte con Nodularia la fotosíntesis, la
+división, la lisis por virus y la resistencia en el fondo; cambia en esto:
+
+| Qué | Valor | Fuente |
+|---|---|---|
+| Crecimiento | hasta 0,5 por día, óptimo 30 °C | 0,3–0,6 por día; prefiere más calor que otras (Reynolds 2006; Paerl y Huisman 2008) |
+| Nitrógeno | **no fija N2**: depende del amonio y el nitrato del agua | no tiene heterocistos |
+| Flotación | sube con fuerza de día y forma nata en la orilla | vesículas de gas (Reynolds 2006) |
+| Microcistina | 1,5 µg por colonia al crecer, pierde 2 % por día, se libera toda al morir; el agua la degrada a 0,14 por día más la luz | la toxina es casi toda intracelular hasta la lisis (Jones y Orr 1994) |
+| Riesgo | 24 µg/L riesgo moderado, 100 µg/L riesgo alto | valores guía de la OMS para aguas recreativas (OMS 2020) |
+
+- **La bahía:** el fondo no tiene lomas al azar sino forma de bahía (`generar_bahia` en
+  `mundo.py`): playa de unos 5 mm en el fondo de la U y boca de unos 44 mm abierta hacia la fila 0.
+  De día las colonias derivan hacia el agua baja, que es más cálida y luminosa, y la nata se junta
+  contra la costa, como pasa en las playas.
+- **Sin nitrógeno, no hay floración:** como no lo fija, la floración crece con lo que entra por la
+  comida que se pudre y los desechos. El agente puede frenarla sin agregar de más.
+- **La toxina:** la microcistina queda en el agua y se difunde por la bahía. El kit del agente la
+  mide (±20 %): "microcistina segura ~3 µg/L (sector peor ~18 µg/L, sector (1,6))". En el visor es
+  una capa más, la fila MICROCISTINA en los signos vitales y una línea en el gráfico.
+- **Puntaje:** si la media de microcistina del sector peor pasa de 24 µg/L cuenta como agua en
+  riesgo, y si pasa de 100, como colapso del ambiente.
+- **En el visor:** cada colonia es un racimo de células verdes en una gota de mucílago, con burbujas
+  de día; las del sedimento son óvalos ámbar. La música usa las burbujas, sin el acento de los
+  heterocistos.
 
 ### Medir: costo, incertidumbre y perturbación
 
@@ -641,13 +674,14 @@ generación más alta que llegó a haber:
 | termostato | −0,230 | 0,047 | 69 | 1334 | 16,9 | 0,30 | 45 | 5,0 | 4,5 | 4,7 | 10/10 |
 | sobreactuar | −2,052 | 0,403 | 15 | 1620 | 4,5 | 1,79 | 32 | 12,6 | 2,8 | 32,7 | 0/10 |
 
-Los tres mundos, con `python -m scavengers.evaluar --semillas 10 --mundo todos` (60 días):
+Los cuatro mundos, con `python -m scavengers.evaluar --semillas 10 --mundo todos` (60 días):
 
 | mundo | nunca | termostato | sobreactuar | el termostato gana |
 |---|---|---|---|---|
 | colonia fija | −0,808 (3 de 40 vivas) | −0,129 (36 de 40 vivas) | −1,014 (0 de 40) | 10/10 |
 | pulgas de agua | −1,436 (población media 2,6) | −0,230 (16,9) | −2,052 (4,5) | 10/10 |
 | cianobacterias | −0,183 (22,6) | −0,152 (22,6) | −0,866 (21,3; 43 muertes antes de tiempo) | 9/10 |
+| Microcystis en la bahía | −0,696 (18,0) | −0,276 (17,4) | −1,845 (22,0; 118 muertes antes de tiempo) | 10/10 |
 
 Las cianobacterias aguantan mucho más que las pulgas: sin cuidado la floración se sostiene sola (el
 oxígeno lo ponen ellas), y lo que la pone en riesgo es el agua, que pasa solo el 36 % del tiempo en
@@ -658,6 +692,10 @@ pierde el termostato (la 4) es un mes tranquilo donde no hacer nada da −0,111 
 −0,142. Con fijación de nitrógeno sin límite, la floración llega al tope de 24 filamentos en unos 10
 días y ahí se renueva con los virus: unas 125 divisiones y 5 o 6 generaciones en 60 días. En la
 realidad suele frenarla el fósforo, que este modelo no tiene.
+
+En la bahía, sin cuidado el agua pasa solo el 18 % del tiempo en zona segura (con el termostato, el
+66 %; sobreactuando, el 3 %): sin fijar nitrógeno, la floración vive de lo que se pudre, y la comida
+de más la alimenta y la llena de microcistina cuando las colonias mueren.
 
 Con 30 días (`--dias 30`): nunca −1,188, termostato −0,166 (10/10, población media 15,3, 2,9
 generaciones, ninguna cría de efipio) y sobreactuar −1,415. Por eso la evaluación pasó a 60 días: en
@@ -891,7 +929,7 @@ python -m scavengers.evaluar --jugadores simulado --semillas 1-1 --dias 10 --vis
 python -m scavengers.ver partidas/visor/pulgas_simulado_semilla1.visor.jsonl
 ```
 
-Los archivos llevan el mundo adelante (`pulgas_`, `fijo_`, `cianobacterias_`). `ver` acepta varios
+Los archivos llevan el mundo adelante (`pulgas_`, `fijo_`, `cianobacterias_`, `microcystis_`). `ver` acepta varios
 archivos o una carpeta: arriba del visor aparece un menú para pasar de uno a otro sin salir de la
 pestaña.
 
@@ -915,10 +953,10 @@ Con tu clave, una partida de Haiku también se puede guardar para el visor (`--j
 python -m scavengers.perpetuo
 ```
 
-y abrí http://127.0.0.1:8765/?vivo. Por defecto corren **los tres mundos a la vez** (cada uno en una
+y abrí http://127.0.0.1:8765/?vivo. Por defecto corren **los cuatro mundos a la vez** (cada uno en una
 subcarpeta de `mundo/`), y el menú de arriba del visor pasa de uno a otro; `--mundo pulgas` corre
 uno solo. Para transmitir uno en particular: `/?vivo&transmision&mundo=cianobacterias`. Con
-`--jugador haiku` y los tres mundos, el gasto se multiplica por tres. Corre a reloj: **1 minuto de juego por segundo real**, o sea
+`--jugador haiku` y los cuatro mundos, el gasto se multiplica por cuatro. Con `&rotar=15` el visor pasa solo de un mundo al siguiente cada 15 minutos (la transmisión lo usa por defecto; el servicio de systemd corre `--mundo pulgas` para no gastar de más, y el comentario dice cómo pasar a los cuatro). Corre a reloj: **1 minuto de juego por segundo real**, o sea
 un día de juego cada 24 minutos (`--velocidad` lo cambia). No espera al agente: mientras piensa, el
 mundo sigue. Si la criatura muere, a las 24 h de juego aparece otra.
 
