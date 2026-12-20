@@ -72,6 +72,17 @@
 
   const en = (lista) => { const p = new Array(16).fill(false); for (const i of lista) p[i] = true; return p; };
   // Los acordes y escalas de cada ecosistema, en afinación justa sobre RAIZ.
+  // Estilos alternativos: cambian solo lo que dicen y heredan el resto del perfil del mundo.
+  // La hidra era un downtempo broken beat más seco; quedó guardado como "broken beat".
+  const ESTILOS = {
+    fijo: {
+      "broken beat": {
+        arpe: (tn) => euclides(Math.round(2 + 2 * tn), 16, 5), arpeCaida: 1.6, arpeVol: 0.035,
+        pad: 0.09, ecoVuelta: 0.58, reverb: 0, zumbidoMinimo: 0, bateria: 1,
+      },
+    },
+  };
+
   const PERFILES = {
     pulgas: {
       acordes: ACORDES, progresiones: PROGRESIONES, escala: PENTA, swing: 0.14,
@@ -91,8 +102,9 @@
       // Downtempo broken beat: la batería quebrada va en la base (_base), que suena siempre.
       bombo: en([]), hat: en([]), hatExtra: 0.1, stab: en([2, 10]),
       bajo: en([0, 3, 10]), bajoTipo: "sine", bajoOct: 0.25, bajoCaida: 0.55,
-      arpe: (tn) => euclides(Math.round(2 + 2 * tn), 16, 5), arpeTipo: "triangle", arpeCaida: 1.6, arpeVol: 0.035,
-      pad: 0.09, ecoPasos: 3, ecoVuelta: 0.58,
+      arpe: (tn) => euclides(Math.round(3 + 2 * tn), 16, 5), arpeTipo: "triangle", arpeCaida: 2.4, arpeVol: 0.04,
+      // Un 50 % más ambient: más pad, más reverberación y la batería a la mitad.
+      pad: 0.135, ecoPasos: 3, ecoVuelta: 0.6, reverb: 0.8, zumbidoMinimo: 0.45, bateria: 0.5,
       voz: { tipo: "sine", armonico: 3, caida: 1.4, vol: 0.06 },          // eventos: gotas que se van en el eco
     },
     cianobacterias: {
@@ -131,6 +143,7 @@
 
   class Sonido {
     constructor() {
+      this.estilos = {};   // estilo elegido por mundo (null = el de siempre)
       this.ctx = null; this.activo = false; this.silencio = false;
       this.r = { tn: 0, bpm: 72, cents: 2, zona: "s" };
       this.noche = false;
@@ -204,7 +217,30 @@
       return ctx.state !== "suspended";
     }
 
-    get perfil() { return PERFILES[this.especie] || PERFILES.pulgas; }
+    // Un mundo puede tener más de un estilo; el primero de ESTILOS es el que suena si no se elige otro.
+    get perfil() {
+      const base = PERFILES[this.especie] || PERFILES.pulgas, v = ESTILOS[this.especie];
+      const e = v && this.estilos[this.especie];
+      return e && v[e] ? Object.assign({}, base, v[e]) : base;
+    }
+
+    // Cambia al siguiente estilo del mundo que suena; devuelve su nombre (o null si tiene uno solo).
+    siguienteEstilo() {
+      const v = ESTILOS[this.especie];
+      if (!v) return null;
+      const nombres = ["ambient"].concat(Object.keys(v)), i = nombres.indexOf(this.estilos[this.especie] || "ambient");
+      const n = nombres[(i + 1) % nombres.length];
+      this.estilos[this.especie] = n === "ambient" ? null : n;
+      return n;
+    }
+
+    // En qué parte de la negra va la música (0 = el golpe), para que el pulso del panel lata justo
+    // con lo que suena. null si no está sonando.
+    fase() {
+      if (!this.activo || !this._negra) return null;
+      const f = (this.ctx.currentTime - this._negraEn) / this._negra;
+      return ((f % 1) + 1) % 1;
+    }
 
     _impulso(seg) {
       const ctx = this.ctx, n = Math.floor(seg * ctx.sampleRate), b = ctx.createBuffer(2, n, ctx.sampleRate);
@@ -232,7 +268,7 @@
       const vivas = est.vivas ? est.vivas.filter((v) => v).length / Math.max(1, est.vivas.length) : 1;
       switch (this.especie) {
         case "cianobacterias": return Math.max(0.75, Math.min(1, media(est.foto) / 1.2));   // su base: siempre
-        case "fijo": return Math.min(1, (est.luz || 0) * vivas);
+        case "fijo": return Math.max(this.perfil.zumbidoMinimo || 0, Math.min(1, (est.luz || 0) * vivas));
         case "microcystis": return Math.min(1, est.tox ? (est.tox[1] || 0) / 24 : 0);
         default: return Math.min(1, this.amontonadas * 2);
       }
@@ -408,11 +444,14 @@
       this.eco.delayTime.setTargetAtTime(semi * (P.ecoPasos || 3), ctx.currentTime, 0.5);
       this.ecoVuelta.gain.setTargetAtTime(P.ecoVuelta || 0.38, ctx.currentTime, 1);
       this.busPad.gain.setTargetAtTime((P.pad || 0.14) * (0.04 + 0.96 * this.zumbido), ctx.currentTime, 3);
+      const rev = P.reverb || 0.55;
+      this.envioRev.gain.setTargetAtTime(noche ? Math.max(0.75, rev) : rev, ctx.currentTime, 3);
       const arpe = P.arpe(noche ? 0 : r.tn);
       while (this._proximoPaso < hasta) {
         const t0 = this._proximoPaso, paso = this._paso++, p = paso % 32, s = p % 16;
         const t = t0 + (s % 2 ? (P.swing || 0) * semi : 0);       // el swing atrasa las semicorcheas impares
         if (p === 0 && this._paso > 1) this._cambiarAcorde(t);
+        if (s % 4 === 0) { this._negraEn = t0; this._negra = semi * 4; }   // para que el pulso del panel lata con la música
         if (!noche) {
           if (P.bombo[s] && (s === 0 || r.tn > 0.05 || s === 8 || !P.bombo[4])) this._bombo(t, s === 0 ? 0.42 : 0.32);
           if (P.caja && P.caja[s]) this._caja(t, 0.16 + 0.06 * r.tn);
@@ -447,7 +486,8 @@
     // el zumbido. En las cianobacterias la base es el zumbido mismo (el colchón de acordes, que ahí
     // queda siempre encendido); en los otros tres es un pulso rítmico propio.
     _base(t, s, paso, noche) {
-      const k = noche ? 0.6 : 1, raiz = this._raiz();
+      let k = noche ? 0.6 : 1;
+      const raiz = this._raiz();
       const a = (this._acordes || ACORDES)[this._acorde] || ACORDES.I;
       switch (this.especie) {
         case "pulgas":   // el acorde en corcheas cortitas, como un pad que bombea
@@ -457,7 +497,8 @@
                 caida: 0.16, destino: [this.filtroPad, this.envioEco] });
           break;
         case "fijo": {   // downtempo broken beat: bombo quebrado, caja atrasada, fantasmas y hats con swing
-          const tn = this.r.tn;
+          const tn = this.r.tn, b = this.perfil.bateria || 1;
+          k *= b;
           if (s === 0 || s === 7 || (s === 10 && paso % 32 >= 16)) this._bombo(t, (s === 0 ? 0.36 : 0.26) * k);
           if (s === 4 || s === 12) this._caja(t, 0.11 * k);
           if ((s === 14 || (s === 9 && paso % 32 < 16)) && Math.random() < 0.6 + 0.3 * tn) this._caja(t, 0.035 * k);
@@ -613,6 +654,7 @@
   SCV.ACORDES = ACORDES;
   SCV.euclides = euclides;
   SCV.PERFILES_MUSICA = PERFILES;
+  SCV.ESTILOS_MUSICA = ESTILOS;
   SCV.tempoMusica = tempoMusica;
   if (typeof module !== "undefined") module.exports = SCV;
 })(typeof globalThis !== "undefined" ? globalThis : this);

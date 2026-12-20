@@ -77,7 +77,15 @@ for (const especie of ["fijo", "cianobacterias", "microcystis", "pulgas"]) {
 }
 // El zumbido de fondo sigue a un evento de cada mundo.
 s.especie = "fijo"; s.actualizar({ D: 0.02, luz: 0, z: {}, vivas: [true, true] });
-if (s.zumbido !== 0) throw new Error("la hidra zumba de noche");
+if (s.zumbido !== 0.45) throw new Error("la hidra ambient no queda en su colchón mínimo de noche");
+// La versión anterior quedó como estilo "broken beat": sin colchón de noche, batería entera.
+if (s.siguienteEstilo() !== "broken beat") throw new Error("la hidra no tiene el estilo broken beat");
+if (s.perfil.bateria !== 1 || s.perfil.pad !== 0.09) throw new Error("el broken beat no es la versión anterior");
+s.actualizar({ D: 0.02, luz: 0, z: {}, vivas: [true, true] });
+if (s.zumbido !== 0) throw new Error("el broken beat zumba de noche");
+if (s.siguienteEstilo() !== "ambient" || s.perfil.bateria !== 0.5) throw new Error("no vuelve al ambient");
+s.especie = "pulgas"; if (s.siguienteEstilo() !== null) throw new Error("las pulgas no tienen otro estilo");
+s.especie = "fijo";
 s.actualizar({ D: 0.02, luz: 1, z: {}, vivas: [true, true] });
 if (s.zumbido !== 1) throw new Error("la hidra no zumba de día");
 s.especie = "microcystis"; s.actualizar({ D: 0.02, luz: 1, z: {}, tox: [1, 2] });
@@ -96,6 +104,9 @@ for (const especie of ["pulgas", "fijo", "microcystis"]) {
 }
 s.especie = "pulgas"; s.amontonadas = 0; s.actualizar({ D: 0.02, luz: 1, z: {} });
 if (s.zumbido !== 0) throw new Error("las pulgas zumban separadas");
+// El pulso del panel late con las negras de la música.
+const f = s.fase();
+if (!(f >= 0 && f < 1)) throw new Error("fase del pulso rara: " + f);
 const tempos = ["pulgas", "fijo", "cianobacterias", "microcystis"].map((m) => SCV.tempoMusica(SCV.ritmo(est(0.02, 1, "s")), m));
 if (new Set(tempos).size !== 4) throw new Error("los ecosistemas tienen el mismo tempo: " + tempos);
 if (!(Math.min(...tempos) >= 85)) throw new Error("tempo lento: " + tempos);   // la hidra es downtempo

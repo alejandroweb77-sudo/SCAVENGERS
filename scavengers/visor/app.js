@@ -32,6 +32,8 @@
   let mensaje = "cargando…";
   let mensajeHasta = 0;
   const sonido = new SCV.Sonido();
+  // &estilo=broken: la hidra con su versión anterior, el downtempo broken beat más seco.
+  if ((q.get("estilo") || "").startsWith("broken")) sonido.estilos.fijo = "broken beat";
   let conSonido = q.get("sonido") !== "0";
   let sonidoListo = false;
   const camara = new SCV.Camara(parseFloat(q.get("giro")) || 77);
@@ -271,6 +273,7 @@
     else if (e.key === "m") { if (!sonidoListo) { conSonido = true; activarSonido(); } else avisar(sonido.alternarSilencio() ? "sin sonido" : "con sonido"); }
     else if (/^[1-6]$/.test(e.key)) elegir(parseInt(e.key, 10) - 1);
     else if (e.key === "Tab" && varias()) { elegir(lugarElegida() + (e.shiftKey ? -1 : 1)); e.preventDefault(); }
+    else if (e.key === "b" && !e.metaKey && !e.ctrlKey) { const n = sonido.siguienteEstilo(); avisar(n ? "música: " + n : "este mundo tiene un solo estilo"); }
     else if (e.key === "f") { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); }
   });
   // Cámara: arrastrar gira alrededor del eje central, la rueda acerca, doble clic vuelve.
@@ -455,6 +458,7 @@
       ahora: ahoraMs / 1000, vivo, sonido: sonidoListo && !sonido.silencio, ayuda, mensaje,
       camara: camara.actualizar(ahoraMs / 1000),
       particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0", verReflexion,
+      fasePulso: sonidoListo && !sonido.silencio ? sonido.fase() : null,
       elegida: partida ? (partida.idsEn(tick).includes(elegida) ? elegida : partida.idsEn(tick)[0]) : null,
     });
   }

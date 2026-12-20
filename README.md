@@ -962,7 +962,7 @@ acordes, ritmo y timbre, y todos siguen reaccionando a la tensión, al día y a 
 | ecosistema | estilo | tempo | escala y acordes | lo propio |
 |---|---|---|---|---|
 | pulgas de agua | house saltarín, con swing | 116–128 | mayor (los acordes de arriba) | bombo en negras, palmas, bajo a contratiempo, arpegio de onda cuadrada y "saltos" (un blip que sube) |
-| hidra verde | downtempo broken beat, con swing | 88–100 | dórico (La m7, Re, Sol, Mi m) | bombo quebrado y caja atrasada, acordes cortos que siguen en un eco largo, bajo profundo y chasquidos agudos de los nematocistos |
+| hidra verde | ambient sobre un broken beat suave, con swing | 88–100 | dórico (La m7, Re, Sol, Mi m) | colchón de acordes que no baja de 45 % ni de noche, mucha reverberación, la batería quebrada a media fuerza, arpegio de notas largas, bajo profundo y chasquidos agudos de los nematocistos |
 | cianobacterias | minimal en polirritmia | 120–132 | quintas apiladas, escala lidia | el bajo gira cada 12 pasos sobre compases de 16, campanas en espiral de quintas, el acento del heterocisto cada 9 pasos y las burbujas |
 | Microcystis | breakbeat oscuro | 136–150 | frigio (la segunda menor tensa) | bombo y caja quebrados, golpes fantasma, y un bajo de dos sierras desafinadas que se abre y se ensucia con la microcistina |
 
@@ -992,8 +992,13 @@ acorde en corcheas cortitas, como un pad que bombea; en la hidra, la batería qu
 quebrado, caja atrasada, golpes fantasma y hats con swing); en Microcystis, un ostinato grave en semicorcheas que no para. El zumbido
 atado a eventos sigue encima.
 
-El panel "pulso y medición" muestra el tempo de la música del ecosistema que se ve. Todo sigue en
-afinación justa.
+**Dos estilos en la hidra.** El de siempre es el ambient de la tabla. La versión anterior, más seca y
+bailable (batería entera, poco colchón, sin zumbido de noche), quedó guardada como **broken beat**: se elige
+abriendo el visor con `&estilo=broken` (sirve también con `&canal` para YouTube) o con la tecla **b**, que
+pasa de uno a otro mientras suena. Los demás mundos tienen un solo estilo.
+
+El panel "pulso y medición" muestra el tempo de la música del ecosistema que se ve, y con el sonido
+prendido su pulso late justo en las negras de la música que está sonando. Todo sigue en afinación justa.
 
 El navegador no deja que suene nada hasta el primer clic, toque o tecla en la página. En el iPhone,
 el sonido arranca al levantar el dedo; Safari 17 o más nuevo suena aunque esté la llave de silencio,

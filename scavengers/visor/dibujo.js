@@ -340,7 +340,9 @@
     const r = Object.assign({}, r0, { bpm: SCV.tempoMusica ? SCV.tempoMusica(r0, partida.inicio.mundo || "pulgas") : r0.bpm });
     const color = ZONA[r.zona];
     // Un punto que late al tempo del sonido.
-    const fase = (ahora * r.bpm / 60) % 1, latido = Math.exp(-fase * 6);
+    // Con sonido, late con las negras de la música que suena; sin sonido, a su tempo.
+    const fase = vista.fasePulso !== undefined && vista.fasePulso !== null ? vista.fasePulso : (ahora * r.bpm / 60) % 1;
+    const latido = Math.exp(-fase * 6);
     ctx.fillStyle = rgba(color, 0.25 + 0.75 * latido);
     ctx.beginPath(); ctx.arc(x + 12, 442, 5 + 5 * latido, 0, 2 * Math.PI); ctx.fill();
     texto(ctx, String(r.bpm), x + 34, 452, { tam: 30, color });
