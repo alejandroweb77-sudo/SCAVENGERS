@@ -63,7 +63,8 @@
 
   const MUNDO = { x: 40, y: 128, ancho: 904, alto: 876 };   // la ventana del mundo en la pantalla
   const ALTO_COMIDA = 5;        // altura (en celdas) de una celda con comida 1
-  const CAMARA_INICIAL = { theta: Math.PI / 4, phi: Math.atan(1 / Math.SQRT2), zoom: 1.08 };   // isométrica clásica
+  // ox, oy: cuánto se corrió el centro de la vista (en celdas), para mirar de cerca otra parte.
+  const CAMARA_INICIAL = { theta: Math.PI / 4, phi: Math.atan(1 / Math.SQRT2), zoom: 1.08, ox: 0, oy: 0 };   // isométrica clásica
 
   const acotar = (v, a, b) => (v < a ? a : v > b ? b : v);
   function rgba(hex, a) {
@@ -79,9 +80,9 @@
     const ct = Math.cos(c.theta), st = Math.sin(c.theta), sp = Math.sin(c.phi), cp = Math.cos(c.phi);
     const escala = (MUNDO.ancho / (lado * Math.SQRT2 * 1.02)) * c.zoom;
     const cx = MUNDO.x + MUNDO.ancho / 2, cy = MUNDO.y + MUNDO.alto / 2 + 30 * cp;
-    const medio = lado / 2;
+    const medio = lado / 2, mx = medio + (c.ox || 0), my = medio + (c.oy || 0);
     function p(x, y, z) {
-      const dx = x - medio, dy = y - medio;
+      const dx = x - mx, dy = y - my;
       const rx = dx * ct - dy * st, ry = dx * st + dy * ct;
       return { x: cx + escala * rx, y: cy + escala * (ry * sp - (z || 0) * cp), d: ry * cp + (z || 0) * sp };
     }
@@ -89,7 +90,7 @@
     // De la pantalla al piso (z = 0): para elegir una celda con el mouse.
     p.invertir = (X, Y) => {
       const rx = (X - cx) / escala, ry = (Y - cy) / (escala * sp);
-      return { x: rx * ct + ry * st + medio, y: -rx * st + ry * ct + medio };
+      return { x: rx * ct + ry * st + mx, y: -rx * st + ry * ct + my };
     };
     return p;
   }
@@ -1075,6 +1076,7 @@
   // ---------------------------------------------------------------- cámara automática
   // Si nadie toca la vista durante `cada` segundos, elige un ángulo al azar y va
   // hacia él despacio. Arrastrar con el mouse gira; la rueda acerca; doble clic vuelve.
+  const ZOOM_MAXIMO = 10;     // bien de cerca: una celda (1 cm²) llena buena parte de la vista
   class Camara {
     constructor(cada) {
       this.cada = cada > 0 ? cada : 77;
@@ -1088,7 +1090,26 @@
       this.actual.theta += dx * 0.008;
       this.actual.phi = acotar(this.actual.phi + dy * 0.006, 0.12, 1.5);
     }
-    acercar(factor, ahora) { this.tocar(ahora); this.actual.zoom = acotar(this.actual.zoom * factor, 0.55, 2.6); }
+    // Acercar: con ``foco`` (la celda bajo el mouse o entre los dedos), esa celda queda quieta en
+    // la pantalla, como en un mapa.
+    acercar(factor, ahora, foco, lado) {
+      this.tocar(ahora);
+      const a = this.actual, antes = a.zoom;
+      a.zoom = acotar(a.zoom * factor, 0.55, ZOOM_MAXIMO);
+      if (foco && lado) {
+        const k = antes / a.zoom, mx = lado / 2 + (a.ox || 0), my = lado / 2 + (a.oy || 0);
+        this.centrar(foco.x - (foco.x - mx) * k - lado / 2, foco.y - (foco.y - my) * k - lado / 2, lado);
+      }
+    }
+    // Correr la vista: ``dx, dy`` en celdas del piso.
+    mover(dx, dy, ahora, lado) {
+      this.tocar(ahora);
+      this.centrar((this.actual.ox || 0) + dx, (this.actual.oy || 0) + dy, lado);
+    }
+    centrar(ox, oy, lado) {
+      const m = (lado || 32) / 2;
+      this.actual.ox = acotar(ox, -m, m); this.actual.oy = acotar(oy, -m, m);
+    }
     reiniciar(ahora) { this.tocar(ahora); this.actual = Object.assign({}, CAMARA_INICIAL); }
     actualizar(ahora, azar) {
       azar = azar || Math.random;
@@ -1097,13 +1118,14 @@
         this.desde = Object.assign({}, this.actual);
         // Ángulo nuevo: al menos 60° más allá, para que se note el cambio.
         const giro = (Math.PI / 3 + azar() * (4 * Math.PI / 3)) * (azar() < 0.5 ? -1 : 1);
-        this.hacia = { theta: this.actual.theta + giro, phi: 0.3 + azar() * 0.95, zoom: 0.85 + azar() * 0.45 };
+        this.hacia = { theta: this.actual.theta + giro, phi: 0.3 + azar() * 0.95, zoom: 0.85 + azar() * 0.45, ox: 0, oy: 0 };
         this.t0 = ahora; this.ultimoCambio = ahora;
       }
       if (this.hacia) {
         const f = acotar((ahora - this.t0) / this.duracion, 0, 1);
         const e = f < 0.5 ? 4 * f * f * f : 1 - Math.pow(-2 * f + 2, 3) / 2;   // suave al salir y al llegar
-        for (const k of ["theta", "phi", "zoom"]) this.actual[k] = this.desde[k] + (this.hacia[k] - this.desde[k]) * e;
+        for (const k of ["theta", "phi", "zoom", "ox", "oy"])
+          this.actual[k] = (this.desde[k] || 0) + (this.hacia[k] - (this.desde[k] || 0)) * e;
         if (f >= 1) { this.hacia = null; this.ultimoCambio = ahora; }
       }
       return this.actual;

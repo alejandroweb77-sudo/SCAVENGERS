@@ -24,9 +24,8 @@
            background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
   #mundo:focus { outline: 1px solid #8c7cff; }
   #mundo[hidden] { display: none; }
-  /* Con el ratón quieto el menú se apaga (para la tele); vuelve al moverlo o al pasar por encima. */
-  #mundo { transition: opacity 0.6s; }
-  body.sin-cursor #mundo:not(:hover):not(:focus), body.transmision:not(.con-raton) #mundo:not(:hover):not(:focus) { opacity: 0; }
+  /* Con &menu (uso a mano) el cursor no se esconde nunca. */
+  body.manual, body.manual.transmision, body.manual.sin-cursor { cursor: auto; }
 </style>
 </head>
 <body>

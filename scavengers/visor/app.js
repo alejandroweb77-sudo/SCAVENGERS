@@ -13,7 +13,7 @@
 //   &criatura=2                con una colonia, el número de la criatura que sigue la lupa (por defecto la primera)
 //   &mundo=cianobacterias      con varios mundos (o varias partidas), cuál mostrar; el menú de arriba los cambia
 //   &rotar=15                  con varios mundos, pasa al siguiente cada 15 minutos (para la transmisión)
-//   &menu                      con &transmision, muestra igual el menú de mundos (se esconde con el ratón quieto)
+//   &menu                      para usarlo a mano: el menú de mundos y el cursor siempre a la vista (también con &transmision)
 (function () {
   "use strict";
   const SCV = window.SCV;
@@ -72,6 +72,9 @@
   window.addEventListener("resize", ajustar);
   ajustar();
   if (TRANSMISION) document.body.classList.add("transmision");
+  // &menu: para usarlo a mano (también al transmitir a una tele): el cursor y el menú siempre a la vista.
+  const MANUAL = q.has("menu");
+  if (MANUAL) document.body.classList.add("manual");
 
   // ---------------------------------------------------------------- carga
   async function traer(url) {
@@ -236,33 +239,46 @@
   let arrastre = null, movido = 0;
   // Punteros activos: un dedo (o el mouse) gira; dos dedos pellizcan para acercar.
   const punteros = new Map();
-  let pellizco = null, ultimoToque = 0, ultimoToquePos = null;
+  let pellizco = null, ultimoToque = 0, ultimoToquePos = null, correr = false, medio = null;
+  const centroDedos = () => { const [a, b] = [...punteros.values()]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+  // La celda del piso bajo un punto de la pantalla, con la cámara de ahora.
+  const celdaEn = (p) => (partida ? SCV.proyector(camara.actual, partida.lado).invertir(p[0], p[1]) : null);
+  function moverVista(desde, hasta, ahora) {
+    const a = celdaEn(desde), b = celdaEn(hasta);
+    if (a && b) camara.mover(a.x - b.x, a.y - b.y, ahora, partida.lado);
+  }
+  lienzo.addEventListener("contextmenu", (e) => e.preventDefault());   // el botón derecho corre la vista
   const distancia = () => { const [a, b] = [...punteros.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
   lienzo.addEventListener("pointerdown", (e) => {
     const p = enLienzo(e);
     punteros.set(e.pointerId, p);
     try { lienzo.setPointerCapture(e.pointerId); } catch (_) { /* nada */ }
+    // Con mayúscula o el botón derecho, arrastrar corre la vista en vez de girarla.
+    correr = e.shiftKey || e.button === 2;
     if (punteros.size === 1) { movido = 0; arrastre = enMundo(p) ? p : null; }
-    else { arrastre = null; pellizco = distancia(); movido += 99; }
+    else { arrastre = null; pellizco = distancia(); medio = centroDedos(); movido += 99; }
   });
   lienzo.addEventListener("pointermove", (e) => {
     if (!punteros.has(e.pointerId)) return;
     const p = enLienzo(e);
     punteros.set(e.pointerId, p);
     if (punteros.size >= 2) {
-      const d = distancia();
-      if (pellizco && d > 0) camara.acercar(d / pellizco, performance.now() / 1000);
-      pellizco = d;
+      // Dos dedos: pellizcar acerca hacia el medio de los dedos; moverlos juntos corre la vista.
+      const d = distancia(), c = centroDedos(), ahora = performance.now() / 1000;
+      if (medio) moverVista(medio, c, ahora);
+      if (pellizco && d > 0) camara.acercar(d / pellizco, ahora, celdaEn(c), partida && partida.lado);
+      pellizco = d; medio = c;
       return;
     }
     if (!arrastre) return;
-    camara.girar(p[0] - arrastre[0], p[1] - arrastre[1], performance.now() / 1000);
+    if (correr) moverVista(arrastre, p, performance.now() / 1000);
+    else camara.girar(p[0] - arrastre[0], p[1] - arrastre[1], performance.now() / 1000);
     movido += Math.abs(p[0] - arrastre[0]) + Math.abs(p[1] - arrastre[1]);
     arrastre = p;
   });
   const soltar = (e) => {
     punteros.delete(e.pointerId);
-    if (punteros.size < 2) pellizco = null;
+    if (punteros.size < 2) { pellizco = null; medio = null; }
     arrastre = punteros.size === 1 ? [...punteros.values()][0] : null;
     if (e.type !== "pointerup") return;
     activarSonido();   // en el iPhone el audio se destraba al levantar el dedo
@@ -281,7 +297,9 @@
   lienzo.addEventListener("wheel", (e) => {
     if (!enMundo(enLienzo(e))) return;
     e.preventDefault();
-    camara.acercar(Math.exp(-e.deltaY * 0.0015), performance.now() / 1000);
+    // La rueda o el pellizco del trackpad acercan hacia donde está el mouse.
+    camara.acercar(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), performance.now() / 1000,
+      celdaEn(enLienzo(e)), partida && partida.lado);
   }, { passive: false });
   // Safari del iPhone: que el gesto de pellizcar no agrande la página.
   for (const tipo of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(tipo, (e) => e.preventDefault());
@@ -327,7 +345,8 @@
     document.body.classList.remove("sin-cursor");
     document.body.classList.add("con-raton");          // al transmitir: el cursor y el menú vuelven un rato
     clearTimeout(quieto);
-    quieto = setTimeout(() => { document.body.classList.add("sin-cursor"); document.body.classList.remove("con-raton"); }, 2500);
+    if (!MANUAL)
+      quieto = setTimeout(() => { document.body.classList.add("sin-cursor"); document.body.classList.remove("con-raton"); }, 2500);
   });
 
   // ---------------------------------------------------------------- reloj
@@ -370,13 +389,13 @@
     if (!sonidoListo && sonido.ctx && sonido.ctx.state === "running") sonidoListo = true;   // iPhone: se destrabó
     if (mensajeHasta && ahoraMs > mensajeHasta) { mensaje = ""; mensajeHasta = 0; }
     let ayuda = "";
-    if (!TRANSMISION && partida) {
+    if ((!TRANSMISION || MANUAL) && partida) {
       const tactil = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
       const son = !conSonido ? "" : sonidoListo ? (tactil ? "" : "m: silencio · ") : tactil ? "tocá para el sonido · " : "clic o una tecla: sonido · ";
       const hayVarias = varias();
-      const cam = tactil ? "un dedo: girar · dos dedos: acercar · doble toque: vista inicial · toque en una celda: lupa"
+      const cam = tactil ? "un dedo: girar · dos dedos: acercar y mover · doble toque: vista inicial · toque en una celda: lupa"
           + (hayVarias ? " · toque en una criatura: seguirla" : "")
-        : "arrastrar: girar · rueda: acercar · doble clic: vista inicial · clic en una celda: lupa"
+        : "arrastrar: girar · mayúscula o botón derecho + arrastrar: mover · rueda: acercar · doble clic: vista inicial · clic: lupa"
           + (hayVarias ? " · 1–6, Tab o clic: seguir a una criatura" : "");
       ayuda = vivo ? `${cam} · ${son}f: pantalla completa`
         : `${pausa ? "❚❚" : "▶"} ×${velocidad} min/s · espacio: pausa · ← →: velocidad · ${cam} · ${son}clic en la tensión: saltar`;
