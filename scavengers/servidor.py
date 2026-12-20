@@ -127,7 +127,8 @@ class Difusor:
 def crear_servidor(puerto: int = 8765, host: str = "127.0.0.1",
                    partida: str | Path | dict[str, Path] | None = None,
                    difusor: Difusor | dict[str, Difusor] | None = None,
-                   nombres: dict[str, str] | None = None) -> ThreadingHTTPServer:
+                   nombres: dict[str, str] | None = None,
+                   en_pantalla=None) -> ThreadingHTTPServer:
     """Sirve el visor. ``partida`` (para repetir) y ``difusor`` (en vivo) pueden ser uno solo o
     varios por nombre: entonces el visor muestra un menú para pasar de uno a otro
     (``/mundos`` los lista; cada ruta toma ``?mundo=clave``)."""
@@ -164,6 +165,10 @@ def crear_servidor(puerto: int = 8765, host: str = "127.0.0.1",
                 lista = [{"clave": k, "nombre": nombres.get(k, k)} for k in fuentes]
                 return self._enviar(json.dumps({"vivo": bool(difusores), "mundos": lista},
                                                ensure_ascii=False).encode("utf-8"), "application/json")
+            if ruta == "/en-pantalla":
+                # La rotación del canal: qué ecosistema va ahora (o null si no hay rotación).
+                info = en_pantalla() if en_pantalla else {"mundo": None}
+                return self._enviar(json.dumps(info).encode(), "application/json")
             if ruta == "/partida.jsonl":
                 if partida is None or not partida.exists():
                     return self.send_error(HTTPStatus.NOT_FOUND, "no hay partida para repetir")

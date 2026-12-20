@@ -1045,6 +1045,13 @@ mundo sigue. Si la criatura muere, a las 24 h de juego aparece otra.
 - `--nombre "Terrario uno"` pone el nombre en pantalla.
 
 
+**Canal de YouTube: un ecosistema por día.** Con `--canal-horas 24`, el mundo en vivo lleva la cuenta
+de qué ecosistema toca mostrar: empieza con pulgas de agua y pasa al siguiente cada 24 horas reales
+(`--canal-orden` cambia el orden). Los cuatro mundos siguen corriendo; solo cambia cuál se ve. La cuenta
+queda en `canal.json`, así que sigue igual aunque se reinicie el programa o se recargue la página. La
+rotación solo se activa con `&canal` en la dirección (`/?vivo&transmision&canal`, la de la
+transmisión); sin `&canal`, el visor (`/?vivo`) tiene el menú para que cada persona elija su ecosistema.
+
 **Qué opina el agente.** El mundo perpetuo anota un diario por día de juego (`diario.jsonl` en la
 carpeta de cada mundo): quiénes viven, nacimientos y muertes, qué hizo el agente, cuántas horas estuvo
 cada variable fuera de la zona segura y su nota. Cada 30 días (`--reflexion-cada`, 0 = nunca) le pasa

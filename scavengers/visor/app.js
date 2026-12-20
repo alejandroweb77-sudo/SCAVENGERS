@@ -13,6 +13,7 @@
 //   &criatura=2                con una colonia, el número de la criatura que sigue la lupa (por defecto la primera)
 //   &mundo=cianobacterias      con varios mundos (o varias partidas), cuál mostrar; el menú de arriba los cambia
 //   &rotar=15                  con varios mundos, pasa al siguiente cada 15 minutos (para la transmisión)
+//   &canal                     el ecosistema lo elige el mundo en vivo (perpetuo --canal-horas 24): uno por vez
 //   &menu                      para usarlo a mano: el menú de mundos y el cursor siempre a la vista (también con &transmision)
 (function () {
   "use strict";
@@ -173,7 +174,20 @@
   // Que las teclas del visor no muevan el menú.
   menu.addEventListener("keydown", (e) => { if (e.key !== "Enter" && e.key !== "Escape") e.stopPropagation(); });
 
+  // &canal: el ecosistema lo elige el mundo en vivo (python -m scavengers.perpetuo --canal-horas 24):
+  // uno por vez, y el visor cambia solo cuando le toca al siguiente.
+  const CANAL = q.has("canal");
+  async function mundoDelCanal() {
+    try { const r = await fetch("/en-pantalla", { cache: "no-store" }); return r.ok ? (await r.json()).mundo : null; }
+    catch (_) { return null; }
+  }
+  if (CANAL) setInterval(async () => {
+    const m = await mundoDelCanal();
+    if (m && m !== mundoActual) { cambiarMundo(m); if (!menu.hidden) menu.value = m; }
+  }, 20000);
+
   async function cargar() {
+    if (CANAL) { const m = await mundoDelCanal(); if (m) mundoActual = m; }
     await prepararMenu();
     if (q.has("vivo")) return empezarVivo();
     const url = q.get("partida") || conMundo("partida.jsonl");
