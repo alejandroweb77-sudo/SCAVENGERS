@@ -986,6 +986,12 @@ en la hidra, la luz que les llega a sus algas (de día sí, de noche no); en las
 colonia está amontonada (solo cuando crece y se juntan); en Microcystis, la microcistina del sector peor
 (con el agua limpia casi no suena, y llega al máximo en el valor de riesgo de la OMS, 24 µg/L).
 
+**La base de fondo** suena siempre, también de noche y sin eventos. En las cianobacterias la base es el
+zumbido mismo, que ahí nunca baja de tres cuartos. En los otros tres es un pulso propio: en las pulgas, el
+acorde en corcheas cortitas, como un pad que bombea; en la hidra, un latido dub (un sub en negras y un
+siseo suave en semicorcheas); en Microcystis, un ostinato grave en semicorcheas que no para. El zumbido
+atado a eventos sigue encima.
+
 El panel "pulso y medición" muestra el tempo de la música del ecosistema que se ve. Todo sigue en
 afinación justa.
 

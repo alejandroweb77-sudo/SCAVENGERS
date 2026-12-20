@@ -229,7 +229,7 @@
       const media = (l) => (l && l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0);
       const vivas = est.vivas ? est.vivas.filter((v) => v).length / Math.max(1, est.vivas.length) : 1;
       switch (this.especie) {
-        case "cianobacterias": return Math.min(1, media(est.foto) / 1.2);
+        case "cianobacterias": return Math.max(0.75, Math.min(1, media(est.foto) / 1.2));   // su base: siempre
         case "fijo": return Math.min(1, (est.luz || 0) * vivas);
         case "microcystis": return Math.min(1, est.tox ? (est.tox[1] || 0) / 24 : 0);
         default: return Math.min(1, this.amontonadas * 2);
@@ -433,10 +433,37 @@
         // Un respiro de aire cada compás, que se abre con la tensión.
         if (s === 12 && !noche) this._ruido(t, 1.6, "bandpass", 900 + 1500 * r.tn, 0.8, 0.02, 0.6, this.envioRev);
         if (this.especie === "cianobacterias" || this.especie === "microcystis") this._ciano(t, this._paso, noche);
+        this._base(t, s, paso, noche);
         // Los eventos del mundo suenan en el compás: uno o dos por paso (uno de noche), para que
         // muchos juntos no se vuelvan ruido.
         for (let n = noche ? 1 : 2; n > 0 && this._cola.length; n--) this._tocarEvento(t, this._cola.shift(), semi);
         this._proximoPaso += semi;
+      }
+    }
+
+    // La base de fondo de cada ecosistema: suena siempre, también de noche (más suave), como antes
+    // el zumbido. En las cianobacterias la base es el zumbido mismo (el colchón de acordes, que ahí
+    // queda siempre encendido); en los otros tres es un pulso rítmico propio.
+    _base(t, s, paso, noche) {
+      const k = noche ? 0.6 : 1, raiz = this._raiz();
+      const a = (this._acordes || ACORDES)[this._acorde] || ACORDES.I;
+      switch (this.especie) {
+        case "pulgas":   // el acorde en corcheas cortitas, como un pad que bombea
+          if (s % 2 === 0)
+            for (const r of a.slice(1, 3))
+              this._nota(t, RAIZ * r * (noche ? 1 : 2), { tipo: "triangle", vol: 0.016 * k * (s % 4 === 0 ? 1 : 0.6), ataque: 0.01,
+                caida: 0.16, destino: [this.filtroPad, this.envioEco] });
+          break;
+        case "fijo":     // latido dub: un sub en negras y un siseo suave en semicorcheas
+          if (s % 4 === 0) this._nota(t, raiz / 4 * (raiz < 100 ? 2 : 1), { tipo: "sine", vol: 0.075 * k, ataque: 0.01, caida: 0.5 });
+          this._ruido(t, 0.05, "bandpass", 5200, 1.5, (s % 2 ? 0.006 : 0.011) * k, 0.003, this.envioEco);
+          break;
+        case "microcystis": {   // un ostinato grave en semicorcheas que no para
+          const patron = [1, 1, 3 / 2, 1, 2, 1, 6 / 5, 1];
+          this._nota(t, raiz / 2 * patron[paso % 8], { tipo: "sine", armonico: 2, vol: (s % 4 === 0 ? 0.05 : 0.032) * k, ataque: 0.004, caida: 0.11 });
+          break;
+        }
+        default: break;   // cianobacterias: el zumbido (ver _nivelZumbido)
       }
     }
 

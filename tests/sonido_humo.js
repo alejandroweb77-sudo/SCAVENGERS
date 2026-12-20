@@ -84,6 +84,16 @@ s.especie = "microcystis"; s.actualizar({ D: 0.02, luz: 1, z: {}, tox: [1, 2] })
 if (!(s.zumbido < 0.1)) throw new Error("Microcystis zumba con el agua limpia");
 s.especie = "cianobacterias"; s.actualizar({ D: 0.02, luz: 1, z: {}, foto: [1.5, 2] });
 if (!(s.zumbido > 0.9)) throw new Error("la floración no zumba");
+s.actualizar({ D: 0.02, luz: 0, z: {}, foto: [0, 0] });
+if (!(s.zumbido >= 0.75)) throw new Error("en las cianobacterias el zumbido es la base: no se apaga");
+// La base de los otros tres suena siempre, también de noche y sin eventos.
+for (const especie of ["pulgas", "fijo", "microcystis"]) {
+  s.especie = especie; s._cola = [];
+  s.actualizar({ D: 0.0, luz: 0, z: {} });
+  const antes = notas.length;
+  for (let i = 0; i < 80; i++) { s.ctx.currentTime += 0.05; s._programar(); }
+  if (!(notas.length - antes > 4)) throw new Error("sin base de fondo en " + especie);
+}
 s.especie = "pulgas"; s.amontonadas = 0; s.actualizar({ D: 0.02, luz: 1, z: {} });
 if (s.zumbido !== 0) throw new Error("las pulgas zumban separadas");
 const tempos = ["pulgas", "fijo", "cianobacterias", "microcystis"].map((m) => SCV.tempoMusica(SCV.ritmo(est(0.02, 1, "s")), m));
