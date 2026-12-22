@@ -25,6 +25,9 @@
 #   SALIDA      1080 (por defecto) o 720, para servidores de 2 núcleos
 #   FPS         cuadros por segundo (por defecto 30)
 #   VIDEO_KBPS  por defecto 6000 en 1080 y 4000 en 720 (mínimos de YouTube: 5000 y 3000)
+#   PRESET      preset de x264 (por defecto veryfast; superfast o ultrafast gastan menos CPU)
+#   CAPTURA     tamaño de la pantalla virtual: 1080 (por defecto) o 720. Con 720 Chromium
+#               dibuja y ffmpeg graba 1280×720 sin reescalar: para máquinas de 1 núcleo.
 #   NAVEGADOR   ruta de Chromium o Chrome, si no lo encuentra solo
 #   NAVEGADOR_EXTRA  opciones de más para Chromium (en el contenedor: --no-sandbox)
 set -euo pipefail
@@ -37,6 +40,15 @@ case "$SALIDA" in
   1080) VIDEO_KBPS="${VIDEO_KBPS:-6000}"; ESCALA=() ;;
   720)  VIDEO_KBPS="${VIDEO_KBPS:-4000}"; ESCALA=(-vf "scale=1280:720:flags=bilinear") ;;
   *) echo "SALIDA tiene que ser 1080 o 720" >&2; exit 1 ;;
+esac
+PRESET="${PRESET:-veryfast}"
+CAPTURA="${CAPTURA:-1080}"
+case "$CAPTURA" in
+  1080) TAM=1920x1080; TAM_COMA=1920,1080 ;;
+  720)  TAM=1280x720;  TAM_COMA=1280,720
+        [[ $SALIDA == 720 ]] || { echo "CAPTURA=720 va con SALIDA=720" >&2; exit 1; }
+        ESCALA=() ;;
+  *) echo "CAPTURA tiene que ser 1080 o 720" >&2; exit 1 ;;
 esac
 PANTALLA="${PANTALLA:-:99}"
 PRUEBA="${PRUEBA:-}"
@@ -71,9 +83,9 @@ limpiar() {
 trap limpiar EXIT
 trap 'exit 0' INT TERM   # al parar (systemd o docker), salir del bucle y limpiar
 
-# 1. Pantalla virtual de 1920×1080 (si quedó un candado de una corrida anterior, se borra).
+# 1. Pantalla virtual de 1920×1080 (o 1280×720 con CAPTURA=720) (si quedó un candado de una corrida anterior, se borra).
 pgrep -f "Xvfb $PANTALLA" >/dev/null || rm -f "/tmp/.X${PANTALLA#:}-lock"
-Xvfb "$PANTALLA" -screen 0 1920x1080x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb "$PANTALLA" -screen 0 ${TAM}x24 -nolisten tcp >/dev/null 2>&1 &
 PIDS+=($!)
 export DISPLAY="$PANTALLA"
 sleep 1
@@ -94,7 +106,7 @@ fi
 "$NAVEGADOR" --kiosk --no-first-run --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
   --disable-dev-shm-usage --hide-scrollbars --autoplay-policy=no-user-gesture-required \
   --disable-gpu --no-default-browser-check --disable-features=Translate,MediaRouter ${NAVEGADOR_EXTRA:-} \
-  --window-position=0,0 --window-size=1920,1080 --user-data-dir="$PERFIL" "$URL_VISOR" >/dev/null 2>&1 &
+  --window-position=0,0 --window-size=$TAM_COMA --user-data-dir="$PERFIL" "$URL_VISOR" >/dev/null 2>&1 &
 PIDS+=($!)
 sleep 8
 
@@ -102,12 +114,12 @@ sleep 8
 #    -loglevel warning: para que la clave no aparezca en la consola ni en los registros.
 CODIFICAR=(
   "${ESCALA[@]}"
-  -c:v libx264 -preset veryfast -pix_fmt yuv420p
+  -c:v libx264 -preset "$PRESET" -pix_fmt yuv420p
   -b:v "${VIDEO_KBPS}k" -maxrate "${VIDEO_KBPS}k" -bufsize "$((VIDEO_KBPS * 2))k"
   -g "$((FPS * 2))" -keyint_min "$((FPS * 2))"
   -c:a aac -b:a 128k -ar 44100 -ac 2
 )
-ENTRADA=(-thread_queue_size 1024 -f x11grab -draw_mouse 0 -video_size 1920x1080 -framerate "$FPS" -i "$PANTALLA"
+ENTRADA=(-thread_queue_size 1024 -f x11grab -draw_mouse 0 -video_size "$TAM" -framerate "$FPS" -i "$PANTALLA"
          -thread_queue_size 1024 "${AUDIO[@]}")
 
 if [[ -n "$PRUEBA" ]]; then

@@ -88,6 +88,12 @@ if [[ ! -f $CLAVES ]]; then
     sed -i 's/^SALIDA=1080/SALIDA=720/' "$CLAVES"
     printf '\n# Puesto por el instalador: %s núcleos reales.\nFPS=24\n' "$NUCLEOS" >> "$CLAVES"
   fi
+  # Con 1 solo núcleo (por ejemplo la Ampere gratis de Oracle con 1 OCPU): Chromium dibuja
+  # directo en 1280×720 y x264 usa un preset más liviano.
+  if (( NUCLEOS < 2 )); then
+    sed -i 's/^FPS=24$/FPS=20/' "$CLAVES"
+    printf 'CAPTURA=720\nPRESET=superfast\n' >> "$CLAVES"
+  fi
 fi
 
 echo "6/6 Servicios…"
