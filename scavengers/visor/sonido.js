@@ -76,7 +76,12 @@
       if (!AC) return false;
       // iPhone: que suene aunque esté la llave de silencio (Safari 17+).
       try { if (g.navigator && g.navigator.audioSession) g.navigator.audioSession.type = "playback"; } catch (_) { /* nada */ }
-      const ctx = (this.ctx = new AC());
+      // En la transmisión (?transmision) nadie toca la pantalla: se prioriza que el sonido no se
+      // corte sobre que responda rápido. Búfer de audio más grande y notas programadas con más
+      // adelanto, para que un tirón del navegador (sin GPU, en un servidor) no deje huecos.
+      const enVivo = /[?&]transmision(&|=|$)/.test((g.location && g.location.search) || "");
+      this._adelanto = enVivo ? 1.0 : 0.25;
+      const ctx = (this.ctx = enVivo ? new AC({ latencyHint: "playback" }) : new AC());
       // iPhone: Safari solo destraba el audio si suena algo dentro del toque. Un instante de silencio alcanza.
       try {
         const vacio = ctx.createBufferSource();
@@ -250,7 +255,7 @@
     // Programa los pasos (semicorcheas) un poco por adelantado con el reloj del audio.
     _programar() {
       if (!this.activo) return;
-      const ctx = this.ctx, hasta = ctx.currentTime + 0.25, r = this.r, noche = this.noche;
+      const ctx = this.ctx, hasta = ctx.currentTime + (this._adelanto || 0.25), r = this.r, noche = this.noche;
       const bpm = noche ? Math.max(60, r.bpm - 12) : r.bpm;
       const semi = 60 / bpm / 4;
       this.eco.delayTime.setTargetAtTime(semi * 3, ctx.currentTime, 0.5);   // corchea con puntillo

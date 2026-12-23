@@ -107,7 +107,9 @@ fi
 # ofrece traducir la página (está en español y el servidor en inglés) y el cartel sale al aire.
 mkdir -p "$PERFIL/Default"
 printf '%s' '{"translate":{"enabled":false},"intl":{"accept_languages":"es"}}' > "$PERFIL/Default/Preferences"
-"$NAVEGADOR" --kiosk --lang=es --accept-lang=es --no-first-run --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
+# PULSE_LATENCY_MSEC: búfer de 150 ms hacia PulseAudio; con el de 23 ms por defecto el sonido se
+# cortaba cada vez que el servidor se cargaba.
+PULSE_LATENCY_MSEC=150 "$NAVEGADOR" --kiosk --lang=es --accept-lang=es --no-first-run --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
   --disable-dev-shm-usage --hide-scrollbars --autoplay-policy=no-user-gesture-required \
   --disable-gpu --no-default-browser-check --disable-features=Translate,MediaRouter ${NAVEGADOR_EXTRA:-} \
   --window-position=0,0 --window-size=$TAM_COMA --user-data-dir="$PERFIL" "$URL_VISOR" >/dev/null 2>&1 &
