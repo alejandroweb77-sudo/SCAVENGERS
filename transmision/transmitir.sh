@@ -103,7 +103,11 @@ else
 fi
 
 # 3. El visor en Chromium, a pantalla completa, con sonido sin tener que hacer clic.
-"$NAVEGADOR" --kiosk --no-first-run --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
+# El perfil arranca con el traductor apagado y el idioma en español: si no, Chromium
+# ofrece traducir la página (está en español y el servidor en inglés) y el cartel sale al aire.
+mkdir -p "$PERFIL/Default"
+printf '%s' '{"translate":{"enabled":false},"intl":{"accept_languages":"es"}}' > "$PERFIL/Default/Preferences"
+"$NAVEGADOR" --kiosk --lang=es --accept-lang=es --no-first-run --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
   --disable-dev-shm-usage --hide-scrollbars --autoplay-policy=no-user-gesture-required \
   --disable-gpu --no-default-browser-check --disable-features=Translate,MediaRouter ${NAVEGADOR_EXTRA:-} \
   --window-position=0,0 --window-size=$TAM_COMA --user-data-dir="$PERFIL" "$URL_VISOR" >/dev/null 2>&1 &
