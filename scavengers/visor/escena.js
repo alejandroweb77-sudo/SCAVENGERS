@@ -695,6 +695,41 @@
     return BUF_LOCAL.buf;
   }
 
+  // Capa del piso para el modo transmisión: misma resolución que el lienzo, opaca (parte del fondo
+  // que ya hay debajo) para que el resultado sea idéntico a dibujar directo.
+  const CAPA_PISO = { lienzo: null, clave: "", camara: "" };
+  function pisoEnCapa(ctx, camara, ahora, partida, pintar) {
+    if (typeof document === "undefined" || !ctx.getTransform || !ctx.canvas) return false;
+    const cam = camara || {};
+    const deCamara = [cam.theta, cam.phi, cam.zoom].join("|");
+    const quieta = deCamara === CAPA_PISO.camara;
+    CAPA_PISO.camara = deCamara;
+    if (!quieta) return false;
+    const m = ctx.getTransform();
+    const x0 = Math.round(MUNDO.x * m.a + m.e), y0 = Math.round(MUNDO.y * m.d + m.f);
+    const ancho = Math.max(1, Math.round(MUNDO.ancho * m.a)), alto = Math.max(1, Math.round(MUNDO.alto * m.d));
+    const clave = [deCamara, ancho, alto, Math.floor(ahora * 4), partida.inicio && partida.inicio.mundo].join("|");
+    let c = CAPA_PISO.lienzo;
+    if (!c) c = CAPA_PISO.lienzo = document.createElement("canvas");
+    if (CAPA_PISO.clave !== clave) {
+      if (c.width !== ancho || c.height !== alto) { c.width = ancho; c.height = alto; }
+      const g = c.getContext("2d");
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = "copy";
+      g.drawImage(ctx.canvas, x0, y0, ancho, alto, 0, 0, ancho, alto);
+      g.globalCompositeOperation = "source-over";
+      g.setTransform(m.a, 0, 0, m.d, m.e - x0, m.f - y0);
+      g.save(); pintar(g); g.restore();
+      CAPA_PISO.clave = clave;
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.drawImage(c, x0, y0);
+    ctx.restore();
+    return true;
+  }
+
   function dibujarEscena(ctx, partida, tick, est, vista) {
     const n = partida.lado, s = (partida.inicio && partida.inicio.lado_sector) || 8, k = n / s;
     const pr = conSuelo(proyector(vista.camara, n), partida);
@@ -705,55 +740,61 @@
     ctx.save();
     ctx.beginPath(); ctx.rect(MUNDO.x, MUNDO.y, MUNDO.ancho, MUNDO.alto); ctx.clip();
 
-    // Fondo: un brillo muy tenue del color de la peor zona.
-    const peor = SCV.peorZona ? SCV.peorZona(est) : "s";
-    const c0 = pr(n / 2, n / 2, 0);
-    const halo = ctx.createRadialGradient(c0.x, c0.y, 0, c0.x, c0.y, MUNDO.ancho * 0.42);
-    halo.addColorStop(0, rgba(ZONA[peor], peor === "s" ? 0.05 : 0.1)); halo.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = halo; ctx.fillRect(MUNDO.x, MUNDO.y, MUNDO.ancho, MUNDO.alto);
+    // El piso entero (fondo, baldosas, malla, borde, eje, noche, terreno y hábitat).
+    const piso = (c) => {
+      // Fondo: un brillo muy tenue del color de la peor zona.
+      const peor = SCV.peorZona ? SCV.peorZona(est) : "s";
+      const c0 = pr(n / 2, n / 2, 0);
+      const halo = c.createRadialGradient(c0.x, c0.y, 0, c0.x, c0.y, MUNDO.ancho * 0.42);
+      halo.addColorStop(0, rgba(ZONA[peor], peor === "s" ? 0.05 : 0.1)); halo.addColorStop(1, "rgba(0,0,0,0)");
+      c.fillStyle = halo; c.fillRect(MUNDO.x, MUNDO.y, MUNDO.ancho, MUNDO.alto);
 
-    // Piso: sectores teñidos por su zona (en baldosas de 2×2 que siguen el relieve), una malla
-    // de puntos sobre el terreno, el borde y el eje central.
-    const baldosa = relieve ? 2 : s;
-    for (let sy = 0; sy < k; sy++)
-      for (let sx = 0; sx < k; sx++) {
-        const z = campo ? zonaSector(campo, n, s, sx, sy) : "s";
-        const pulso = z === "s" ? 1 : 0.75 + 0.25 * Math.sin(ahora * 1.6 + sx + sy);
-        ctx.fillStyle = rgba(ZONA[z], ({ s: 0.018, r: 0.07, c: 0.13 })[z] * pulso);
-        for (let by = sy * s; by < (sy + 1) * s; by += baldosa)
-          for (let bx = sx * s; bx < (sx + 1) * s; bx += baldosa) {
-            const m0 = 0.25 * (bx === sx * s), m1 = 0.25 * (bx + baldosa === (sx + 1) * s);
-            const n0 = 0.25 * (by === sy * s), n1 = 0.25 * (by + baldosa === (sy + 1) * s);
-            cuadrilatero(ctx, pr, bx + m0, by + n0, bx + baldosa - m1, by + baldosa - n1, 0); ctx.fill();
-          }
+      // Piso: sectores teñidos por su zona (en baldosas de 2×2 que siguen el relieve), una malla
+      // de puntos sobre el terreno, el borde y el eje central.
+      const baldosa = relieve ? 2 : s;
+      for (let sy = 0; sy < k; sy++)
+        for (let sx = 0; sx < k; sx++) {
+          const z = campo ? zonaSector(campo, n, s, sx, sy) : "s";
+          const pulso = z === "s" ? 1 : 0.75 + 0.25 * Math.sin(ahora * 1.6 + sx + sy);
+          c.fillStyle = rgba(ZONA[z], ({ s: 0.018, r: 0.07, c: 0.13 })[z] * pulso);
+          for (let by = sy * s; by < (sy + 1) * s; by += baldosa)
+            for (let bx = sx * s; bx < (sx + 1) * s; bx += baldosa) {
+              const m0 = 0.25 * (bx === sx * s), m1 = 0.25 * (bx + baldosa === (sx + 1) * s);
+              const n0 = 0.25 * (by === sy * s), n1 = 0.25 * (by + baldosa === (sy + 1) * s);
+              cuadrilatero(c, pr, bx + m0, by + n0, bx + baldosa - m1, by + baldosa - n1, 0); c.fill();
+            }
+        }
+      c.fillStyle = relieve ? "#26233a" : "#1c1a28";
+      const pasoMalla = relieve ? 1 : 2;
+      for (let y = 0; y <= n; y += relieve ? 2 : 4) for (let x = 0; x <= n; x += pasoMalla) { const q = pr(x, y, 0); c.fillRect(q.x - 0.6, q.y - 0.6, 1.2, 1.2); }
+      c.beginPath();
+      for (let i = 0; i <= 4 * n; i++) {
+        const lado = Math.floor(i / n), t = i % n;
+        const [x, y] = lado === 0 ? [t, 0] : lado === 1 ? [n, t] : lado === 2 ? [n - t, n] : lado === 3 ? [0, n - t] : [0, 0];
+        const q = pr(x, y, 0);
+        if (i) c.lineTo(q.x, q.y); else c.moveTo(q.x, q.y);
       }
-    ctx.fillStyle = relieve ? "#26233a" : "#1c1a28";
-    const pasoMalla = relieve ? 1 : 2;
-    for (let y = 0; y <= n; y += relieve ? 2 : 4) for (let x = 0; x <= n; x += pasoMalla) { const q = pr(x, y, 0); ctx.fillRect(q.x - 0.6, q.y - 0.6, 1.2, 1.2); }
-    ctx.beginPath();
-    for (let i = 0; i <= 4 * n; i++) {
-      const lado = Math.floor(i / n), t = i % n;
-      const [x, y] = lado === 0 ? [t, 0] : lado === 1 ? [n, t] : lado === 2 ? [n - t, n] : lado === 3 ? [0, n - t] : [0, 0];
-      const q = pr(x, y, 0);
-      if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
-    }
-    ctx.strokeStyle = "#34314a"; ctx.lineWidth = 1; ctx.stroke();
-    const ejeA = pr(n / 2, n / 2, 0), ejeB = pr(n / 2, n / 2, 9.5);
-    ctx.setLineDash([2, 6]); ctx.strokeStyle = rgba(P.violeta, 0.22);
-    ctx.beginPath(); ctx.moveTo(ejeA.x, ejeA.y); ctx.lineTo(ejeB.x, ejeB.y); ctx.stroke(); ctx.setLineDash([]);
+      c.strokeStyle = "#34314a"; c.lineWidth = 1; c.stroke();
+      const ejeA = pr(n / 2, n / 2, 0), ejeB = pr(n / 2, n / 2, 9.5);
+      c.setLineDash([2, 6]); c.strokeStyle = rgba(P.violeta, 0.22);
+      c.beginPath(); c.moveTo(ejeA.x, ejeA.y); c.lineTo(ejeB.x, ejeB.y); c.stroke(); c.setLineDash([]);
 
-    // Noche: oscurece el piso (los puntos siguen brillando).
-    if (est) {
-      const noche = 1 - acotar(est.luz, 0, 1);
-      if (noche > 0) {
-        ctx.fillStyle = `rgba(3,2,18,${(0.45 * noche).toFixed(3)})`;
-        const b = relieve ? 4 : n;
-        for (let y = 0; y < n; y += b) for (let x = 0; x < n; x += b) { cuadrilatero(ctx, pr, x, y, x + b, y + b, 0); ctx.fill(); }
+      // Noche: oscurece el piso (los puntos siguen brillando).
+      if (est) {
+        const noche = 1 - acotar(est.luz, 0, 1);
+        if (noche > 0) {
+          c.fillStyle = `rgba(3,2,18,${(0.45 * noche).toFixed(3)})`;
+          const b = relieve ? 4 : n;
+          for (let y = 0; y < n; y += b) for (let x = 0; x < n; x += b) { cuadrilatero(c, pr, x, y, x + b, y + b, 0); c.fill(); }
+        }
       }
-    }
-    dibujarTerreno(ctx, partida, campo, pr, est ? 1 - acotar(est.luz, 0, 1) : 0);
-    dibujarHabitat(ctx, partida, campo, pr, ahora, est ? 1 - acotar(est.luz, 0, 1) : 0,
-      vista.ligero ? { camara: vista.camara, ahora, mundo: partida.inicio && partida.inicio.mundo } : null);
+      dibujarTerreno(c, partida, campo, pr, est ? 1 - acotar(est.luz, 0, 1) : 0);
+      dibujarHabitat(c, partida, campo, pr, ahora, est ? 1 - acotar(est.luz, 0, 1) : 0,
+        vista.ligero ? { camara: vista.camara, ahora, mundo: partida.inicio && partida.inicio.mundo } : null);
+    };
+    // En modo transmisión, con la cámara quieta, el piso se pinta 4 veces por segundo en una capa
+    // y se reusa entre medio; con la cámara girando se dibuja directo, como siempre.
+    if (!(vista.ligero && pisoEnCapa(ctx, vista.camara, ahora, partida, piso))) piso(ctx);
 
     // Partículas del mundo, estela y nube de probabilidad: todo en un solo lote de puntos.
     const part = particulasDe(partida, tick, vista);
