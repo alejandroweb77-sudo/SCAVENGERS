@@ -63,10 +63,17 @@
   let ultimaActualizacionSonido = 0;
 
   // ---------------------------------------------------------------- tamaño
+  // En la transmisión (dibujo aligerado) el lienzo se pinta al tamaño de la pantalla, no a 1920×1080:
+  // en un servidor de 720p eran 2,25 veces más píxeles de los que salen al aire.
+  const LIGERO = TRANSMISION && q.get("ligero") !== "0";
   function ajustar() {
     const k = Math.min(window.innerWidth / SCV.W, window.innerHeight / SCV.H);
     lienzo.style.width = SCV.W * k + "px";
     lienzo.style.height = SCV.H * k + "px";
+    if (LIGERO && k > 0 && k < 1) {
+      lienzo.width = Math.round(SCV.W * k); lienzo.height = Math.round(SCV.H * k);
+      ctx.setTransform(lienzo.width / SCV.W, 0, 0, lienzo.height / SCV.H, 0, 0);
+    }
   }
   window.addEventListener("resize", ajustar);
   ajustar();
@@ -383,6 +390,7 @@
     }
     SCV.dibujar(ctx, partida, tick, {
       ahora: ahoraMs / 1000, vivo, sonido: sonidoListo && !sonido.silencio, ayuda, mensaje,
+      ligero: LIGERO,   // servidor sin placa de video: dibujo aligerado
       camara: camara.actualizar(ahoraMs / 1000),
       particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0",
       elegida: partida ? (partida.idsEn(tick).includes(elegida) ? elegida : partida.idsEn(tick)[0]) : null,

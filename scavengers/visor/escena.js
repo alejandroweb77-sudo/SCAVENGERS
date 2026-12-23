@@ -314,7 +314,7 @@
     return c ? [c.min, c.max] : null;
   }
 
-  function dibujarHabitat(ctx, partida, campo, pr, ahora, noche) {
+  function dibujarHabitat(ctx, partida, campo, pr, ahora, noche, ligero) {
     if (!campo) return;
     const n = partida.lado, nn = n * n;
     const rs = rangoCapa(partida, "sedimento"), rr = rangoCapa(partida, "rastro"), rp = rangoCapa(partida, "planta");
@@ -322,19 +322,9 @@
     const luz = 1 - 0.35 * noche;
     ctx.save();
     // Halos: el fondo abonado alrededor de donde se pudrió un pellet.
-    if (rs) {
-      ctx.globalCompositeOperation = "lighter";
-      for (let i = 0; i < nn; i++) {
-        const v = real(rs, "sedimento", i);
-        if (v < 0.015) continue;
-        const f = acotar(v / 0.2, 0, 1), x = (i % n) + 0.5, y = Math.floor(i / n) + 0.5;
-        const r = 0.45 + 1.5 * Math.sqrt(f) + 0.06 * Math.sin(ahora * 0.8 + i);
-        circuloPiso(ctx, pr, x, y, r, 0.02, 18);
-        ctx.fillStyle = rgba(C_HALO, 0.025 + 0.07 * f); ctx.fill();
-        circuloPiso(ctx, pr, x, y, r * 1.15, 0.02, 18);
-        ctx.strokeStyle = rgba(C_HALO, (0.05 + 0.25 * f) * luz); ctx.lineWidth = 0.8; ctx.stroke();
-      }
-    }
+    // (Ambos caminos dejan la mezcla en "lighter", como estaba, para lo que sigue.)
+    if (rs && !(ligero && halosLigeros(ctx, ligero, (c) => halosEnLote(c, n, nn, rs, real, pr, ahora, luz))))
+      halos(ctx, n, nn, rs, real, pr, ahora, luz);
     // Rizomas: líneas por el fondo que unen celdas con planta.
     if (rp) {
       const hay = new Float32Array(nn);
@@ -391,6 +381,83 @@
       }
     }
     ctx.restore();
+  }
+
+  function halos(ctx, n, nn, rs, real, pr, ahora, luz) {
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < nn; i++) {
+      const v = real(rs, "sedimento", i);
+      if (v < 0.015) continue;
+      const f = acotar(v / 0.2, 0, 1), x = (i % n) + 0.5, y = Math.floor(i / n) + 0.5;
+      const r = 0.45 + 1.5 * Math.sqrt(f) + 0.06 * Math.sin(ahora * 0.8 + i);
+      circuloPiso(ctx, pr, x, y, r, 0.02, 18);
+      ctx.fillStyle = rgba(C_HALO, 0.025 + 0.07 * f); ctx.fill();
+      circuloPiso(ctx, pr, x, y, r * 1.15, 0.02, 18);
+      ctx.strokeStyle = rgba(C_HALO, (0.05 + 0.25 * f) * luz); ctx.lineWidth = 0.8; ctx.stroke();
+    }
+  }
+
+  // Los mismos halos en pocas tandas: se agrupan por intensidad (8 niveles) y cada grupo es un solo
+  // relleno y un solo trazo. Donde dos halos del mismo grupo se pisan no se suman (casi no se nota),
+  // pero son ~16 operaciones en vez de dos por celda.
+  function halosEnLote(ctx, n, nn, rs, real, pr, ahora, luz) {
+    const NIV = 8, grupos = Array.from({ length: NIV }, () => []);
+    for (let i = 0; i < nn; i++) {
+      const v = real(rs, "sedimento", i);
+      if (v < 0.015) continue;
+      const f = acotar(v / 0.2, 0, 1);
+      grupos[Math.min(NIV - 1, Math.floor(f * NIV))].push(i);
+    }
+    ctx.globalCompositeOperation = "lighter";
+    ctx.lineWidth = 0.8;
+    const anillo = (x, y, r) => {
+      for (let j = 0; j <= 10; j++) {   // 10 lados: es un brillo difuso a media resolución
+        const a = (j / 10) * 2 * Math.PI, q = pr(x + r * Math.cos(a), y + r * Math.sin(a), 0.02);
+        if (j) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
+      }
+    };
+    grupos.forEach((g, k) => {
+      if (!g.length) return;
+      const f = (k + 0.5) / NIV;
+      for (const trazo of [false, true]) {
+        ctx.beginPath();
+        for (const i of g) {
+          const r = 0.45 + 1.5 * Math.sqrt(f) + 0.06 * Math.sin(ahora * 0.8 + i);
+          anillo((i % n) + 0.5, Math.floor(i / n) + 0.5, trazo ? r * 1.15 : r);
+        }
+        if (trazo) { ctx.strokeStyle = rgba(C_HALO, (0.05 + 0.25 * f) * luz); ctx.stroke(); }
+        else { ctx.fillStyle = rgba(C_HALO, 0.025 + 0.07 * f); ctx.fill(); }
+      }
+    });
+  }
+
+  // Transmisión (sin placa de video): los halos son lo más caro del cuadro (cientos de polígonos
+  // semitransparentes sumados). Se pintan en un lienzo aparte a media resolución (un brillo difuso:
+  // no se nota) y se reusan: medio segundo con la cámara quieta, un octavo de segundo mientras gira
+  // (van apenas detrás del terreno; a esa velocidad de giro no se nota). Devuelve false si no puede.
+  const CAPA_HALOS = { lienzo: null, clave: "", cuando: -Infinity, base: "" };
+  function halosLigeros(ctx, ligero, pintar) {
+    if (typeof document === "undefined" || !ctx.getTransform) return false;
+    const m = ctx.getTransform(), k = 0.5;
+    const ancho = Math.max(1, Math.ceil(MUNDO.ancho * m.a * k)), alto = Math.max(1, Math.ceil(MUNDO.alto * m.d * k));
+    const cam = ligero.camara || {};
+    const ahora = ligero.ahora || 0;
+    const base = [ancho, alto, Math.floor(ahora * 2), ligero.mundo].join("|");
+    const clave = base + "|" + [cam.theta, cam.phi, cam.zoom].join("|");
+    let c = CAPA_HALOS.lienzo;
+    if (!c) c = CAPA_HALOS.lienzo = document.createElement("canvas");
+    const soloGiro = CAPA_HALOS.base === base && ahora - CAPA_HALOS.cuando < 0.125;
+    if (CAPA_HALOS.clave !== clave && !soloGiro) {
+      if (c.width !== ancho || c.height !== alto) { c.width = ancho; c.height = alto; }
+      const g = c.getContext("2d");
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, ancho, alto);
+      g.setTransform(m.a * k, 0, 0, m.d * k, -MUNDO.x * m.a * k, -MUNDO.y * m.d * k);
+      pintar(g);
+      Object.assign(CAPA_HALOS, { clave, base, cuando: ahora });
+    }
+    ctx.globalCompositeOperation = "lighter";
+    ctx.drawImage(c, MUNDO.x, MUNDO.y, MUNDO.ancho, MUNDO.alto);
+    return true;
   }
 
   function cuadrilatero(ctx, pr, x0, y0, x1, y1, z) {
@@ -685,7 +752,8 @@
       }
     }
     dibujarTerreno(ctx, partida, campo, pr, est ? 1 - acotar(est.luz, 0, 1) : 0);
-    dibujarHabitat(ctx, partida, campo, pr, ahora, est ? 1 - acotar(est.luz, 0, 1) : 0);
+    dibujarHabitat(ctx, partida, campo, pr, ahora, est ? 1 - acotar(est.luz, 0, 1) : 0,
+      vista.ligero ? { camara: vista.camara, ahora, mundo: partida.inicio && partida.inicio.mundo } : null);
 
     // Partículas del mundo, estela y nube de probabilidad: todo en un solo lote de puntos.
     const part = particulasDe(partida, tick, vista);
