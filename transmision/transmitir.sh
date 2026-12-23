@@ -107,9 +107,11 @@ fi
 # ofrece traducir la página (está en español y el servidor en inglés) y el cartel sale al aire.
 mkdir -p "$PERFIL/Default"
 printf '%s' '{"translate":{"enabled":false},"intl":{"accept_languages":"es"}}' > "$PERFIL/Default/Preferences"
+# --audio-buffer-size=4096: Chromium calcula el sonido de a ~90 ms y no de a ~10 ms; sin eso el
+# hilo de la música no llegaba a tiempo y en el vivo había huecos de silencio.
 # PULSE_LATENCY_MSEC: búfer de 150 ms hacia PulseAudio; con el de 23 ms por defecto el sonido se
 # cortaba cada vez que el servidor se cargaba.
-PULSE_LATENCY_MSEC=150 nice -n 10 "$NAVEGADOR" --kiosk --lang=es --accept-lang=es --no-first-run --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
+PULSE_LATENCY_MSEC=150 "$NAVEGADOR" --kiosk --lang=es --audio-buffer-size=4096 --accept-lang=es --no-first-run --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
   --disable-dev-shm-usage --hide-scrollbars --autoplay-policy=no-user-gesture-required \
   --disable-gpu --no-default-browser-check --disable-features=Translate,MediaRouter ${NAVEGADOR_EXTRA:-} \
   --window-position=0,0 --window-size=$TAM_COMA --user-data-dir="$PERFIL" "$URL_VISOR" >/dev/null 2>&1 &
@@ -119,7 +121,6 @@ sleep 8
 # 4. ffmpeg: graba la pantalla y el sonido, y los manda a YouTube.
 #    aresample=async: PulseAudio a veces entrega el sonido con la hora corrida hacia atrás;
 #    sin esto ffmpeg tira ese pedazo y en el vivo se oye un corte al azar. Con esto lo empalma.
-#    Chromium corre con nice 10: si falta CPU, que se atrase el dibujo y no el sonido.
 #    -loglevel warning: para que la clave no aparezca en la consola ni en los registros.
 CODIFICAR=(
   "${ESCALA[@]}"

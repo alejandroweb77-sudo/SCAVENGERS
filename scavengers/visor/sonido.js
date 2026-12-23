@@ -99,7 +99,9 @@
 
       // Reverberación: una respuesta al impulso de ruido que decae (unos 4 s), en estéreo.
       this.reverb = ctx.createConvolver();
-      this.reverb.buffer = this._impulso(4.2);
+      // En la transmisión, una cola más corta: calcularla es lo más pesado de la música y en el
+      // servidor el hilo de audio no llegaba a tiempo (huecos de silencio en el vivo).
+      this.reverb.buffer = this._impulso(enVivo ? 1.8 : 4.2);
       this.envioRev = ctx.createGain(); this.envioRev.gain.value = 0.55;
       this.envioRev.connect(this.reverb).connect(this.maestro);
 
