@@ -53,12 +53,13 @@ def estado():
         if tick_sonando is not None:
             base = tick_sonando
         elif audio:
-            base = audio[0][1]
+            base = audio[0][1] + (audio[0][3] / BYTES_POR_SEG) * audio[0][2]
         else:
             base = None
         ultimo = cuadros[-1][0] if cuadros else None
         cola_video = 0.0 if base is None or ultimo is None else max(0.0, (ultimo - base) / (vel_sonando or 1))
-        return {"cola": round(cola, 3), "cola_video": round(cola_video, 3), "vacios": vacios_audio,
+        return {"cola": round(cola, 3), "cola_video": round(cola_video, 3), "tick": base, "vel": vel_sonando,
+                "vacios": vacios_audio,
                 "cuadros": cuadros_recibidos, "emitidos": cuadros_emitidos}
 
 
@@ -71,11 +72,7 @@ def emitir_audio(ruta):
     silencio = bytes(BLOQUE)
     while True:
         salida = abrir(ruta)
-        while not empezo.is_set():
-            if estado()["cola"] >= ARRANQUE:
-                empezo.set()
-            else:
-                time.sleep(0.1)
+        empezo.wait()
         proximo = time.monotonic()
         try:
             while True:
@@ -119,7 +116,9 @@ def emitir_video(ruta):
             while True:
                 with cerrojo:
                     ahora = tick_sonando
-                    if ahora is not None and cuadros:
+                    if ahora is None and cuadros and ultimo is None:
+                        ultimo = cuadros[0][1]      # ffmpeg necesita cuadros antes de abrir el audio
+                    elif ahora is not None and cuadros:
                         # El último cuadro cuyo instante ya sonó; los anteriores ya no sirven.
                         i = bisect.bisect_right([c[0] for c in cuadros], ahora + 1e-6)
                         if i > 0:
@@ -192,12 +191,21 @@ class Atender(http.server.BaseHTTPRequestHandler):
         pass
 
 
+def arrancar():
+    # Aparte de las tuberías: ffmpeg abre primero la del video y no abre la del audio hasta
+    # recibir cuadros, así que esperar acá adentro de una de ellas las trabaría a las dos.
+    while estado()["cola"] < ARRANQUE:
+        time.sleep(0.1)
+    empezo.set()
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit("uso: emisor_adelantado.py TUBERIA_VIDEO TUBERIA_AUDIO")
     for ruta in sys.argv[1:]:
         if not os.path.exists(ruta):
             os.mkfifo(ruta)
+    threading.Thread(target=arrancar, daemon=True).start()
     threading.Thread(target=emitir_video, args=(sys.argv[1],), daemon=True).start()
     threading.Thread(target=emitir_audio, args=(sys.argv[2],), daemon=True).start()
     servidor = http.server.ThreadingHTTPServer(("127.0.0.1", PUERTO), Atender)

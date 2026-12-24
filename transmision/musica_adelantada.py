@@ -67,6 +67,8 @@ class Atender(http.server.BaseHTTPRequestHandler):
         global recibido
         largo = int(self.headers.get("Content-Length") or 0)
         datos = self.rfile.read(largo) if largo else b""
+        if not self.path.startswith("/pcm"):
+            return self._json()
         datos = datos[: len(datos) - len(datos) % 4]
         with cerrojo:
             cola.append(datos)

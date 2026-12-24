@@ -30,6 +30,11 @@
 #               dibuja y ffmpeg graba 1280×720 sin reescalar: para máquinas de 1 núcleo.
 #   NAVEGADOR   ruta de Chromium o Chrome, si no lo encuentra solo
 #   NAVEGADOR_EXTRA  opciones de más para Chromium (en el contenedor: --no-sandbox)
+#   VIDEO       adelantado (por defecto): imagen y música se calculan por adelantado y se emiten
+#               parejas desde colas de RETRASO_MUSICA segundos (ver emisor_adelantado.py);
+#               CUADROS_ENTRADA (12) es el máximo de cuadros distintos por segundo; LIENZO=720
+#               pinta los cuadros a 1280×720 (casi el doble de cuadros; se agrandan). pantalla:
+#               graba la pantalla virtual al instante, como antes (y usa MUSICA).
 #   MUSICA      adelantada (por defecto): la música se calcula aparte, por adelantado, y sale
 #               de una cola de RETRASO_MUSICA segundos (120); el visor muestra el mundo con esa
 #               demora para que imagen y sonido vayan juntos. aparte: música en otro Chromium,
@@ -121,18 +126,38 @@ OPCIONES=(--lang=es --accept-lang=es --audio-buffer-size=4096 --no-first-run --n
   --disable-gpu --no-default-browser-check --disable-features=Translate,MediaRouter)
 SEP="&"; [[ "$URL_VISOR" == *\?* ]] || SEP="?"
 MUSICA="${MUSICA:-adelantada}"
-if [[ "$MUSICA" == "adelantada" && -n "${AUDIO_PULSE:-}" ]]; then
+VIDEO="${VIDEO:-adelantado}"
+RETRASO="${RETRASO_MUSICA:-120}"
+CUADROS_ENTRADA="${CUADROS_ENTRADA:-12}"
+export PUERTO_MUSICA="${PUERTO_MUSICA:-8770}"   # donde escucha el emisor (o el alimentador de música)
+BASE="${URL_VISOR%%\?*}"; CONSULTA=""; [[ "$URL_VISOR" == *\?* ]] && CONSULTA="${URL_VISOR#*\?}&"
+if [[ "$VIDEO" == "adelantado" ]]; then
+  # Video y música calculados por adelantado. Nada sale al instante de un navegador: un Chromium
+  # sin pantalla pinta el visor cuadro por cuadro (&cuadros), cada cuadro con su instante del
+  # mundo, otro calcula la música (musica.html), y emisor_adelantado.py junta las dos cosas y se
+  # las pasa a ffmpeg a ritmo real desde colas de RETRASO segundos. Si el servidor dibuja pocos
+  # cuadros, el video tiene menos cuadros por segundo pero parejos: no se congela ni se corta.
+  TUBO_VIDEO="$PERFIL/video.mjpeg"; TUBO_AUDIO="$PERFIL/audio.pcm"
+  CUADROS_ENTRADA="$CUADROS_ENTRADA" python3 "$(dirname "$0")/emisor_adelantado.py" "$TUBO_VIDEO" "$TUBO_AUDIO" &
+  PIDS+=($!)
+  sleep 1
+  "$NAVEGADOR" --headless=new "${OPCIONES[@]}" --disable-background-timer-throttling --disable-renderer-backgrounding \
+    ${NAVEGADOR_EXTRA:-} --user-data-dir="$PERFIL/musica" "${BASE}musica.html?${CONSULTA}retraso=$RETRASO&puerto=$PUERTO_MUSICA" >/dev/null 2>&1 &
+  PIDS+=($!)
+  "$NAVEGADOR" --headless=new "${OPCIONES[@]}" --disable-background-timer-throttling --disable-renderer-backgrounding \
+    ${NAVEGADOR_EXTRA_VISOR:-${NAVEGADOR_EXTRA:-}} --window-size=$TAM_COMA --user-data-dir="$PERFIL/cuadros" \
+    "${URL_VISOR}${SEP}sonido=0&cuadros&retraso=$RETRASO&puerto=$PUERTO_MUSICA&lienzo=${LIENZO:-1080}" >/dev/null 2>&1 &
+  PIDS+=($!)
+elif [[ "$MUSICA" == "adelantada" && -n "${AUDIO_PULSE:-}" ]]; then
   # La música se calcula por adelantado (musica.html, en un Chromium sin pantalla que no dibuja)
   # y musica_adelantada.py la pasa a PulseAudio a ritmo real desde una cola de RETRASO segundos.
   # El visor que sale al aire va sin sonido y muestra el mundo con esa misma demora, así que
   # imagen y música van juntas. Como el sonido ya está hecho, el dibujo pesado no lo corta.
-  RETRASO="${RETRASO_MUSICA:-120}"
   python3 "$(dirname "$0")/musica_adelantada.py" &
   PIDS+=($!)
   sleep 1
-  BASE="${URL_VISOR%%\?*}"; CONSULTA=""; [[ "$URL_VISOR" == *\?* ]] && CONSULTA="${URL_VISOR#*\?}&"
   "$NAVEGADOR" --headless=new "${OPCIONES[@]}" --disable-background-timer-throttling --disable-renderer-backgrounding \
-    ${NAVEGADOR_EXTRA:-} --user-data-dir="$PERFIL/musica" "${BASE}musica.html?${CONSULTA}retraso=$RETRASO" >/dev/null 2>&1 &
+    ${NAVEGADOR_EXTRA:-} --user-data-dir="$PERFIL/musica" "${BASE}musica.html?${CONSULTA}retraso=$RETRASO&puerto=$PUERTO_MUSICA" >/dev/null 2>&1 &
   PIDS+=($!)
   nice -n 10 "$NAVEGADOR" --kiosk "${OPCIONES[@]}" ${NAVEGADOR_EXTRA_VISOR:-${NAVEGADOR_EXTRA:-}} \
     --window-position=0,0 --window-size=$TAM_COMA --user-data-dir="$PERFIL" "${URL_VISOR}${SEP}sonido=0&retraso=$RETRASO" >/dev/null 2>&1 &
@@ -178,6 +203,14 @@ CODIFICAR=(
 )
 ENTRADA=(-thread_queue_size 1024 -f x11grab -draw_mouse 0 -video_size "$TAM" -framerate "$FPS" -i "$PANTALLA"
          -thread_queue_size 1024 "${AUDIO[@]}")
+if [[ "$VIDEO" == "adelantado" ]]; then
+  # Los cuadros (JPEG) y la música salen de las tuberías del emisor; ffmpeg repite cuadros hasta $FPS.
+  ENTRADA=(-f image2pipe -c:v mjpeg -framerate "$CUADROS_ENTRADA" -i "$TUBO_VIDEO"
+           -f s16le -ar 48000 -ac 2 -i "$TUBO_AUDIO")
+  # Siempre al tamaño de salida (si un cuadro llegara de otro tamaño, x264 no lo aceptaría).
+  [[ "$SALIDA" == "720" ]] && TAM_SALIDA=1280:720 || TAM_SALIDA=1920:1080
+  CODIFICAR=(-r "$FPS" -vf "scale=$TAM_SALIDA:flags=bilinear" "${CODIFICAR[@]:${#ESCALA[@]}}")
+fi
 
 if [[ -n "$PRUEBA" ]]; then
   echo "Grabando ${PRUEBA_SEG:-60} s en $PRUEBA…"

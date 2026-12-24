@@ -87,7 +87,13 @@
     const k = Math.min(window.innerWidth / SCV.W, window.innerHeight / SCV.H);
     lienzo.style.width = SCV.W * k + "px";
     lienzo.style.height = SCV.H * k + "px";
-    if (LIGERO && k > 0 && k < 1) {
+    // Con &cuadros el lienzo es fijo: 1920×1080, o 1280×720 con &lienzo=720 (pinta el doble de
+    // rápido sin placa de video; ffmpeg lo agranda).
+    if (CUADROS) {
+      const f = q.get("lienzo") === "720" ? 2 / 3 : 1;
+      lienzo.width = Math.round(SCV.W * f); lienzo.height = Math.round(SCV.H * f);
+      ctx.setTransform(f, 0, 0, f, 0, 0);
+    } else if (LIGERO && k > 0 && k < 1) {
       lienzo.width = Math.round(SCV.W * k); lienzo.height = Math.round(SCV.H * k);
       ctx.setTransform(lienzo.width / SCV.W, 0, 0, lienzo.height / SCV.H, 0, 0);
     }
@@ -440,17 +446,18 @@
   async function cuadrosAdelantados() {
     const SALIDA = `http://127.0.0.1:${q.get("puerto") || "8770"}`;
     const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
-    let reloj = 0, siguiente = null, demora = 0.25, colaVideo = 0;
+    let reloj = 0, siguiente = null, demora = 0.25;
     for (;;) {
-      try { colaVideo = (await (await fetch(SALIDA + "/cola", { cache: "no-store" })).json()).cola_video || 0; }
+      // El emisor dice qué instante del mundo está sonando (o va a sonar primero): los cuadros
+      // se pintan desde ahí hasta RETRASO segundos más adelante, si el mundo ya llegó.
+      let e;
+      try { e = await (await fetch(SALIDA + "/cola", { cache: "no-store" })).json(); }
       catch (_) { await dormir(1000); continue; }
-      adelantoRotacion = colaVideo;
-      if (!partida || !partida.inicio) { await dormir(200); continue; }
+      adelantoRotacion = e.cola_video || 0;
+      if (!partida || !partida.inicio || e.tick === null || e.tick === undefined) { await dormir(200); continue; }
       const vel = partida.inicio.velocidad || 1;
-      // El instante que va a estar sonando cuando salga este cuadro (como en musica.js).
-      const objetivo = partida.ultimoTick - 2 - (RETRASO - colaVideo) * vel;
-      if (siguiente === null || Math.abs(siguiente - objetivo) > 4 * vel) { siguiente = Math.max(partida.primerTick || 0, objetivo); tickPrevio = null; }
-      if (colaVideo >= RETRASO || siguiente > partida.ultimoTick - 2) { await dormir(100); continue; }
+      if (siguiente === null || siguiente < e.tick || siguiente > e.tick + (RETRASO + 10) * vel) { siguiente = e.tick; tickPrevio = null; }
+      if (siguiente >= e.tick + RETRASO * vel || siguiente > partida.ultimoTick - 2) { await dormir(100); continue; }
       // Cada cuadro avanza el mundo un poco más de lo que tarda en pintarse: así la cola se llena
       // y, llena, se espera. Con el servidor cargado salen menos cuadros, pero parejos.
       pasoCuadro = Math.min(1, Math.max(1 / 24, demora * 1.15));
