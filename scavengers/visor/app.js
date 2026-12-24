@@ -447,6 +447,7 @@
     const SALIDA = `http://127.0.0.1:${q.get("puerto") || "8770"}`;
     const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
     let reloj = 0, siguiente = null, demora = 0.25;
+    let t0 = performance.now();
     for (;;) {
       // El emisor dice qué instante del mundo está sonando (o va a sonar primero): los cuadros
       // se pintan desde ahí hasta RETRASO segundos más adelante, si el mundo ya llegó.
@@ -457,17 +458,21 @@
       if (!partida || !partida.inicio || e.tick === null || e.tick === undefined) { await dormir(200); continue; }
       const vel = partida.inicio.velocidad || 1;
       if (siguiente === null || siguiente < e.tick || siguiente > e.tick + (RETRASO + 10) * vel) { siguiente = e.tick; tickPrevio = null; }
-      if (siguiente >= e.tick + RETRASO * vel || siguiente > partida.ultimoTick - 2) { await dormir(100); continue; }
+      if (siguiente >= e.tick + RETRASO * vel || siguiente > partida.ultimoTick - 2) { await dormir(100); t0 = performance.now(); continue; }
       // Cada cuadro avanza el mundo un poco más de lo que tarda en pintarse: así la cola se llena
       // y, llena, se espera. Con el servidor cargado salen menos cuadros, pero parejos.
-      pasoCuadro = Math.min(1, Math.max(1 / 24, demora * 1.15));
-      const t0 = performance.now();
+      // Con poca cola, cada cuadro avanza bastante más de lo que tarda (para juntar margen);
+      // con la cola llena, apenas más (para no perder cuadros).
+      const margen = (e.cola_video || 0) < RETRASO / 2 ? 1.35 : 1.05;
+      pasoCuadro = Math.min(1, Math.max(1 / 24, demora * margen));
       tickCuadro = siguiente; reloj += pasoCuadro;
       cuadro(reloj * 1000);
       const blob = await new Promise((ok) => lienzo.toBlob(ok, "image/jpeg", 0.85));
       try { await fetch(SALIDA + "/cuadro", { method: "POST", body: blob, headers: { "X-Tick": String(tickCuadro) } }); }
       catch (_) { await dormir(500); }
-      demora = 0.8 * demora + 0.2 * ((performance.now() - t0) / 1000);
+      const ahora = performance.now();
+      demora = 0.8 * demora + 0.2 * ((ahora - t0) / 1000);
+      t0 = ahora;
       siguiente += pasoCuadro * vel;
       await dormir(0);
     }
