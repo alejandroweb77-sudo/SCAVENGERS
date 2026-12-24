@@ -16,11 +16,15 @@
   const q = new URLSearchParams(location.search);
   const RETRASO = parseFloat(q.get("retraso")) || 120;        // segundos de música lista por delante
   const ROTAR = parseFloat(q.get("rotar")) || 0;               // minutos por mundo, como en el visor
-  const SALIDA = `http://127.0.0.1:${q.get("puerto") || "8770"}/pcm`;
+  // &grabar: calcula la música de un tramo fijo (el que eligió el visor que graba los cuadros,
+  // pedido a transmision/grabador.py) lo más rápido que puede, y termina.
+  const GRABAR = q.has("grabar");
+  const BASE_SALIDA = `http://127.0.0.1:${q.get("puerto") || (GRABAR ? "8772" : "8770")}`;
+  const SALIDA = BASE_SALIDA + "/pcm";
   const TASA = 48000;
   const PASO_MUESTRAS = 12288;                                  // 96 bloques de 128: ~0,256 s
   const PASO = PASO_MUESTRAS / TASA;
-  const LARGO = 15 * 60;                                        // segundos por contexto (memoria)
+  let LARGO = 15 * 60;                                          // segundos por contexto (memoria)
   const estado = (window.estadoMusica = { cola: 0, mundo: "", tick: 0, contextos: 0, saltos: 0, error: "" });
   const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -28,6 +32,16 @@
   let lista = [];
   try { lista = ((await (await fetch("/mundos", { cache: "no-store" })).json()).mundos || []).map((m) => m.clave); } catch (_) { /* uno solo */ }
   let mundo = q.get("mundo") || "", partida = null, fuente = null;
+  let rango = null;
+  if (GRABAR) {
+    for (;;) {
+      try { const r = await (await fetch(BASE_SALIDA + "/rango", { cache: "no-store" })).json(); if (r && r.hasta) { rango = r; break; } }
+      catch (_) { /* todavía no */ }
+      await dormir(1000);
+    }
+    mundo = rango.mundo || "";
+    LARGO = Math.min(25 * 60, Math.ceil((rango.hasta - rango.desde) / rango.vel) + 6);
+  }
   const conMundo = (ruta) => (mundo ? `${ruta}?mundo=${encodeURIComponent(mundo)}` : ruta);
 
   async function cargarMundo(m) {
@@ -51,9 +65,9 @@
     estado.mundo = m || "(único)";
   }
   // El mundo que va a estar en pantalla cuando suene lo que se calcula ahora (dentro de `cola` s).
-  const mundoQueToca = () => (ROTAR > 0 && lista.length > 1
+  const mundoQueToca = () => (!GRABAR && ROTAR > 0 && lista.length > 1
     ? lista[Math.floor((Date.now() + estado.cola * 1000) / (ROTAR * 60000)) % lista.length] : mundo);
-  if (ROTAR > 0 && lista.length > 1) mundo = mundoQueToca();
+  if (!GRABAR && ROTAR > 0 && lista.length > 1) mundo = mundoQueToca();
   await cargarMundo(mundo);
 
   // ---------------------------------------------------------------- envío al alimentador
@@ -140,9 +154,30 @@
   // El tick que el visor va a estar mostrando cuando suene lo que se calcula ahora.
   const tickQueToca = () => partida.ultimoTick - 2 - (RETRASO - colaTotal()) * vel();
 
+  let terminado = false;
+  async function terminar() {
+    terminado = true;
+    while (pendientes.length || enviando) { await enviar(); await dormir(50); }
+    for (;;) {
+      try { await fetch(BASE_SALIDA + "/fin?parte=audio", { method: "POST" }); break; } catch (_) { await dormir(1000); }
+    }
+    estado.fin = true;
+    await new Promise(() => {});   // listo: el grabador cierra esta página
+  }
+
   async function unPaso(son, ctx) {
+    if (GRABAR) {
+      // Grabando un tramo: sin esperar al reloj, solo a que el envío no se atrase.
+      if (tick === null) { tick = rango.desde; tickPrevio = null; }
+      while (muestrasPendientes > 10 * TASA) await dormir(50);
+      if (tick >= rango.hasta) await terminar();
+      if (tick >= rango.hasta - 3 * rango.vel && !son._apagando) {   // se apaga en los últimos 3 s
+        son._apagando = true; son.maestro.gain.setTargetAtTime(0, ctx.currentTime, 0.8);
+      }
+    }
     // Esperar a que haga falta más música y a que el mundo haya llegado hasta ahí.
     for (;;) {
+      if (GRABAR) break;
       const m = mundoQueToca();
       if (m !== mundo) { await cargarMundo(m); tick = null; tickPrevio = null; }
       if (partida && partida.inicio) {

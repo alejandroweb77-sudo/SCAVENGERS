@@ -91,7 +91,10 @@
   // por cuadro con un reloj propio, tan rápido como puede, cada cuadro con su instante del mundo, y
   // se los manda a transmision/emisor_adelantado.py, que los pasa a ffmpeg a ritmo real junto con
   // la música. Así un cuadro que tarda no congela la imagen: solo baja cuántos cuadros por segundo hay.
-  const CUADROS = q.has("cuadros");
+  // &grabar=SEGUNDOS: graba un tramo fijo del mundo, cuadro por cuadro a 24 por segundo, para el
+  // modo en bucle de la transmisión (transmision/grabador.py). Implica &cuadros.
+  const GRABAR = parseFloat(q.get("grabar")) || 0;
+  const CUADROS = q.has("cuadros") || GRABAR > 0;
   let adelantoRotacion = 0;   // con &cuadros: segundos que va adelantado lo que se pinta
   const LIGERO = TRANSMISION && q.get("ligero") !== "0";
   const CAPA_PISO = LIGERO && q.get("piso") !== "0";   // &piso=0: sin la capa del piso (para comparar)
@@ -569,5 +572,37 @@
   }
 
   cargar().catch((e) => { mensaje = "no pude cargar: " + e.message; });
-  if (CUADROS) cuadrosAdelantados(); else requestAnimationFrame(cuadro);
+  // ---------------------------------------------------------------- grabación de un tramo (&grabar)
+  async function grabarTramo() {
+    const SALIDA = `http://127.0.0.1:${q.get("puerto") || "8772"}`;
+    const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    const FPS = 24, n = Math.round(GRABAR * FPS);
+    // El tramo: los últimos GRABAR segundos de video que el mundo ya tiene escritos.
+    let desde, hasta, vel;
+    for (;;) {
+      if (partida && partida.inicio) {
+        vel = partida.inicio.velocidad || 1;
+        const fin = partida.ultimoTick - 2;
+        desde = Math.max(partida.primerTick || 0, fin - GRABAR * vel);
+        hasta = desde + GRABAR * vel;
+        if (hasta <= fin) break;
+      }
+      await dormir(2000);   // mundo nuevo: todavía no tiene un tramo tan largo
+    }
+    await fetch(SALIDA + "/rango", { method: "POST", body: JSON.stringify({ mundo: mundoActual, desde, hasta, vel }) });
+    pasoCuadro = 1 / FPS; tickPrevio = null;
+    for (let i = 0; i < n; i++) {
+      tickCuadro = desde + (i / FPS) * vel;
+      cuadro((i / FPS) * 1000);
+      const blob = await new Promise((ok) => lienzo.toBlob(ok, "image/jpeg", 0.9));
+      for (;;) {
+        try { await fetch(SALIDA + "/cuadro", { method: "POST", body: blob, headers: { "X-Indice": String(i) } }); break; }
+        catch (_) { await dormir(1000); }
+      }
+    }
+    await fetch(SALIDA + "/fin?parte=video", { method: "POST" });
+  }
+
+  if (GRABAR) grabarTramo();
+  else if (CUADROS) cuadrosAdelantados(); else requestAnimationFrame(cuadro);
 })();
