@@ -598,7 +598,7 @@
     const ini = partida.inicio;
     const h = hora(tick, partida.ticksPorDia);
     titulo(ctx, "SCAVENGERS", MUNDO.x, 60, C.texto);
-    const modo = (vista.vivo ? "mundo perpetuo" : "repetición") + (ini.nombre ? ` · ${ini.nombre}` : "");
+    const modo = (vista.vivo ? "ecosistema virtual perpetuo" : "repetición") + (ini.nombre ? ` · ${ini.nombre}` : "");
     fuente(ctx, 13);
     if ("letterSpacing" in ctx) ctx.letterSpacing = "3px";
     const anchoTitulo = ctx.measureText("SCAVENGERS").width;
