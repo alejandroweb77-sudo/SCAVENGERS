@@ -888,7 +888,7 @@
       }
       dibujarTerreno(c, partida, campo, pr, est ? 1 - acotar(est.luz, 0, 1) : 0);
       dibujarHabitat(c, partida, campo, pr, ahora, est ? 1 - acotar(est.luz, 0, 1) : 0,
-        vista.ligero ? { camara: vista.camara, ahora, mundo: partida.inicio && partida.inicio.mundo } : null);
+        vista.ligero && !vista.grabado ? { camara: vista.camara, ahora, mundo: partida.inicio && partida.inicio.mundo } : null);
     };
     // En modo transmisión, con la cámara quieta, el piso se pinta 4 veces por segundo en una capa
     // y se reusa entre medio; con la cámara girando se dibuja directo, como siempre.

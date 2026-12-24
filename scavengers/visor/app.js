@@ -97,7 +97,9 @@
   const CUADROS = q.has("cuadros") || GRABAR > 0;
   let adelantoRotacion = 0;   // con &cuadros: segundos que va adelantado lo que se pinta
   const LIGERO = TRANSMISION && q.get("ligero") !== "0";
-  const CAPA_PISO = LIGERO && q.get("piso") !== "0";   // &piso=0: sin la capa del piso (para comparar)
+  // &piso=0: sin la capa del piso (para comparar). Al grabar no: la capa se repinta 4 veces por segundo
+  // y en un tramo de 24 cuadros por segundo eso se ve como un tironeo.
+  const CAPA_PISO = LIGERO && q.get("piso") !== "0" && !(parseFloat(q.get("grabar")) > 0);
   function ajustar() {
     const k = Math.min(window.innerWidth / SCV.W, window.innerHeight / SCV.H);
     lienzo.style.width = SCV.W * k + "px";
