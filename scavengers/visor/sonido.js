@@ -67,7 +67,10 @@
       this.especie = "pulgas"; this.burbujas = 0; this._espiral = 0;
     }
 
-    iniciar() {
+    // ``externo``: un contexto ya armado (el generador de música adelantada usa uno
+    // OfflineAudioContext y llama a _programar él mismo, al ritmo del mundo).
+    iniciar(externo) {
+      if (externo) return this._armar(externo, true, true);
       if (this.ctx) {
         if (this.ctx.state === "suspended") this.ctx.resume();
         return this.ctx.state !== "suspended";
@@ -88,6 +91,12 @@
         vacio.buffer = ctx.createBuffer(1, 1, 22050); vacio.connect(ctx.destination); vacio.start(0);
         if (ctx.state === "suspended") ctx.resume();
       } catch (_) { /* nada */ }
+      return this._armar(ctx, enVivo, false);
+    }
+
+    _armar(ctx, enVivo, externo) {
+      this.ctx = ctx;
+      if (externo) this._adelanto = 0.6;
       const t = ctx.currentTime;
 
       // Salida: maestro → compresor suave → parlantes.
@@ -95,7 +104,7 @@
       this.maestro.gain.linearRampToValueAtTime(this.silencio ? 0 : 0.85, t + 3);
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.3;
-      this.maestro.connect(comp).connect(ctx.destination);
+      this.maestro.connect(comp).connect(this.salida || ctx.destination);
 
       // Reverberación: una respuesta al impulso de ruido que decae (unos 4 s), en estéreo.
       this.reverb = ctx.createConvolver();
@@ -132,9 +141,9 @@
 
       this._proximoPaso = ctx.currentTime + 0.3;
       this._cambiarAcorde(ctx.currentTime + 0.1);
-      this._reloj = setInterval(() => this._programar(), 50);
+      if (!externo) this._reloj = setInterval(() => this._programar(), 50);
       this.activo = true;
-      return ctx.state !== "suspended";
+      return externo || ctx.state !== "suspended";
     }
 
     _impulso(seg) {

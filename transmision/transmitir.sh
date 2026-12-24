@@ -30,6 +30,10 @@
 #               dibuja y ffmpeg graba 1280×720 sin reescalar: para máquinas de 1 núcleo.
 #   NAVEGADOR   ruta de Chromium o Chrome, si no lo encuentra solo
 #   NAVEGADOR_EXTRA  opciones de más para Chromium (en el contenedor: --no-sandbox)
+#   MUSICA      adelantada (por defecto): la música se calcula aparte, por adelantado, y sale
+#               de una cola de RETRASO_MUSICA segundos (120); el visor muestra el mundo con esa
+#               demora para que imagen y sonido vayan juntos. aparte: música en otro Chromium,
+#               al instante. junta: un solo Chromium con todo (como antes).
 set -euo pipefail
 
 URL_VISOR="${URL_VISOR:-http://127.0.0.1:8765/?vivo&transmision&gl=0&rotar=20}"
@@ -98,6 +102,7 @@ if command -v pulseaudio >/dev/null && command -v pactl >/dev/null; then
     || pactl load-module module-null-sink sink_name=scavengers sink_properties=device.description=SCAVENGERS >/dev/null
   pactl set-default-sink scavengers
   AUDIO=(-f pulse -i scavengers.monitor)
+  AUDIO_PULSE=1
 else
   echo "Sin PulseAudio: la transmisión va a salir sin sonido. En Debian: sudo apt install pulseaudio" >&2
 fi
@@ -111,11 +116,52 @@ printf '%s' '{"translate":{"enabled":false},"intl":{"accept_languages":"es"}}' >
 # hilo de la música no llegaba a tiempo y en el vivo había huecos de silencio.
 # PULSE_LATENCY_MSEC: búfer de 150 ms hacia PulseAudio; con el de 23 ms por defecto el sonido se
 # cortaba cada vez que el servidor se cargaba.
-PULSE_LATENCY_MSEC=150 "$NAVEGADOR" --kiosk --lang=es --audio-buffer-size=4096 --accept-lang=es --no-first-run --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
-  --disable-dev-shm-usage --hide-scrollbars --autoplay-policy=no-user-gesture-required \
-  --disable-gpu --no-default-browser-check --disable-features=Translate,MediaRouter ${NAVEGADOR_EXTRA:-} \
-  --window-position=0,0 --window-size=$TAM_COMA --user-data-dir="$PERFIL" "$URL_VISOR" >/dev/null 2>&1 &
-PIDS+=($!)
+OPCIONES=(--lang=es --accept-lang=es --audio-buffer-size=4096 --no-first-run --noerrdialogs --disable-infobars
+  --disable-session-crashed-bubble --disable-dev-shm-usage --hide-scrollbars --autoplay-policy=no-user-gesture-required
+  --disable-gpu --no-default-browser-check --disable-features=Translate,MediaRouter)
+SEP="&"; [[ "$URL_VISOR" == *\?* ]] || SEP="?"
+MUSICA="${MUSICA:-adelantada}"
+if [[ "$MUSICA" == "adelantada" && -n "${AUDIO_PULSE:-}" ]]; then
+  # La música se calcula por adelantado (musica.html, en un Chromium sin pantalla que no dibuja)
+  # y musica_adelantada.py la pasa a PulseAudio a ritmo real desde una cola de RETRASO segundos.
+  # El visor que sale al aire va sin sonido y muestra el mundo con esa misma demora, así que
+  # imagen y música van juntas. Como el sonido ya está hecho, el dibujo pesado no lo corta.
+  RETRASO="${RETRASO_MUSICA:-120}"
+  python3 "$(dirname "$0")/musica_adelantada.py" &
+  PIDS+=($!)
+  sleep 1
+  BASE="${URL_VISOR%%\?*}"; CONSULTA=""; [[ "$URL_VISOR" == *\?* ]] && CONSULTA="${URL_VISOR#*\?}&"
+  "$NAVEGADOR" --headless=new "${OPCIONES[@]}" --disable-background-timer-throttling --disable-renderer-backgrounding \
+    ${NAVEGADOR_EXTRA:-} --user-data-dir="$PERFIL/musica" "${BASE}musica.html?${CONSULTA}retraso=$RETRASO" >/dev/null 2>&1 &
+  PIDS+=($!)
+  nice -n 10 "$NAVEGADOR" --kiosk "${OPCIONES[@]}" ${NAVEGADOR_EXTRA_VISOR:-${NAVEGADOR_EXTRA:-}} \
+    --window-position=0,0 --window-size=$TAM_COMA --user-data-dir="$PERFIL" "${URL_VISOR}${SEP}sonido=0&retraso=$RETRASO" >/dev/null 2>&1 &
+  PIDS+=($!)
+elif [[ "$MUSICA" == "aparte" ]]; then
+  # La música va en otro Chromium, invisible, que no dibuja nada (&solosonido), y el visor que
+  # se ve va sin sonido y con menos prioridad (nice): el dibujo, que sin placa de video ocupa
+  # todo un núcleo, ya no le roba tiempo al hilo de la música. Los dos siguen el mismo reloj
+  # del mundo (y cambian de mundo a la misma hora), así que imagen y sonido van juntos.
+  # MUSICA=junta vuelve a un solo Chromium con todo.
+  PERFIL_MUSICA="$PERFIL/musica"; mkdir -p "$PERFIL_MUSICA/Default"
+  cp "$PERFIL/Default/Preferences" "$PERFIL_MUSICA/Default/Preferences"
+  # (Sin --headless: en ese modo Chromium no saca sonido. Va en una pantallita virtual propia.)
+  PANTALLA_MUSICA=":$(( ${PANTALLA#:} + 1 ))"
+  pgrep -f "Xvfb $PANTALLA_MUSICA" >/dev/null || rm -f "/tmp/.X${PANTALLA_MUSICA#:}-lock"
+  Xvfb "$PANTALLA_MUSICA" -screen 0 320x240x24 -nolisten tcp >/dev/null 2>&1 &
+  PIDS+=($!)
+  sleep 1
+  DISPLAY="$PANTALLA_MUSICA" PULSE_LATENCY_MSEC=150 "$NAVEGADOR" "${OPCIONES[@]}" ${NAVEGADOR_EXTRA:-} \
+    --window-size=320,240 --user-data-dir="$PERFIL_MUSICA" "${URL_VISOR}${SEP}solosonido" >/dev/null 2>&1 &
+  PIDS+=($!)
+  nice -n 10 "$NAVEGADOR" --kiosk "${OPCIONES[@]}" ${NAVEGADOR_EXTRA_VISOR:-${NAVEGADOR_EXTRA:-}} \
+    --window-position=0,0 --window-size=$TAM_COMA --user-data-dir="$PERFIL" "${URL_VISOR}${SEP}sonido=0" >/dev/null 2>&1 &
+  PIDS+=($!)
+else
+  PULSE_LATENCY_MSEC=150 "$NAVEGADOR" --kiosk "${OPCIONES[@]}" ${NAVEGADOR_EXTRA:-} \
+    --window-position=0,0 --window-size=$TAM_COMA --user-data-dir="$PERFIL" "$URL_VISOR" >/dev/null 2>&1 &
+  PIDS+=($!)
+fi
 sleep 8
 
 # 4. ffmpeg: graba la pantalla y el sonido, y los manda a YouTube.

@@ -6,6 +6,8 @@
 //   &velocidad=10              minutos de juego por segundo en una repetición (por defecto 10)
 //   &transmision               para transmitir: sin ayudas ni cursor, el sonido arranca solo
 //   &sonido=0                  sin sonido
+//   &solosonido                solo la música, sin dibujar nada
+//   &retraso=120               en vivo, con esa demora en segundos
 //   &giro=77                   segundos sin tocar la vista antes de que la cámara gire sola
 //   &particulas=5000           cuántos puntos dibuja el mundo (por defecto 5000 con WebGL, 1500 sin)
 //   &gl=0                      dibujar los puntos sin WebGL
@@ -65,6 +67,12 @@
   // ---------------------------------------------------------------- tamaño
   // En la transmisión (dibujo aligerado) el lienzo se pinta al tamaño de la pantalla, no a 1920×1080:
   // en un servidor de 720p eran 2,25 veces más píxeles de los que salen al aire.
+  // &solosonido: solo la música, sin dibujar (la transmisión la corre en un Chromium aparte, con
+  // prioridad, para que el dibujo pesado no le deje huecos).
+  const SOLO_SONIDO = q.has("solosonido");
+  // &retraso=120: en vivo, mostrar el mundo con esa demora en segundos (la transmisión lo usa para
+  // que la música, calculada por adelantado en musica.html, llegue a tiempo).
+  const RETRASO = Math.max(0, parseFloat(q.get("retraso")) || 0);
   const LIGERO = TRANSMISION && q.get("ligero") !== "0";
   const CAPA_PISO = LIGERO && q.get("piso") !== "0";   // &piso=0: sin la capa del piso (para comparar)
   function ajustar() {
@@ -126,7 +134,7 @@
     const vistas = new Set(historia.split("\n").slice(-800));
     for (const t of enEspera) if (!vistas.has(t)) partida.agregar(JSON.parse(t));
     cargado = true;
-    tick = Math.max(partida.primerTick || 0, partida.ultimoTick - 3);
+    tick = Math.max(partida.primerTick || 0, partida.ultimoTick - 3 - RETRASO * ((partida.inicio && partida.inicio.velocidad) || 1));
     if (partida.inicio) sonido.especie = partida.inicio.mundo || "pulgas";
     mensaje = partida.inicio ? "" : "esperando al mundo…";
   }
@@ -170,14 +178,20 @@
         if (r.ok) lista = ((await r.json()).mundos || []).map((m) => m.clave);
       } catch (_) { return; }
       if (lista.length < 2) return;
-      setInterval(() => {
-        const i = Math.max(0, lista.indexOf(mundoActual));
-        mundoActual = lista[(i + 1) % lista.length];
+      // El mundo sale del reloj (no de cuándo se abrió la página): así el visor y la música
+      // (&solosonido, en otro proceso) cambian de mundo al mismo tiempo.
+      const toca = () => lista[Math.floor(Date.now() / (rotarMinutos * 60000)) % lista.length];
+      const revisar = () => {
+        const m = toca();
+        if (m === mundoActual) return;
+        mundoActual = m;
         partida = null; elegida = null; lupa = null; tickPrevio = null;
         mensaje = "cambiando de mundo…";
         if (menu) menu.value = mundoActual;
         if (vivo) empezarVivo();
-      }, rotarMinutos * 60000);
+      };
+      revisar();
+      setInterval(revisar, 2000);
     })();
   }
 
@@ -352,7 +366,7 @@
     if (partida && partida.inicio) {
       if (vivo) {
         const vel = partida.inicio.velocidad || 1;
-        const objetivo = partida.ultimoTick - 2;
+        const objetivo = Math.max(partida.primerTick || 0, partida.ultimoTick - 2 - RETRASO * vel);
         tick += dt * vel * (objetivo - tick > 6 ? 1.5 : 1);
         if (objetivo - tick > 30) tick = objetivo - 4;          // se atrasó (pestaña dormida): salta
         if (tick > objetivo) tick = objetivo;
@@ -367,8 +381,10 @@
             ? `${partida.fin.vivas} de ${partida.fin.criaturas} vivas` : partida.fin.sobrevivio ? "sobrevivió" : "murió");
       }
       if (tickPrevio !== null) sonarEventos(tickPrevio, tick);
-      particulas.preparar(partida, tick);
-      particulas.paso(dt, ahoraMs / 1000);
+      if (!SOLO_SONIDO) {
+        particulas.preparar(partida, tick);
+        particulas.paso(dt, ahoraMs / 1000);
+      }
       tickPrevio = tick;
       if (sonidoListo && ahoraMs - ultimaActualizacionSonido > 250) {
         sonido.actualizar(partida.estEn(tick));
@@ -389,6 +405,7 @@
       ayuda = vivo ? `${cam} · ${son}f: pantalla completa`
         : `${pausa ? "❚❚" : "▶"} ×${velocidad} min/s · espacio: pausa · ← →: velocidad · ${cam} · ${son}clic en la tensión: saltar`;
     }
+    if (SOLO_SONIDO) return void requestAnimationFrame(cuadro);
     SCV.dibujar(ctx, partida, tick, {
       ahora: ahoraMs / 1000, vivo, sonido: sonidoListo && !sonido.silencio, ayuda, mensaje,
       ligero: LIGERO,   // servidor sin placa de video: dibujo aligerado
