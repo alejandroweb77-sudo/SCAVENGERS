@@ -35,7 +35,7 @@ def duracion(ruta: Path) -> float:
     try:
         salida = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "stream=duration",
                                           "-of", "csv=p=0", str(ruta)], text=True)
-        return max(float(x) for x in salida.split() if x.strip() not in ("", "N/A"))
+        return max(float(x) for x in salida.replace(",", " ").split() if x not in ("", "N/A"))
     except (subprocess.CalledProcessError, ValueError):
         return 0.0
 
@@ -69,6 +69,8 @@ def emitir(tramos: list[Path]):
             turno += 1
             d = duracion(tramo)
             if d <= 0:
+                log(f"no pude leer cuánto dura {tramo.name}; lo salteo")
+                time.sleep(1)
                 continue
             log(f"al aire: {tramo.name} ({d / 60:.1f} min)")
             r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(tramo),
