@@ -401,7 +401,9 @@
       if (tickPrevio !== null) sonarEventos(tickPrevio, tick);
       if (!SOLO_SONIDO) {
         particulas.preparar(partida, tick);
-        particulas.paso(dt, ahoraMs / 1000);
+        // particulas.paso avanza a lo sumo 0,1 s por llamada: con &cuadros cada cuadro avanza más
+        // (lo que tarda en pintarse), así que se parte en pasos o las partículas irían en cámara lenta.
+        for (let r = dt, t = ahoraMs / 1000 - dt; r > 1e-6; r -= 0.1) { const d = Math.min(0.1, r); t += d; particulas.paso(d, t); }
       }
       tickPrevio = tick;
       if (sonidoListo && ahoraMs - ultimaActualizacionSonido > 250) {
