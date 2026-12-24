@@ -459,7 +459,7 @@
       adelantoRotacion = e.cola_video || 0;
       if (!partida || !partida.inicio || e.tick === null || e.tick === undefined) { await dormir(200); continue; }
       const vel = partida.inicio.velocidad || 1;
-      if (siguiente === null || siguiente < e.tick || siguiente > e.tick + (RETRASO + 10) * vel) { siguiente = e.tick; tickPrevio = null; }
+      if (siguiente === null || siguiente < e.tick || siguiente > e.tick + RETRASO * vel + Math.max(10 * vel, 3)) { siguiente = e.tick; tickPrevio = null; }
       if (siguiente >= e.tick + RETRASO * vel || siguiente > partida.ultimoTick - 2) { await dormir(100); t0 = performance.now(); continue; }
       // Cada cuadro avanza el mundo un poco más de lo que tarda en pintarse: así la cola se llena
       // y, llena, se espera. Con el servidor cargado salen menos cuadros, pero parejos.

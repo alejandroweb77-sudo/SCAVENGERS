@@ -146,7 +146,7 @@
       const m = mundoQueToca();
       if (m !== mundo) { await cargarMundo(m); tick = null; tickPrevio = null; }
       if (partida && partida.inicio) {
-        if (tick === null || Math.abs(tick - tickQueToca()) > 4 * vel()) {
+        if (tick === null || Math.abs(tick - tickQueToca()) > Math.max(4 * vel(), 3)) {
           if (tick !== null) estado.saltos++;
           tick = Math.max(partida.primerTick || 0, tickQueToca()); tickPrevio = null;
         }
