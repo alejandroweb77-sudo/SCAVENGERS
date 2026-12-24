@@ -22,6 +22,7 @@
 #   URL_VISOR   por defecto http://127.0.0.1:8765/?vivo&transmision&gl=0&rotar=20
 #               (gl=0: sin placa de video; rotar=20: cambia de mundo cada 20 min)
 #   RTMP        por defecto rtmp://a.rtmp.youtube.com/live2
+#   CARTEL      texto fijo abajo a la derecha, líneas separadas por | (vacío: sin cartel)
 #   VIGILANTE_SEG  segundos sin mandar nada antes de reconectar (45)
 #   SALIDA      1080 (por defecto) o 720, para servidores de 2 núcleos
 #   FPS         cuadros por segundo (por defecto 30)
@@ -132,6 +133,9 @@ RETRASO="${RETRASO_MUSICA:-120}"
 CUADROS_ENTRADA="${CUADROS_ENTRADA:-12}"
 export PUERTO_MUSICA="${PUERTO_MUSICA:-8770}"   # donde escucha el emisor (o el alimentador de música)
 BASE="${URL_VISOR%%\?*}"; CONSULTA=""; [[ "$URL_VISOR" == *\?* ]] && CONSULTA="${URL_VISOR#*\?}&"
+# Cartel fijo en pantalla (líneas separadas por |); CARTEL= vacío lo saca.
+CARTEL="${CARTEL-Acá un día dura 8 horas. En la web, 24 minutos.|77.216.226.54}"
+CARTEL_URL=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$CARTEL")
 if [[ "$VIDEO" == "adelantado" ]]; then
   # Video y música calculados por adelantado. Nada sale al instante de un navegador: un Chromium
   # sin pantalla pinta el visor cuadro por cuadro (&cuadros), cada cuadro con su instante del
@@ -147,7 +151,7 @@ if [[ "$VIDEO" == "adelantado" ]]; then
   PIDS+=($!)
   "$NAVEGADOR" --headless=new "${OPCIONES[@]}" --disable-background-timer-throttling --disable-renderer-backgrounding \
     ${NAVEGADOR_EXTRA_VISOR:-${NAVEGADOR_EXTRA:-}} --window-size=$TAM_COMA --user-data-dir="$PERFIL/cuadros" \
-    "${URL_VISOR}${SEP}sonido=0&cuadros&retraso=$RETRASO&puerto=$PUERTO_MUSICA&lienzo=${LIENZO:-1080}" >/dev/null 2>&1 &
+    "${URL_VISOR}${SEP}sonido=0&cuadros&retraso=$RETRASO&puerto=$PUERTO_MUSICA&lienzo=${LIENZO:-1080}&cartel=$CARTEL_URL" >/dev/null 2>&1 &
   PIDS+=($!)
 elif [[ "$MUSICA" == "adelantada" && -n "${AUDIO_PULSE:-}" ]]; then
   # La música se calcula por adelantado (musica.html, en un Chromium sin pantalla que no dibuja)

@@ -523,6 +523,7 @@
       ligero: LIGERO,   // servidor sin placa de video: dibujo aligerado
       capaPiso: CAPA_PISO,
       grande: q.get("grande") !== "0",   // mundo grande, paneles chicos
+      cartel: q.get("cartel") || "",     // transmisión: cartel fijo (líneas separadas por |)
       camara: camara.actualizar(ahoraMs / 1000),
       particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0", verReflexion,
       fasePulso: sonidoListo && !sonido.silencio ? sonido.fase() : null,

@@ -632,6 +632,25 @@
   }
 
   // Leyenda: una muestra de puntos por capa (las que traiga el registro), la criatura, la nube y las reglas.
+  // Cartel fijo de la transmisión (&cartel=línea 1|línea 2), abajo a la derecha, bajo los paneles.
+  function dibujarCartel(ctx, cartel) {
+    const lineas = String(cartel).split("|").map((l) => l.trim()).filter(Boolean).slice(0, 3);
+    if (!lineas.length) return;
+    const x = X_PANELES, ancho = 1900 - X_PANELES, alto = 34 + lineas.length * 40, y = 1050 - alto;
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 14, 22, 0.85)";
+    ctx.fillRect(x, y, ancho, alto);
+    ctx.strokeStyle = "rgba(170, 190, 255, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x + 0.5, y + 0.5, ancho - 1, alto - 1);
+    lineas.forEach((l, i) => {
+      fuente(ctx, i === 0 ? 26 : 30, i === 0 ? "" : "bold");
+      ctx.fillStyle = i === 0 ? "#d8dcea" : "#9fb4ff";
+      ctx.fillText(l, x + 22, y + 44 + i * 40, ancho - 44);
+    });
+    ctx.restore();
+  }
+
   function dibujarPie(ctx, partida, vista, x0, y0) {
     const izq = x0 !== undefined ? x0 : MUNDO.x - 20;
     let y = y0 !== undefined ? y0 : 1022;
@@ -706,6 +725,7 @@
     if (grande) { dibujarPie(ctx, partida, vista, DER.x, 1119); ctx.restore(); }
     else dibujarPie(ctx, partida, vista);
     dibujarReflexion(ctx, partida, tick, vista);
+    if (grande && vista.cartel) dibujarCartel(ctx, vista.cartel);
     if (vista.mensaje) texto(ctx, vista.mensaje, MUNDO.x + MUNDO.lado / 2, MUNDO.y + MUNDO.lado - 30,
       { tam: 16, color: C.texto, alinear: "center", espacio: 2 });
     ctx.restore();
