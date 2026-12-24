@@ -526,6 +526,7 @@
       ligero: LIGERO,   // servidor sin placa de video: dibujo aligerado
       capaPiso: CAPA_PISO,
       grande: q.get("grande") !== "0",   // mundo grande, paneles chicos
+      grabado: GRABAR > 0,               // tramo grabado para el bucle: no dice "en vivo"
       cartel: q.get("cartel") || "",     // transmisión: cartel fijo (líneas separadas por |)
       camara: camara.actualizar(ahoraMs / 1000),
       particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0", verReflexion,

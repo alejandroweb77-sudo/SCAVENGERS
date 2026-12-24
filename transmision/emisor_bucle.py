@@ -40,33 +40,44 @@ def duracion(ruta: Path) -> float:
         return 0.0
 
 
+turno = 0
+
+
 def main():
     if not os.path.exists(TUBERIA):
         os.mkfifo(TUBERIA)
-    turno = 0
     while True:
         tramos = lista()
         if not tramos:
             time.sleep(5)
             continue
         log(f"esperando a ffmpeg ({len(tramos)} tramos en la lista)")
-        with open(TUBERIA, "wb") as salida:          # se traba hasta que ffmpeg abre la tubería
-            t = 0.0
-            while True:
-                tramos = lista() or tramos
-                tramo = tramos[turno % len(tramos)]
-                turno += 1
-                d = duracion(tramo)
-                if d <= 0:
-                    continue
-                log(f"al aire: {tramo.name} ({d / 60:.1f} min)")
-                r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(tramo),
-                                    "-c", "copy", "-output_ts_offset", f"{t:.3f}", "-muxdelay", "0",
-                                    "-f", "mpegts", "-"], stdout=salida)
-                if r.returncode != 0:
-                    log("ffmpeg cerró la tubería; espero que vuelva")
-                    break
-                t += d
+        try:
+            emitir(tramos)
+        except (BrokenPipeError, OSError) as e:
+            log(f"tubería cerrada ({e}); espero que vuelva")
+        time.sleep(1)
+
+
+def emitir(tramos: list[Path]):
+    global turno
+    with open(TUBERIA, "wb") as salida:          # se traba hasta que ffmpeg abre la tubería
+        t = 0.0
+        while True:
+            tramos = lista() or tramos
+            tramo = tramos[turno % len(tramos)]
+            turno += 1
+            d = duracion(tramo)
+            if d <= 0:
+                continue
+            log(f"al aire: {tramo.name} ({d / 60:.1f} min)")
+            r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(tramo),
+                                "-c", "copy", "-output_ts_offset", f"{t:.3f}", "-muxdelay", "0",
+                                "-f", "mpegts", "-"], stdout=salida)
+            if r.returncode != 0:
+                log("ffmpeg cerró la tubería; espero que vuelva")
+                return
+            t += d
 
 
 if __name__ == "__main__":

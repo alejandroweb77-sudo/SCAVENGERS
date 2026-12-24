@@ -16,7 +16,7 @@ Para cada tramo, por turno de mundo:
 
 Uso: grabador.py CARPETA. Variables: URL_BASE (http://127.0.0.1:8765/), NAVEGADOR, PUERTO_GRABADOR
 (8772), SEGMENTO_SEG (1200), PRIMER_SEG (120: el primer tramo, para salir al aire pronto),
-LIENZO (720), CARTEL_URL, BITRATE (5000k), CONSULTA (agregados a la dirección del visor).
+LIENZO (720), CARTEL (vacío: sin cartel), BITRATE (5000k), CONSULTA (agregados a la dirección del visor).
 """
 import json
 import os
@@ -26,6 +26,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -37,7 +38,8 @@ PUERTO = int(os.environ.get("PUERTO_GRABADOR", "8772"))
 SEGMENTO = float(os.environ.get("SEGMENTO_SEG", "1200"))
 PRIMER = float(os.environ.get("PRIMER_SEG", "120"))
 LIENZO = os.environ.get("LIENZO", "720")
-CARTEL_URL = os.environ.get("CARTEL_URL", "")
+CARTEL = os.environ.get("CARTEL", "Acá un día dura 8 horas. En la web, 24 minutos.|77.216.226.54")
+CARTEL_URL = urllib.parse.quote(CARTEL, safe="")
 BITRATE = os.environ.get("BITRATE", "5000k")
 CONSULTA = os.environ.get("CONSULTA", "")
 GUARDAR_POR_MUNDO = 2
@@ -46,6 +48,9 @@ TRABAJO = CARPETA / "trabajo"
 
 def log(*a):
     print("grabador:", *a, file=sys.stderr, flush=True)
+
+
+# (la carpeta de trabajo y el puerto quedan fijos: hay un solo grabador por servidor)
 
 
 class Tramo:

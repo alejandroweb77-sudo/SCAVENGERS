@@ -32,6 +32,8 @@
 #               dibuja y ffmpeg graba 1280×720 sin reescalar: para máquinas de 1 núcleo.
 #   NAVEGADOR   ruta de Chromium o Chrome, si no lo encuentra solo
 #   NAVEGADOR_EXTRA  opciones de más para Chromium (en el contenedor: --no-sandbox)
+#   VIDEO       bucle: transmite los tramos grabados por grabador.py (servicio scavengers-grabador)
+#               en $SEGMENTOS (~/segmentos), fluidos a 24 cuadros por segundo, sin volver a codificar.
 #   VIDEO       adelantado (por defecto): imagen y música se calculan por adelantado y se emiten
 #               parejas desde colas de RETRASO_MUSICA segundos (ver emisor_adelantado.py);
 #               CUADROS_ENTRADA (12) es el máximo de cuadros distintos por segundo; LIENZO=720
@@ -136,7 +138,19 @@ BASE="${URL_VISOR%%\?*}"; CONSULTA=""; [[ "$URL_VISOR" == *\?* ]] && CONSULTA="$
 # Cartel fijo en pantalla (líneas separadas por |); CARTEL= vacío lo saca.
 CARTEL="${CARTEL-Acá un día dura 8 horas. En la web, 24 minutos.|77.216.226.54}"
 CARTEL_URL=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$CARTEL")
-if [[ "$VIDEO" == "adelantado" ]]; then
+if [[ "$VIDEO" == "bucle" ]]; then
+  # Video grabado: transmision/grabador.py (servicio scavengers-grabador) graba tramos de cada
+  # mundo, fluidos, sin apuro, en $SEGMENTOS; emisor_bucle.py los pasa uno detrás de otro y
+  # ffmpeg los manda tal cual, sin volver a codificar.
+  SEGMENTOS="${SEGMENTOS:-$HOME/segmentos}"
+  TUBO_BUCLE="$PERFIL/bucle.ts"
+  python3 "$(dirname "$0")/emisor_bucle.py" "$SEGMENTOS" "$TUBO_BUCLE" &
+  PIDS+=($!)
+  until [[ -s "$SEGMENTOS/lista.json" ]] && grep -q '\.mp4' "$SEGMENTOS/lista.json"; do
+    echo "$(date '+%F %T') esperando el primer tramo grabado en $SEGMENTOS…" >&2
+    sleep 30 & wait $!
+  done
+elif [[ "$VIDEO" == "adelantado" ]]; then
   # Video y música calculados por adelantado. Nada sale al instante de un navegador: un Chromium
   # sin pantalla pinta el visor cuadro por cuadro (&cuadros), cada cuadro con su instante del
   # mundo, otro calcula la música (musica.html), y emisor_adelantado.py junta las dos cosas y se
@@ -208,7 +222,10 @@ CODIFICAR=(
 )
 ENTRADA=(-thread_queue_size 1024 -f x11grab -draw_mouse 0 -video_size "$TAM" -framerate "$FPS" -i "$PANTALLA"
          -thread_queue_size 1024 "${AUDIO[@]}")
-if [[ "$VIDEO" == "adelantado" ]]; then
+if [[ "$VIDEO" == "bucle" ]]; then
+  ENTRADA=(-re -f mpegts -i "$TUBO_BUCLE")
+  CODIFICAR=(-c copy)
+elif [[ "$VIDEO" == "adelantado" ]]; then
   # Los cuadros (JPEG) y la música salen de las tuberías del emisor; ffmpeg repite cuadros hasta $FPS.
   ENTRADA=(-f image2pipe -c:v mjpeg -framerate "$CUADROS_ENTRADA" -i "$TUBO_VIDEO"
            -f s16le -ar 48000 -ac 2 -i "$TUBO_AUDIO")
