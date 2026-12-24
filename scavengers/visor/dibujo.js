@@ -635,6 +635,9 @@
 
   // Leyenda: una muestra de puntos por capa (las que traiga el registro), la criatura, la nube y las reglas.
   // Cartel fijo de la transmisión (&cartel=línea 1|línea 2), abajo a la derecha, bajo los paneles.
+  // La hidra del canal, como firma del cartel (si todavía no cargó, el cartel sale sin ella).
+  const EMBLEMA = typeof Image !== "undefined" ? Object.assign(new Image(), { src: "emblema.png" }) : null;
+
   function dibujarCartel(ctx, cartel) {
     const lineas = String(cartel).split("|").map((l) => l.trim()).filter(Boolean).slice(0, 3);
     if (!lineas.length) return;
@@ -645,11 +648,17 @@
     ctx.strokeStyle = "rgba(170, 190, 255, 0.45)";
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x + 0.5, y + 0.5, ancho - 1, alto - 1);
+    let sangria = 22;
+    if (EMBLEMA && EMBLEMA.complete && EMBLEMA.naturalWidth) {
+      const lado = alto + 18;
+      ctx.drawImage(EMBLEMA, x + 4, y + (alto - lado) / 2, lado, lado);
+      sangria = lado + 10;
+    }
     ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
     lineas.forEach((l, i) => {
       fuente(ctx, i === 0 ? 26 : 30, i === 0 ? "" : "bold");
       ctx.fillStyle = i === 0 ? "#d8dcea" : "#9fb4ff";
-      ctx.fillText(l, x + 22, y + 44 + i * 40, ancho - 44);
+      ctx.fillText(l, x + sangria, y + 44 + i * 40, ancho - sangria - 22);
     });
     ctx.restore();
   }
