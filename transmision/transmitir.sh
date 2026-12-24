@@ -22,6 +22,7 @@
 #   URL_VISOR   por defecto http://127.0.0.1:8765/?vivo&transmision&gl=0&rotar=20
 #               (gl=0: sin placa de video; rotar=20: cambia de mundo cada 20 min)
 #   RTMP        por defecto rtmp://a.rtmp.youtube.com/live2
+#   VIGILANTE_SEG  segundos sin mandar nada antes de reconectar (45)
 #   SALIDA      1080 (por defecto) o 720, para servidores de 2 núcleos
 #   FPS         cuadros por segundo (por defecto 30)
 #   VIDEO_KBPS  por defecto 6000 en 1080 y 4000 en 720 (mínimos de YouTube: 5000 y 3000)
@@ -86,7 +87,7 @@ if [[ -z "${XDG_RUNTIME_DIR:-}" ]]; then
 fi
 PIDS=()
 limpiar() {
-  for pid in "${PIDS[@]}"; do kill "$pid" 2>/dev/null || true; done
+  for pid in "${PIDS[@]}" ${FF:-} ${VIGILA:-}; do kill "$pid" 2>/dev/null || true; done
   rm -rf "$PERFIL"
 }
 trap limpiar EXIT
@@ -221,8 +222,28 @@ fi
 
 echo "Transmitiendo $URL_VISOR a YouTube en ${SALIDA}p${FPS} a ${VIDEO_KBPS} kbps (Ctrl+C para parar)…"
 # Si la conexión se corta, vuelve a intentar a los 10 s.
+# Vigilante: si la conexión con YouTube queda colgada (conectada pero sin mandar nada), ffmpeg
+# se traba escribiendo y deja de anotar su avance en $AVANCE. Si pasan VIGILANTE_SEG segundos
+# (45) sin avance, se corta ffmpeg y el bucle vuelve a conectar.
+AVANCE="$PERFIL/avance"
+VIGILANTE_SEG="${VIGILANTE_SEG:-45}"
 while true; do
-  ffmpeg -hide_banner -loglevel warning "${ENTRADA[@]}" "${CODIFICAR[@]}" -f flv "$RTMP/$YOUTUBE_CLAVE" || true
+  : > "$AVANCE"
+  ffmpeg -hide_banner -loglevel warning -progress "$AVANCE" -stats_period 2 \
+    "${ENTRADA[@]}" "${CODIFICAR[@]}" -f flv "$RTMP/$YOUTUBE_CLAVE" &
+  FF=$!
+  ( sleep 30   # tiempo para conectar
+    while kill -0 "$FF" 2>/dev/null; do
+      quieto=$(( $(date +%s) - $(stat -c %Y "$AVANCE" 2>/dev/null || date +%s) ))
+      if (( quieto > VIGILANTE_SEG )); then
+        echo "$(date '+%F %T') vigilante: ffmpeg lleva ${quieto} s sin mandar nada; lo corto" >&2
+        kill "$FF" 2>/dev/null; sleep 5; kill -9 "$FF" 2>/dev/null; break
+      fi
+      sleep 5
+    done ) &
+  VIGILA=$!
+  wait "$FF" || true
+  kill "$VIGILA" 2>/dev/null; wait "$VIGILA" 2>/dev/null
   echo "$(date '+%F %T') ffmpeg se cortó; reintento en 10 s" >&2
   sleep 10 & wait $!   # así una orden de parar no espera los 10 s
 done
