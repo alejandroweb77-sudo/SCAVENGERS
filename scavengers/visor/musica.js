@@ -58,29 +58,43 @@
 
   // ---------------------------------------------------------------- envío al alimentador
   let pendientes = [], muestrasPendientes = 0;
+  // Qué instante del mundo suena en cada muestra: marcas (muestra, tick) de cada paso, para que
+  // el emisor de video ponga cada cuadro con su sonido.
+  let muestrasRecibidas = 0, baseContexto = 0, inicioPendientes = 0;
+  const marcas = [];
+  function tickDeMuestra(n) {
+    let a = null, b = null;
+    for (const m of marcas) { if (m[0] <= n) a = m; else { b = m; break; } }
+    if (!a) return b ? b[1] : 0;
+    if (!b || b[0] === a[0]) return a[1] + ((n - a[0]) / TASA) * vel();
+    return a[1] + ((b[1] - a[1]) * (n - a[0])) / (b[0] - a[0]);
+  }
   function recibir([L, R]) {
     const s = new Int16Array(L.length * 2);
     for (let i = 0; i < L.length; i++) {
       s[2 * i] = Math.max(-1, Math.min(1, L[i])) * 32767;
       s[2 * i + 1] = Math.max(-1, Math.min(1, R[i])) * 32767;
     }
-    pendientes.push(s); muestrasPendientes += L.length;
+    if (!pendientes.length) inicioPendientes = muestrasRecibidas;
+    pendientes.push(s); muestrasPendientes += L.length; muestrasRecibidas += L.length;
   }
   let enviando = false;
   async function enviar() {
     if (enviando) return;
     enviando = true;
-    const trozos = pendientes; pendientes = []; muestrasPendientes = 0;
+    const trozos = pendientes, desde = inicioPendientes; pendientes = []; muestrasPendientes = 0;
     try {
       // Sin nada nuevo, igual se pregunta cuánto queda en la cola (si no, nunca se sabría que bajó).
       const r = trozos.length
-        ? await fetch(SALIDA, { method: "POST", body: new Blob(trozos), headers: { "Content-Type": "application/octet-stream" } })
+        ? await fetch(SALIDA, { method: "POST", body: new Blob(trozos), headers: {
+            "Content-Type": "application/octet-stream", "X-Tick": String(tickDeMuestra(desde)), "X-Vel": String(vel()) } })
         : await fetch(SALIDA, { cache: "no-store" });
       estado.cola = (await r.json()).cola;
       estado.error = "";
     } catch (e) {
       estado.error = "alimentador: " + e.message;
       pendientes = trozos.concat(pendientes); muestrasPendientes = pendientes.reduce((a, t) => a + t.length / 2, 0);
+      inicioPendientes = desde;
     }
     enviando = false;
   }
@@ -144,6 +158,8 @@
     son.actualizar(partida.estEn(tick));
     if (tickPrevio !== null) sonarEventos(son, tickPrevio, tick);
     son._programar();
+    marcas.push([baseContexto + Math.round(ctx.currentTime * TASA), tick]);
+    while (marcas.length > 4000) marcas.shift();
     tickPrevio = tick;
     tick += PASO * vel();
     estado.tick = tick;
@@ -180,6 +196,7 @@
       await unPaso(son, ctx);
       siguiente();
       await ctx.startRendering();
+      baseContexto = muestrasRecibidas;
     } catch (e) {
       estado.error = String(e && e.stack || e);
       await dormir(2000);

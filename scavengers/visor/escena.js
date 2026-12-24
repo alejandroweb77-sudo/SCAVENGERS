@@ -941,6 +941,14 @@
 
   // La lupa va en la esquina izquierda (arriba o abajo) más lejos de la criatura.
   const LUPA = { x: MUNDO.x + 14, abajo: MUNDO.y + MUNDO.alto - 344, arriba: MUNDO.y + 50, ancho: 400, alto: 330 };
+  // Disposición de la transmisión (vista.grande): el mundo ocupa casi toda la pantalla y los
+  // paneles van achicados a la derecha (ver dibujo.js).
+  const MUNDO_NORMAL = Object.assign({}, MUNDO);
+  const MUNDO_GRANDE = { x: 30, y: 128, ancho: 1190, alto: 930 };
+  function usarMundoGrande(si) {
+    Object.assign(MUNDO, si ? MUNDO_GRANDE : MUNDO_NORMAL);
+    Object.assign(LUPA, { x: MUNDO.x + 14, abajo: MUNDO.y + MUNDO.alto - 344, arriba: MUNDO.y + 50 });
+  }
 
   function dibujarLupa(ctx, partida, tick, est, vista, celda, part, pr) {
     const ids = partida.idsEn(tick), total = ids.length;
@@ -1116,6 +1124,7 @@
     }
   }
 
+  SCV.usarMundoGrande = usarMundoGrande;
   Object.assign(SCV, { PALETA: P, ZONA_COLOR: ZONA, COLOR_MODO, MUNDO_3D: MUNDO, dibujarEscena, orbital, proyector,
     Camara, CAMARA_INICIAL, incertidumbre, rgba, CODIGO_A_MODO, LUPA, TONO_CRIATURA, colorCriatura, tonoCriatura, hexDeTono,
     proyectorConSuelo, EXAGERACION, curvasDeNivel });

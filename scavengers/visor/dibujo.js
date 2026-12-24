@@ -20,6 +20,10 @@
   const NIVEL = { s: 0, r: 1, c: 2 };
 
   const MUNDO = { x: 64, y: 138, lado: 856 };
+  // Disposición grande (la de siempre ahora; &grande=0 vuelve a la vieja): mundo grande a la
+  // izquierda y paneles achicados a la derecha.
+  const ESCALA_PANELES = 0.72, X_PANELES = 1246, Y_PANELES = 24;
+  const MUNDO_NORMAL = Object.assign({}, MUNDO), MUNDO_GRANDE = { x: 54, y: 138, lado: 1160 };
   const DER = { x: 1000, ancho: 856 };
 
   const COLOR_MODO = SCV.COLOR_MODO;
@@ -590,9 +594,10 @@
   }
 
   // Leyenda: una muestra de puntos por capa (las que traiga el registro), la criatura, la nube y las reglas.
-  function dibujarPie(ctx, partida, vista) {
-    let y = 1022;
-    let x = MUNDO.x - 20;
+  function dibujarPie(ctx, partida, vista, x0, y0) {
+    const izq = x0 !== undefined ? x0 : MUNDO.x - 20;
+    let y = y0 !== undefined ? y0 : 1022;
+    let x = izq;
     const formas = SCV.CAPAS_FORMA || new Set();
     const muestra = (rgb, cx) => {
       for (let i = 0; i < 9; i++) {
@@ -608,7 +613,7 @@
       fuente(ctx, 12); x += 30 + ctx.measureText(c.nombre).width;
     });
     // Segunda línea: el rastro y lo que crece de él, la criatura, la nube y las reglas.
-    y += 22; x = MUNDO.x - 20;
+    y += 22; x = izq;
     if (partida.capas.some((c) => formas.has(c.nombre))) {
       ctx.fillStyle = "#ffcf8a"; ctx.beginPath(); ctx.arc(x + 5, y - 5, 2.5, 0, 2 * Math.PI); ctx.fill();
       texto(ctx, "pellet", x + 14, y, { tam: 12, color: C.tenue }); x += 62;
@@ -643,15 +648,25 @@
       return;
     }
     const est = partida.estEn(tick);
+    const grande = !!vista.grande;
+    Object.assign(MUNDO, grande ? MUNDO_GRANDE : MUNDO_NORMAL);
+    Object.assign(ZONA_TENSION, grande ? TENSION_GRANDE : TENSION_NORMAL);
+    if (SCV.usarMundoGrande) SCV.usarMundoGrande(grande);
     SCV.dibujarEscena(ctx, partida, tick, est, vista);
     dibujarEncabezado(ctx, partida, tick, est, vista);
+    if (grande) {   // los paneles, tal cual pero más chicos, arrimados a la derecha
+      ctx.save();
+      ctx.translate(X_PANELES - DER.x * ESCALA_PANELES, Y_PANELES);
+      ctx.scale(ESCALA_PANELES, ESCALA_PANELES);
+    }
     dibujarSignos(ctx, partida, est, vista);
     dibujarCriaturaPanel(ctx, partida, tick, est, vista);
     dibujarPulso(ctx, partida, tick, est, vista);
     dibujarAgente(ctx, partida, tick, vista);
     dibujarTension(ctx, partida, tick, vista);
     dibujarBitacora(ctx, partida, tick);
-    dibujarPie(ctx, partida, vista);
+    if (grande) { dibujarPie(ctx, partida, vista, DER.x, 1119); ctx.restore(); }
+    else dibujarPie(ctx, partida, vista);
     if (vista.mensaje) texto(ctx, vista.mensaje, MUNDO.x + MUNDO.lado / 2, MUNDO.y + MUNDO.lado - 30,
       { tam: 16, color: C.texto, alinear: "center", espacio: 2 });
     ctx.restore();
@@ -659,6 +674,12 @@
 
   // Zona de la línea de tensión (para saltar con un clic en una repetición).
   const ZONA_TENSION = { x: DER.x, y: 700, ancho: DER.ancho, alto: 170, ventana: 48 * 60 };
+  const TENSION_NORMAL = Object.assign({}, ZONA_TENSION);
+  // Con los paneles achicados, el clic en la tensión cae donde quedó dibujada.
+  const TENSION_GRANDE = {
+    x: X_PANELES, y: Y_PANELES + TENSION_NORMAL.y * ESCALA_PANELES,
+    ancho: TENSION_NORMAL.ancho * ESCALA_PANELES, alto: TENSION_NORMAL.alto * ESCALA_PANELES, ventana: TENSION_NORMAL.ventana,
+  };
 
   Object.assign(SCV, { dibujar, ritmo, peorZona, W, H, ZONA_TENSION, hora, texto, NOMBRE_ACCION });
   if (typeof module !== "undefined") module.exports = SCV;

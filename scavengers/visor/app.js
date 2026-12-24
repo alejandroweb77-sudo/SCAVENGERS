@@ -8,6 +8,8 @@
 //   &sonido=0                  sin sonido
 //   &solosonido                solo la música, sin dibujar nada
 //   &retraso=120               en vivo, con esa demora en segundos
+//   &cuadros                   video adelantado para la transmisión (ver emisor_adelantado.py)
+//   &grande=0                  la disposición vieja (mundo más chico, paneles grandes)
 //   &giro=77                   segundos sin tocar la vista antes de que la cámara gire sola
 //   &particulas=5000           cuántos puntos dibuja el mundo (por defecto 5000 con WebGL, 1500 sin)
 //   &gl=0                      dibujar los puntos sin WebGL
@@ -73,6 +75,12 @@
   // &retraso=120: en vivo, mostrar el mundo con esa demora en segundos (la transmisión lo usa para
   // que la música, calculada por adelantado en musica.html, llegue a tiempo).
   const RETRASO = Math.max(0, parseFloat(q.get("retraso")) || 0);
+  // &cuadros: video adelantado para la transmisión. No dibuja al ritmo de la pantalla: pinta cuadro
+  // por cuadro con un reloj propio, tan rápido como puede, cada cuadro con su instante del mundo, y
+  // se los manda a transmision/emisor_adelantado.py, que los pasa a ffmpeg a ritmo real junto con
+  // la música. Así un cuadro que tarda no congela la imagen: solo baja cuántos cuadros por segundo hay.
+  const CUADROS = q.has("cuadros");
+  let adelantoRotacion = 0;   // con &cuadros: segundos que va adelantado lo que se pinta
   const LIGERO = TRANSMISION && q.get("ligero") !== "0";
   const CAPA_PISO = LIGERO && q.get("piso") !== "0";   // &piso=0: sin la capa del piso (para comparar)
   function ajustar() {
@@ -180,7 +188,7 @@
       if (lista.length < 2) return;
       // El mundo sale del reloj (no de cuándo se abrió la página): así el visor y la música
       // (&solosonido, en otro proceso) cambian de mundo al mismo tiempo.
-      const toca = () => lista[Math.floor(Date.now() / (rotarMinutos * 60000)) % lista.length];
+      const toca = () => lista[Math.floor((Date.now() + adelantoRotacion * 1000) / (rotarMinutos * 60000)) % lista.length];
       const revisar = () => {
         const m = toca();
         if (m === mundoActual) return;
@@ -361,10 +369,14 @@
   // ---------------------------------------------------------------- reloj
   let antes = performance.now();
   function cuadro(ahoraMs) {
-    const dt = Math.min(0.25, (ahoraMs - antes) / 1000);
+    const dt = CUADROS ? pasoCuadro : Math.min(0.25, (ahoraMs - antes) / 1000);
     antes = ahoraMs;
     if (partida && partida.inicio) {
-      if (vivo) {
+      if (CUADROS) {
+        tick = tickCuadro;
+        if (partida.ultimoTick - (partida.primerTick || 0) > 3.5 * partida.ticksPorDia)
+          partida.recortar(partida.ultimoTick - 3 * partida.ticksPorDia);
+      } else if (vivo) {
         const vel = partida.inicio.velocidad || 1;
         const objetivo = Math.max(partida.primerTick || 0, partida.ultimoTick - 2 - RETRASO * vel);
         tick += dt * vel * (objetivo - tick > 6 ? 1.5 : 1);
@@ -393,6 +405,13 @@
     }
     if (!sonidoListo && sonido.ctx && sonido.ctx.state === "running") sonidoListo = true;   // iPhone: se destrabó
     if (mensajeHasta && ahoraMs > mensajeHasta) { mensaje = ""; mensajeHasta = 0; }
+    if (SOLO_SONIDO) return void requestAnimationFrame(cuadro);
+    if (CUADROS) return void pintar(ahoraMs);
+    pintar(ahoraMs);
+    requestAnimationFrame(cuadro);
+  }
+
+  function pintar(ahoraMs) {
     let ayuda = "";
     if (!TRANSMISION && partida) {
       const tactil = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
@@ -405,18 +424,48 @@
       ayuda = vivo ? `${cam} · ${son}f: pantalla completa`
         : `${pausa ? "❚❚" : "▶"} ×${velocidad} min/s · espacio: pausa · ← →: velocidad · ${cam} · ${son}clic en la tensión: saltar`;
     }
-    if (SOLO_SONIDO) return void requestAnimationFrame(cuadro);
     SCV.dibujar(ctx, partida, tick, {
       ahora: ahoraMs / 1000, vivo, sonido: sonidoListo && !sonido.silencio, ayuda, mensaje,
       ligero: LIGERO,   // servidor sin placa de video: dibujo aligerado
       capaPiso: CAPA_PISO,
+      grande: q.get("grande") !== "0",   // mundo grande, paneles chicos
       camara: camara.actualizar(ahoraMs / 1000),
       particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0",
       elegida: partida ? (partida.idsEn(tick).includes(elegida) ? elegida : partida.idsEn(tick)[0]) : null,
     });
-    requestAnimationFrame(cuadro);
+  }
+
+  // ---------------------------------------------------------------- video adelantado (&cuadros)
+  let pasoCuadro = 1 / 12, tickCuadro = 0;
+  async function cuadrosAdelantados() {
+    const SALIDA = `http://127.0.0.1:${q.get("puerto") || "8770"}`;
+    const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    let reloj = 0, siguiente = null, demora = 0.25, colaVideo = 0;
+    for (;;) {
+      try { colaVideo = (await (await fetch(SALIDA + "/cola", { cache: "no-store" })).json()).cola_video || 0; }
+      catch (_) { await dormir(1000); continue; }
+      adelantoRotacion = colaVideo;
+      if (!partida || !partida.inicio) { await dormir(200); continue; }
+      const vel = partida.inicio.velocidad || 1;
+      // El instante que va a estar sonando cuando salga este cuadro (como en musica.js).
+      const objetivo = partida.ultimoTick - 2 - (RETRASO - colaVideo) * vel;
+      if (siguiente === null || Math.abs(siguiente - objetivo) > 4 * vel) { siguiente = Math.max(partida.primerTick || 0, objetivo); tickPrevio = null; }
+      if (colaVideo >= RETRASO || siguiente > partida.ultimoTick - 2) { await dormir(100); continue; }
+      // Cada cuadro avanza el mundo un poco más de lo que tarda en pintarse: así la cola se llena
+      // y, llena, se espera. Con el servidor cargado salen menos cuadros, pero parejos.
+      pasoCuadro = Math.min(1, Math.max(1 / 24, demora * 1.15));
+      const t0 = performance.now();
+      tickCuadro = siguiente; reloj += pasoCuadro;
+      cuadro(reloj * 1000);
+      const blob = await new Promise((ok) => lienzo.toBlob(ok, "image/jpeg", 0.85));
+      try { await fetch(SALIDA + "/cuadro", { method: "POST", body: blob, headers: { "X-Tick": String(tickCuadro) } }); }
+      catch (_) { await dormir(500); }
+      demora = 0.8 * demora + 0.2 * ((performance.now() - t0) / 1000);
+      siguiente += pasoCuadro * vel;
+      await dormir(0);
+    }
   }
 
   cargar().catch((e) => { mensaje = "no pude cargar: " + e.message; });
-  requestAnimationFrame(cuadro);
+  if (CUADROS) cuadrosAdelantados(); else requestAnimationFrame(cuadro);
 })();
