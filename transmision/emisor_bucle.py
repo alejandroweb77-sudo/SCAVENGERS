@@ -79,7 +79,7 @@ def emitir(tramos: list[Path]):
             if r.returncode != 0:
                 log("ffmpeg cerró la tubería; espero que vuelva")
                 return
-            t += d
+            t += d + 0.15     # un respiro: el video arranca unos cuadros después del 0 (cuadros B)
 
 
 if __name__ == "__main__":
