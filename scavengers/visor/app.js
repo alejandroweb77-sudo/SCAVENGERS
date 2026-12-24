@@ -66,6 +66,7 @@
   // En la transmisión (dibujo aligerado) el lienzo se pinta al tamaño de la pantalla, no a 1920×1080:
   // en un servidor de 720p eran 2,25 veces más píxeles de los que salen al aire.
   const LIGERO = TRANSMISION && q.get("ligero") !== "0";
+  const CAPA_PISO = LIGERO && q.get("piso") !== "0";   // &piso=0: sin la capa del piso (para comparar)
   function ajustar() {
     const k = Math.min(window.innerWidth / SCV.W, window.innerHeight / SCV.H);
     lienzo.style.width = SCV.W * k + "px";
@@ -391,6 +392,7 @@
     SCV.dibujar(ctx, partida, tick, {
       ahora: ahoraMs / 1000, vivo, sonido: sonidoListo && !sonido.silencio, ayuda, mensaje,
       ligero: LIGERO,   // servidor sin placa de video: dibujo aligerado
+      capaPiso: CAPA_PISO,
       camara: camara.actualizar(ahoraMs / 1000),
       particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0",
       elegida: partida ? (partida.idsEn(tick).includes(elegida) ? elegida : partida.idsEn(tick)[0]) : null,

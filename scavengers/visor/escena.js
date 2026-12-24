@@ -695,8 +695,9 @@
     return BUF_LOCAL.buf;
   }
 
-  // Capa del piso para el modo transmisión: misma resolución que el lienzo, opaca (parte del fondo
-  // que ya hay debajo) para que el resultado sea idéntico a dibujar directo.
+  // Capa del piso para el modo transmisión: misma resolución que el lienzo, opaca sobre el negro
+  // de fondo, para que el resultado sea idéntico a dibujar directo. (No lee el lienzo principal:
+  // sin placa de video, esa lectura frena todo el cuadro.)
   const CAPA_PISO = { lienzo: null, clave: "", camara: "" };
   function pisoEnCapa(ctx, camara, ahora, partida, pintar) {
     if (typeof document === "undefined" || !ctx.getTransform || !ctx.canvas) return false;
@@ -715,9 +716,7 @@
       if (c.width !== ancho || c.height !== alto) { c.width = ancho; c.height = alto; }
       const g = c.getContext("2d");
       g.setTransform(1, 0, 0, 1, 0, 0);
-      g.globalCompositeOperation = "copy";
-      g.drawImage(ctx.canvas, x0, y0, ancho, alto, 0, 0, ancho, alto);
-      g.globalCompositeOperation = "source-over";
+      g.fillStyle = "#000"; g.fillRect(0, 0, ancho, alto);   // el mismo negro que pone dibujar() debajo
       g.setTransform(m.a, 0, 0, m.d, m.e - x0, m.f - y0);
       g.save(); pintar(g); g.restore();
       CAPA_PISO.clave = clave;
@@ -794,7 +793,7 @@
     };
     // En modo transmisión, con la cámara quieta, el piso se pinta 4 veces por segundo en una capa
     // y se reusa entre medio; con la cámara girando se dibuja directo, como siempre.
-    if (!(vista.ligero && pisoEnCapa(ctx, vista.camara, ahora, partida, piso))) piso(ctx);
+    if (!(vista.ligero && vista.capaPiso !== false && pisoEnCapa(ctx, vista.camara, ahora, partida, piso))) piso(ctx);
 
     // Partículas del mundo, estela y nube de probabilidad: todo en un solo lote de puntos.
     const part = particulasDe(partida, tick, vista);
