@@ -643,6 +643,7 @@
     ctx.strokeStyle = "rgba(170, 190, 255, 0.45)";
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x + 0.5, y + 0.5, ancho - 1, alto - 1);
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
     lineas.forEach((l, i) => {
       fuente(ctx, i === 0 ? 26 : 30, i === 0 ? "" : "bold");
       ctx.fillStyle = i === 0 ? "#d8dcea" : "#9fb4ff";
