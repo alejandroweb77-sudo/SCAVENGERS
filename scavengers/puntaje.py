@@ -132,6 +132,13 @@ class Contador:
             self.tick_muerte = sim.muertes[0]["tick"]
         self.suma_tension += d
         peor = max(sim.niveles.values())
+        if getattr(sim.cfg, "mundo", "") == "microcystis":
+            # La microcistina también cuenta para el ambiente: arriba de la guía de la OMS para
+            # bañarse (24 µg/L) en algún sector es riesgo; arriba de 100, colapso.
+            tox = float(sim.mundo.medias_por_sector(sim.mundo.toxina).max())
+            nivel_tox = (Nivel.COLAPSO if tox > sim.cfg.toxina_colapso_ug
+                         else Nivel.RIESGO if tox > sim.cfg.toxina_riesgo_ug else Nivel.SEGURO)
+            peor = max(peor, nivel_tox)
         if peor == Nivel.COLAPSO:
             self.ticks_colapso += 1
         elif peor == Nivel.RIESGO:

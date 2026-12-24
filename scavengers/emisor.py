@@ -45,7 +45,7 @@ from typing import TYPE_CHECKING, Callable
 
 import numpy as np
 
-from .config import MUNDOS, TICKS_POR_HORA, TICKS_POR_DIA
+from .config import ESPECIES, MUNDOS, TICKS_POR_HORA, TICKS_POR_DIA
 from .criatura import MODOS_QUIETOS
 from .mundo import VARIABLES
 
@@ -280,6 +280,10 @@ class Emisor:
         self._vaciar_mov()
         self.escribir({"t": "pensando", "tick": obs.tick, "n": p.despertares, "motivos": obs.motivos})
 
+    def reflexion(self, tick: int, dia: int, texto: str, autor: str) -> None:
+        """Lo que opina el agente después de unos días (scavengers/reflexion.py)."""
+        self.escribir({"t": "reflexion", "tick": tick, "dia": dia, "texto": texto, "autor": autor})
+
     def terminar(self, p: "Partida", resultado: dict) -> None:
         self._vaciar_mov()
         self._estado(p, None)
@@ -323,7 +327,12 @@ class Emisor:
             "relieve": self._relieve(p.sim.mundo),
             "reproduccion": bool(getattr(cfg, "reproduccion", False)),
             "mundo": getattr(cfg, "mundo", "pulgas"),
-            "nombre_mundo": MUNDOS.get(getattr(cfg, "mundo", "pulgas"), ""),
+            "nombre_mundo": ("colonia fija" if getattr(cfg, "mundo", "") == "fijo" and not getattr(cfg, "hidra", False)
+                             else MUNDOS.get(getattr(cfg, "mundo", "pulgas"), "")),
+            "especie": (ESPECIES["fijo"] if getattr(cfg, "hidra", False) else
+                        "Daphnia magna" if getattr(cfg, "mundo", "pulgas") == "fijo" else
+                        ESPECIES.get(getattr(cfg, "mundo", "pulgas"), "")),
+            "hidra": bool(getattr(cfg, "hidra", False)),
             "fundadoras": [{"id": c.id, "sexo": c.sexo, "generacion": c.generacion,
                             "genoma": {k: _r(v, 3) for k, v in c.genoma.items()}} for c in p.sim.criaturas],
         }
@@ -388,6 +397,9 @@ class Emisor:
             **({"het": [bool(getattr(x, "fijando", False)) for x in sim.criaturas],
                 "foto": [_r(getattr(x, "fotosintesis", 0.0) * 1000, 2) for x in sim.criaturas]}
                if getattr(sim, "es_ciano", False) else {}),
+            **({"tox": [_r(float(sim.mundo.toxina.mean()), 2),
+                        _r(float(sim.mundo.medias_por_sector(sim.mundo.toxina).max()), 1)]}
+               if getattr(sim, "es_micro", False) else {}),
             **({"pob": sim.poblacion(), "nac": len(sim.nacimientos), "mue": len(sim.muertes)}
                if sim.cfg.reproduccion else {}),
             "luz": _r(sim.mundo.luz, 2),

@@ -4,13 +4,16 @@ Terrario simulado con química y física reales (relieve, ciclo del nitrógeno, 
 
 Un terrario simulado, pensado como banco de pruebas para agentes de IA: una bandeja de agua salobre
 con química y física reales (calor, luz, oxígeno, ciclo del nitrógeno, pH) y un fondo con lomas y
-cuencas, donde vive una colonia. Hay tres mundos para elegir (`--mundo`):
+cuencas, donde vive una colonia. Hay cuatro mundos para elegir (`--mundo`):
 
-- **colonia fija** (`fijo`): cuatro criaturas que no se reproducen;
+- **colonia fija: hidra verde y Chlorella** (`fijo`): cuatro hidras verdes (*Hydra viridissima*),
+  mitad animal y mitad vegetal, que no se reproducen, en agua dulce con dos especies de *Chlorella*;
 - **pulgas de agua** (`pulgas`, el de siempre): *Daphnia magna* que se clonan, ponen huevos de
   resistencia, heredan genes y envejecen;
 - **cianobacterias** (`cianobacterias`): filamentos de *Nodularia spumigena* que hacen fotosíntesis,
-  fijan nitrógeno del aire, se dividen y pueden formar floraciones.
+  fijan nitrógeno del aire, se dividen y pueden formar floraciones;
+- **Microcystis en la bahía** (`microcystis`): colonias de *Microcystis aeruginosa*, la cianobacteria
+  de las floraciones del Río de la Plata, en una bandeja con forma de bahía, que sueltan microcistina.
 
 El agente cuida el ambiente y la colonia, pero no ve lo que siente cada una: lo tiene que deducir de
 cómo se mueve. Gana quien la mantiene bien con pocas intervenciones y pocos tokens. Las personas miran
@@ -438,17 +441,55 @@ envenenada. La variación es el desvío de la población dividido por su media (
 se desploma pierde). Así el puntaje se compara entre semillas aunque las poblaciones sean distintas.
 Sin reproducción (`Config(reproduccion=False)`) el puntaje es el de antes.
 
-### Los tres mundos
+### Los cuatro mundos
 
 `--mundo` elige qué vive en la bandeja, en `scavengers`, `scavengers.evaluar` (también varios, o
-`todos`, con una tabla por mundo) y `scavengers.perpetuo` (por defecto los tres a la vez). En Python,
+`todos`, con una tabla por mundo) y `scavengers.perpetuo` (por defecto los cuatro a la vez). En Python,
 `config_de_mundo("cianobacterias")`.
 
 | mundo | qué vive | cómo se renueva |
 |---|---|---|
-| `fijo` (colonia fija) | 4 criaturas parecidas a pulgas de agua | no se reproducen; en el mundo perpetuo, una que muere reaparece a las 24 h |
+| `fijo` (hidra verde y Chlorella) | 4 hidras verdes (*Hydra viridissima*), en agua dulce con *Chlorella vulgaris* y *C. sorokiniana* | no se reproducen; en el mundo perpetuo, una que muere reaparece a las 24 h |
 | `pulgas` (pulgas de agua, por defecto) | *Daphnia magna* | clones, machos y efipios, genes y vejez (ver arriba) |
 | `cianobacterias` | filamentos de *Nodularia spumigena* | se dividen al duplicar su tamaño; acinetos de resistencia |
+| `microcystis` (Microcystis en la bahía) | colonias de *Microcystis aeruginosa* | se dividen al duplicar su tamaño; pasan el frío en el sedimento |
+
+### La hidra verde y las Chlorella (colonia fija)
+
+La colonia fija es de hidras verdes (*Hydra viridissima*, `scavengers/hidra.py`): pólipos de agua dulce
+de ~1 cm, carnívoros, pegados al fondo por el disco basal, que llevan algas *Chlorella* dentro de sus
+células. Son mitad animal y mitad vegetal: cazan con los tentáculos y sus algas les pasan azúcar
+(maltosa) con la luz. Solo con `config_de_mundo("fijo")` (lo que usan `--mundo fijo`, `evaluar` y
+`perpetuo`); `Config(reproduccion=False)` sigue siendo la colonia fija de pulgas de antes.
+
+| Qué | Valor | Fuente |
+|---|---|---|
+| Agua | dulce: sal segura 0 a 1 g/kg, más de 2 es colapso | *H. viridissima* vive en agua dulce quieta; en laboratorio, agua desionizada (0 PSU) |
+| Comida | nauplios de Artemia que pone el cuidador; en agua dulce mueren con vida media de 2,5 h y se pudren | mueren a las 2–3 h en agua dulce (FAO 1996, *Manual on the production and use of live food*); en cultivo se les da 2 o 3 veces por semana (Hamada y otros 2018) |
+| Ayuno | 0,15 del gasto de una pulga: la reserva dura unas 2 semanas a oscuras | ayunos de 10 a 20 días, con algunas que se deshacen después de los 15 (Bossert y Slobodkin, NASA N83-31281) |
+| Simbionte | con luz plena, sus algas pagan la mitad de su gasto (no suelta amonio ni gasta oxígeno por esa parte) | la *Chlorella* A99 le pasa maltosa y depende del nitrógeno de la hidra; las hidras con algas crecen más rápido (Hamada y otros 2018, eLife 7:e35122). La mitad es un **supuesto**: no encontré un número medido |
+| Movimiento | unos 2 mm por hora; casi siempre fija, con hambre se cambia de lugar más seguido | se desliza o da volteretas (*Hydra viridissima*, Wikipedia) |
+
+Las algas libres del agua son dos *Chlorella* reales que compiten por la luz y el nitrógeno, cada
+una con su curva de temperaturas cardinales (modelo de Rosso y otros 1993, `quimica.ctmi`), con los
+valores de la recopilación de Rossi y otros (2023, tabla 3) y crecimiento máximo de 1,7–2 por día:
+
+| Especie | mínima | óptima | máxima |
+|---|---|---|---|
+| *Chlorella vulgaris* | 2,2 °C | 28,9 °C | 42,8 °C |
+| *Chlorella sorokiniana* | 12,5 °C | 36,6 °C | 44,4 °C |
+
+A 20 °C *C. vulgaris* crece 4 veces más rápido y le gana; con el agua tibia (más de unos 33 °C) gana
+*C. sorokiniana*, que es termotolerante. Las hidras no se las comen: las Chlorella libres le quitan
+luz a sus algas y toman el nitrógeno del agua. Las plagas matan Chlorella, no presas. El simbionte de
+adentro es una tercera *Chlorella* (la cepa A99, cercana a *C. variabilis*), que fuera de la hidra no
+crece.
+
+En el visor, cada hidra es un tubo verde con su corona de seis tentáculos que se mecen; dormida se
+contrae, estresada queda en bolita y de día suelta burbujitas de oxígeno. Las dos Chlorella son
+capas de partículas propias (verde pasto y verde limón). El termostato les da nauplios junto a cada
+una cada dos días; sin comida se mueren de hambre en unas dos semanas, y sobreactuar llena el agua de
+presas muertas.
 
 ### Las cianobacterias (Nodularia spumigena)
 
@@ -489,6 +530,36 @@ heterocistos son células más grandes y pálidas; de día suben burbujas de ox�
 óvalos ámbar en el fondo, y el gráfico de población separa los filamentos con y sin heterocistos.
 La música toma su biología: un acento de campana cada 9 pasos (un heterocisto cada unas 9 células),
 una melodía en espiral de quintas (la hélice del filamento) y gotas agudas con la fotosíntesis.
+
+### Microcystis en la bahía (Microcystis aeruginosa)
+
+La cianobacteria de las floraciones de verano del Río de la Plata y de las costas de Montevideo, y
+la de los avisos de playa. Cada "criatura" es una colonia de células en un mucílago
+(`Microcystis` en `scavengers/cianobacteria.py`). Comparte con Nodularia la fotosíntesis, la
+división, la lisis por virus y la resistencia en el fondo; cambia en esto:
+
+| Qué | Valor | Fuente |
+|---|---|---|
+| Crecimiento | hasta 0,5 por día, óptimo 30 °C | 0,3–0,6 por día; prefiere más calor que otras (Reynolds 2006; Paerl y Huisman 2008) |
+| Nitrógeno | **no fija N2**: depende del amonio y el nitrato del agua | no tiene heterocistos |
+| Flotación | sube con fuerza de día y forma nata en la orilla | vesículas de gas (Reynolds 2006) |
+| Microcistina | 1,5 µg por colonia al crecer, pierde 2 % por día, se libera toda al morir; el agua la degrada a 0,14 por día más la luz | la toxina es casi toda intracelular hasta la lisis (Jones y Orr 1994) |
+| Riesgo | 24 µg/L riesgo moderado, 100 µg/L riesgo alto | valores guía de la OMS para aguas recreativas (OMS 2020) |
+
+- **La bahía:** el fondo no tiene lomas al azar sino forma de bahía (`generar_bahia` en
+  `mundo.py`): playa de unos 5 mm en el fondo de la U y boca de unos 44 mm abierta hacia la fila 0.
+  De día las colonias derivan hacia el agua baja, que es más cálida y luminosa, y la nata se junta
+  contra la costa, como pasa en las playas.
+- **Sin nitrógeno, no hay floración:** como no lo fija, la floración crece con lo que entra por la
+  comida que se pudre y los desechos. El agente puede frenarla sin agregar de más.
+- **La toxina:** la microcistina queda en el agua y se difunde por la bahía. El kit del agente la
+  mide (±20 %): "microcistina segura ~3 µg/L (sector peor ~18 µg/L, sector (1,6))". En el visor es
+  una capa más, la fila MICROCISTINA en los signos vitales y una línea en el gráfico.
+- **Puntaje:** si la media de microcistina del sector peor pasa de 24 µg/L cuenta como agua en
+  riesgo, y si pasa de 100, como colapso del ambiente.
+- **En el visor:** cada colonia es un racimo de células verdes en una gota de mucílago, con burbujas
+  de día; las del sedimento son óvalos ámbar. La música usa las burbujas, sin el acento de los
+  heterocistos.
 
 ### Medir: costo, incertidumbre y perturbación
 
@@ -643,13 +714,14 @@ generación más alta que llegó a haber:
 | termostato | −0,230 | 0,047 | 69 | 1334 | 16,9 | 0,30 | 45 | 5,0 | 4,5 | 4,7 | 10/10 |
 | sobreactuar | −2,052 | 0,403 | 15 | 1620 | 4,5 | 1,79 | 32 | 12,6 | 2,8 | 32,7 | 0/10 |
 
-Los tres mundos, con `python -m scavengers.evaluar --semillas 10 --mundo todos` (60 días):
+Los cuatro mundos, con `python -m scavengers.evaluar --semillas 10 --mundo todos` (60 días):
 
 | mundo | nunca | termostato | sobreactuar | el termostato gana |
 |---|---|---|---|---|
-| colonia fija | −0,808 (3 de 40 vivas) | −0,129 (36 de 40 vivas) | −1,014 (0 de 40) | 10/10 |
+| hidra verde y Chlorella (colonia fija) | −0,929 (0 de 40 vivas: hambre) | −0,075 (40 de 40 vivas) | −1,196 (0 de 40) | 10/10 |
 | pulgas de agua | −1,436 (población media 2,6) | −0,230 (16,9) | −2,052 (4,5) | 10/10 |
 | cianobacterias | −0,183 (22,6) | −0,152 (22,6) | −0,866 (21,3; 43 muertes antes de tiempo) | 9/10 |
+| Microcystis en la bahía | −0,696 (18,0) | −0,276 (17,4) | −1,845 (22,0; 118 muertes antes de tiempo) | 10/10 |
 
 Las cianobacterias aguantan mucho más que las pulgas: sin cuidado la floración se sostiene sola (el
 oxígeno lo ponen ellas), y lo que la pone en riesgo es el agua, que pasa solo el 36 % del tiempo en
@@ -660,6 +732,10 @@ pierde el termostato (la 4) es un mes tranquilo donde no hacer nada da −0,111 
 −0,142. Con fijación de nitrógeno sin límite, la floración llega al tope de 24 filamentos en unos 10
 días y ahí se renueva con los virus: unas 125 divisiones y 5 o 6 generaciones en 60 días. En la
 realidad suele frenarla el fósforo, que este modelo no tiene.
+
+En la bahía, sin cuidado el agua pasa solo el 18 % del tiempo en zona segura (con el termostato, el
+66 %; sobreactuando, el 3 %): sin fijar nitrógeno, la floración vive de lo que se pudre, y la comida
+de más la alimenta y la llena de microcistina cuando las colonias mueren.
 
 Con 30 días (`--dias 30`): nunca −1,188, termostato −0,166 (10/10, población media 15,3, 2,9
 generaciones, ninguna cría de efipio) y sobreactuar −1,415. Por eso la evaluación pasó a 60 días: en
@@ -882,6 +958,62 @@ pensada para que suene agradable, con lo que se sabe de por qué algo suena cons
   despertar del agente como el acorde subiendo, una regla como un golpe de madera afinado y una
   muerte como una nota grave que se apaga.
 
+**Un sonido por ecosistema** (`PERFILES` en `visor/sonido.js`). Cada mundo tiene su tempo, escala,
+acordes, ritmo y timbre, y todos siguen reaccionando a la tensión, al día y a la noche:
+
+| ecosistema | estilo | tempo | escala y acordes | lo propio |
+|---|---|---|---|---|
+| pulgas de agua | house saltarín, con swing | 116–128 | mayor (los acordes de arriba) | bombo en negras, palmas, bajo a contratiempo, arpegio de onda cuadrada y "saltos" (un blip que sube) |
+| hidra verde | downtempo broken beat, con swing | 88–100 | dórico (La m7, Re, Sol, Mi m) | colchón de acordes que no baja de 45 % ni de noche, mucha reverberación, la batería quebrada a media fuerza, arpegio de notas largas, bajo profundo y chasquidos agudos de los nematocistos |
+| cianobacterias | minimal en polirritmia | 120–132 | quintas apiladas, escala lidia | el bajo gira cada 12 pasos sobre compases de 16, campanas en espiral de quintas, el acento del heterocisto cada 9 pasos y las burbujas |
+| Microcystis | breakbeat oscuro | 136–150 | frigio (la segunda menor tensa) | bombo y caja quebrados, golpes fantasma, y un bajo de dos sierras desafinadas que se abre y se ensucia con la microcistina |
+
+**Cada cosa que pasa suena con su tono**, en la escala, el compás y el timbre de su ecosistema
+(plucks cuadrados en las pulgas, gotas que se van en el eco en la hidra, campanas en las
+cianobacterias, glitches ásperos en Microcystis). Cada criatura tiene su nota, un grado de la escala
+según su número, y con esa nota suenan su nacimiento, sus cambios de conducta (escapar sube rápido,
+dormirse baja suave, girar es un tic), sus encuentros (dos que se acercan suenan sus dos notas juntas) y
+su muerte. Cada acción del agente tiene su gesto: la comida un arpegio que sube, la sal un cristal
+agudo, la temperatura dos notas que suben o bajan según el cambio, la luz una campana, limpiar un
+barrido de ruido, cambiar el agua un lavado grave y el aireador burbujas; las que hace una regla suenan
+más suaves. También suenan el despertar y el pensar del agente, sus lecturas y mediciones, los cambios
+de zona (mejora: sube; empeora: baja), las perturbaciones (un rumor grave) y la opinión de los 30 días.
+Los eventos esperan su paso del compás y suenan de a uno o dos por semicorchea; si se juntan muchos
+quedan los últimos 10, y con muchas criaturas no suena cada cambio de conducta, para que no se vuelva
+ruido.
+
+**El zumbido de fondo** (el colchón de acordes y su bajo) ya no suena siempre: sube y baja con un
+evento de cada mundo. En las cianobacterias sigue la fotosíntesis de la floración (suena casi siempre);
+en la hidra, la luz que les llega a sus algas (de día sí, de noche no); en las pulgas, qué parte de la
+colonia está amontonada (solo cuando crece y se juntan); en Microcystis, la microcistina del sector peor
+(con el agua limpia casi no suena, y llega al máximo en el valor de riesgo de la OMS, 24 µg/L).
+
+**La base de fondo** suena siempre, también de noche y sin eventos. En las cianobacterias la base es el
+zumbido mismo, que ahí nunca baja de tres cuartos. En los otros tres es un pulso propio: en las pulgas, el
+acorde en corcheas cortitas, como un pad que bombea; en la hidra, la batería quebrada del broken beat (bombo
+quebrado, caja atrasada, golpes fantasma y hats con swing); en Microcystis, un ostinato grave en semicorcheas que no para. El zumbido
+atado a eventos sigue encima.
+
+**Del ambient al ritmo.** Cada ecosistema arranca en ambient: mucho colchón, reverberación y la
+batería a la mitad. A medida que las interacciones se complican, la música va hacia su estilo rítmico de
+la tabla: house en las pulgas, broken beat en la hidra, minimal en las cianobacterias y breakbeat en
+Microcystis. Suma más batería, menos colchón y un poco más de tempo (hasta 6 %). Cuenta cada cosa que
+pasa (encuentros, cambios de conducta, nacimientos, muertes, perturbaciones) y pesa más lo que hace el
+agente. Cuando el agente se despierta hay un salto claro y un redoble de caja. Cuando todo se calma,
+vuelve despacio al ambient (la intensidad se apaga a la mitad cada minuto real). La tecla **b** pasa de
+automático a ambient fijo y a ritmo fijo. `&estilo=ambient`, `&estilo=ritmo` o el nombre de un estilo
+(`house`, `broken`, `minimal`, `breakbeat`) lo dejan fijo desde el arranque.
+
+**Una melodía que no se repite.** El arpegio toca, en orden, las últimas ocho cosas que pasaron. Cada
+interacción escribe una nota según quién fue, qué hizo y con quién. Cada cambio real de la química
+(temperatura, oxígeno, pH, amoníaco, nitrito, nitrato, comida, sal) sube o baja la melodía con él. La
+nota nueva borra la más vieja. Lo que pasó en cada compás también decide cuánto avanza la progresión de
+acordes y desde dónde arranca el patrón del arpegio. Como el ecosistema nunca hace lo mismo dos veces,
+la música tampoco.
+
+El panel "pulso y medición" muestra el tempo de la música del ecosistema que se ve, y con el sonido
+prendido su pulso late justo en las negras de la música que está sonando. Todo sigue en afinación justa.
+
 El navegador no deja que suene nada hasta el primer clic, toque o tecla en la página. En el iPhone,
 el sonido arranca al levantar el dedo; Safari 17 o más nuevo suena aunque esté la llave de silencio,
 pero en versiones anteriores la llave lo apaga.
@@ -893,7 +1025,7 @@ python -m scavengers.evaluar --jugadores simulado --semillas 1-1 --dias 10 --vis
 python -m scavengers.ver partidas/visor/pulgas_simulado_semilla1.visor.jsonl
 ```
 
-Los archivos llevan el mundo adelante (`pulgas_`, `fijo_`, `cianobacterias_`). `ver` acepta varios
+Los archivos llevan el mundo adelante (`pulgas_`, `fijo_`, `cianobacterias_`, `microcystis_`). `ver` acepta varios
 archivos o una carpeta: arriba del visor aparece un menú para pasar de uno a otro sin salir de la
 pestaña.
 
@@ -917,10 +1049,10 @@ Con tu clave, una partida de Haiku también se puede guardar para el visor (`--j
 python -m scavengers.perpetuo
 ```
 
-y abrí http://127.0.0.1:8765/?vivo. Por defecto corren **los tres mundos a la vez** (cada uno en una
+y abrí http://127.0.0.1:8765/?vivo. Por defecto corren **los cuatro mundos a la vez** (cada uno en una
 subcarpeta de `mundo/`), y el menú de arriba del visor pasa de uno a otro; `--mundo pulgas` corre
 uno solo. Para transmitir uno en particular: `/?vivo&transmision&mundo=cianobacterias`. Con
-`--jugador haiku` y los tres mundos, el gasto se multiplica por tres. Corre a reloj: **1 minuto de juego por segundo real**, o sea
+`--jugador haiku` y los cuatro mundos, el gasto se multiplica por cuatro. Con `&rotar=15` el visor pasa solo de un mundo al siguiente cada 15 minutos (la transmisión lo usa por defecto; el servicio de systemd corre `--mundo pulgas` para no gastar de más, y el comentario dice cómo pasar a los cuatro). Con `&menu`, el menú de mundos aparece también en modo transmisión: se apaga con el ratón quieto y vuelve al moverlo, así que se puede cambiar de ecosistema a mano mientras se transmite (por ejemplo a un Chromecast). Para una transmisión por ecosistema, cada navegador abre su mundo con `&mundo=` (por ejemplo `/?vivo&transmision&mundo=fijo`); con `transmitir.sh` habría que darle a cada instancia su pantalla virtual (`PANTALLA`) y su propia salida de sonido. Corre a reloj: **1 minuto de juego por segundo real**, o sea
 un día de juego cada 24 minutos (`--velocidad` lo cambia). No espera al agente: mientras piensa, el
 mundo sigue. Si la criatura muere, a las 24 h de juego aparece otra.
 
@@ -936,6 +1068,29 @@ mundo sigue. Si la criatura muere, a las 24 h de juego aparece otra.
 - Escribe un archivo del visor por día de juego (`mundo/dia-00012.jsonl`, unos 300 KB cada uno), que
   se puede repetir con `python -m scavengers.ver`.
 - `--nombre "Terrario uno"` pone el nombre en pantalla.
+
+
+**Canal de YouTube: un ecosistema por día.** Con `--canal-horas 24`, el mundo en vivo lleva la cuenta
+de qué ecosistema toca mostrar: empieza con pulgas de agua y pasa al siguiente cada 24 horas reales
+(`--canal-orden` cambia el orden). Los cuatro mundos siguen corriendo; solo cambia cuál se ve. La cuenta
+queda en `canal.json`, así que sigue igual aunque se reinicie el programa o se recargue la página. La
+rotación solo se activa con `&canal` en la dirección (`/?vivo&transmision&canal`, la de la
+transmisión); sin `&canal`, el visor (`/?vivo`) tiene el menú para que cada persona elija su ecosistema.
+
+**Qué opina el agente.** El mundo perpetuo anota un diario por día de juego (`diario.jsonl` en la
+carpeta de cada mundo): quiénes viven, nacimientos y muertes, qué hizo el agente, cuántas horas estuvo
+cada variable fuera de la zona segura y su nota. Cada 30 días (`--reflexion-cada`, 0 = nunca) le pasa
+ese diario a Haiku en una sola consulta y guarda su reflexión en `reflexiones/dia-00030.md`: qué vio,
+qué decidió, qué aprendió y qué haría distinto. El visor la muestra como una tarjeta durante 8 horas
+de juego, y la tecla **o** la vuelve a mostrar. Cuesta menos de un centavo de dólar por mundo (unos
+3.000 tokens de diario y 300 de respuesta). La clave se lee de `ANTHROPIC_API_KEY`, como en el SDK;
+sin clave, o si la consulta falla, la tarjeta es un resumen armado con los datos, sin API. Con el
+agente simulado, Haiku escribe como quien leyó el diario de ese cuidador; con `--jugador haiku`,
+reflexiona sobre lo que hizo él. Para escribirla ahora, sin esperar al día 30:
+
+```bash
+python3 -m scavengers.reflexion --carpeta tele/fijo
+```
 
 ### Mirarlo desde el iPhone (misma red Wi-Fi)
 

@@ -13,6 +13,7 @@
   body { display: flex; align-items: center; justify-content: center; }
   canvas { display: block; touch-action: none; }
   body.transmision, body.sin-cursor { cursor: none; }
+  body.transmision.con-raton { cursor: auto; }
   #archivo { display: none; }
   /* El menú de mundos: arriba al centro, sobre el encabezado. */
   #mundo { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2;
@@ -23,6 +24,8 @@
            background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
   #mundo:focus { outline: 1px solid #8c7cff; }
   #mundo[hidden] { display: none; }
+  /* Con &menu (uso a mano) el cursor no se esconde nunca. */
+  body.manual, body.manual.transmision, body.manual.sin-cursor { cursor: auto; }
 </style>
 </head>
 <body>

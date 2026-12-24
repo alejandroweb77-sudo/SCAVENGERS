@@ -16,6 +16,7 @@ Abre el visor en http://127.0.0.1:8765. Diferencias con una partida de evaluaci�
 from __future__ import annotations
 
 import argparse
+import json
 import pickle
 import signal
 import sys
@@ -24,6 +25,7 @@ import time
 from pathlib import Path
 
 from .config import MUNDOS, TICKS_POR_HORA, TICKS_POR_DIA, Config, config_de_mundo
+from .reflexion import Diario, guardar as guardar_reflexion, reflexionar
 from .emisor import Emisor
 from .jugadores import TODOS, crear
 from .partida import Partida, Presupuesto
@@ -72,6 +74,7 @@ class MundoPerpetuo:
         perturbaciones: bool = True,
         criaturas: int = Config.num_criaturas,
         mundo: str = "pulgas",
+        reflexion_cada: int = 30,
     ):
         self.velocidad = velocidad
         self.clave = mundo
@@ -95,6 +98,11 @@ class MundoPerpetuo:
         self._eventos: list[dict] = []
         self._dia = -1
         self.detener = threading.Event()
+        # Qué opina el agente: un diario por día y, cada ``reflexion_cada`` días, una reflexión.
+        self.nombre_jugador = jugador
+        self.diario = Diario(self.carpeta)
+        self.reflexion_cada = reflexion_cada
+        self._reflexionando: threading.Thread | None = None
 
     # ------------------------------------------------------------------ estado
     @property
@@ -120,6 +128,7 @@ class MundoPerpetuo:
             setattr(self.p, k, datos[k])
         if hasattr(self.jugador, "gasto_usd"):
             self.jugador.gasto_usd = datos.get("gasto_usd", 0.0)
+        self.diario._acciones_antes = len(self.p.sim.acciones)   # el diario sigue desde acá
         return True
 
     # ------------------------------------------------------------------ correr
@@ -128,12 +137,32 @@ class MundoPerpetuo:
 
     def _nuevo_dia(self, dia: int) -> None:
         """Topes por día: tokens y dólares vuelven a empezar. Archivo nuevo para el visor."""
+        if self._dia >= 0:
+            self.diario.cerrar_dia(self._dia, self.p)
+            if self.reflexion_cada > 0 and dia > 0 and dia % self.reflexion_cada == 0:
+                self._reflexionar(dia)
         self._dia = dia
         if self._pensando is None:
             self.p.presupuesto = Presupuesto(self.tokens_por_dia)
         if hasattr(self.jugador, "tope_usd"):
             self.jugador.tope_usd = self.jugador.gasto_usd + self.tope_usd_dia
         self.emisor.rotar(self._archivo_del_dia(dia), self.p)
+
+    def _reflexionar(self, dia: int) -> None:
+        """Pide la reflexión en otro hilo, para que el mundo no se frene mientras Haiku escribe."""
+        entradas = self.diario.ultimos(self.reflexion_cada)
+        tick = self.p.sim.tick
+
+        def trabajo():
+            r = reflexionar(entradas, self.clave, self.nombre_jugador)
+            ruta = guardar_reflexion(self.carpeta, dia, self.clave, r)
+            print(f"[{MUNDOS.get(self.clave, self.clave)}] reflexión del día {dia} "
+                  f"({'Haiku' if r['autor'] == 'haiku' else 'resumen sin API'}) → {ruta}", flush=True)
+            with self.candado:
+                self.emisor.reflexion(tick, dia, r["texto"], r["autor"])
+
+        self._reflexionando = threading.Thread(target=trabajo, daemon=True)
+        self._reflexionando.start()
 
     def _pensar(self, motivos: list[str]) -> None:
         with self.candado:
@@ -165,7 +194,9 @@ class MundoPerpetuo:
             elif self._en_espera and not p.puede_despertar():
                 self._en_espera = []   # sin presupuesto hoy: solo actúan las reglas
             self._eventos = p.avanzar()
+            self.diario.eventos(self._eventos)
             if p.sim.tick % TICKS_POR_HORA == 0:
+                self.diario.hora(p.sim)
                 self.emisor.vaciar()
                 self.guardar()
 
@@ -194,9 +225,41 @@ class MundoPerpetuo:
                 proximo = time.monotonic()   # se atrasó mucho (la compu durmió): no correr para alcanzar
         if self._pensando is not None:
             self._pensando.join(timeout=60)
+        if self._reflexionando is not None:
+            self._reflexionando.join(timeout=60)
         with self.candado:
             self.emisor.vaciar(movimiento=True)
             self.guardar()
+
+
+ORDEN_CANAL = ("pulgas", "fijo", "cianobacterias", "microcystis")
+
+
+class Canal:
+    """Qué ecosistema muestra la transmisión: cambia cada ``horas`` reales, en ``orden``. El
+    comienzo queda en ``canal.json``, así que al reiniciar (con o sin --retomar) sigue la cuenta."""
+
+    def __init__(self, carpeta: str | Path, horas: float, orden: list[str], reloj=time.time):
+        self.horas, self.orden, self.reloj = horas, list(orden), reloj
+        self.ruta = Path(carpeta) / "canal.json"
+        datos = {}
+        if self.ruta.exists():
+            try:
+                datos = json.loads(self.ruta.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                datos = {}
+        if datos.get("orden") != self.orden or datos.get("horas") != self.horas:
+            datos = {"inicio": self.reloj(), "horas": self.horas, "orden": self.orden}
+            self.ruta.parent.mkdir(parents=True, exist_ok=True)
+            self.ruta.write_text(json.dumps(datos), encoding="utf-8")
+        self.inicio = float(datos["inicio"])
+
+    def ahora(self) -> dict:
+        tramo = self.horas * 3600.0
+        transcurrido = max(0.0, self.reloj() - self.inicio)
+        n = int(transcurrido // tramo)
+        return {"mundo": self.orden[n % len(self.orden)], "siguiente": self.orden[(n + 1) % len(self.orden)],
+                "cambia_en_s": round(tramo * (n + 1) - transcurrido), "horas": self.horas}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -220,6 +283,15 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--max-reglas", type=int)
     a.add_argument("--tokens-por-dia", type=int, default=40_000)
     a.add_argument("--tope-usd-dia", type=float, default=0.10, help="gasto máximo del agente LLM por día de juego")
+    a.add_argument("--reflexion-cada", type=int, default=30, metavar="DIAS",
+                   help="cada cuántos días de juego el agente escribe qué opina (por defecto 30; 0 = nunca). "
+                        "Con ANTHROPIC_API_KEY en el entorno la escribe Haiku; sin clave, un resumen sin API")
+    a.add_argument("--canal-horas", type=float, default=0, metavar="HORAS",
+                   help="para la transmisión: con /?vivo&canal el visor muestra un ecosistema por vez y pasa "
+                        "al siguiente cada tantas horas reales (por ejemplo 24). Los cuatro mundos siguen "
+                        "corriendo; solo cambia cuál se ve")
+    a.add_argument("--canal-orden", default=",".join(ORDEN_CANAL),
+                   help="el orden de la rotación (por defecto pulgas,fijo,cianobacterias,microcystis)")
     a.add_argument("--dias", type=float, help="parar después de tantos días de juego (por defecto, nunca)")
     a.add_argument("--sin-reloj", action="store_true", help="corre lo más rápido posible (para generar pruebas)")
     a.add_argument("--sin-perturbaciones", action="store_true")
@@ -244,7 +316,8 @@ def main(argv: list[str] | None = None) -> int:
         nombre = args.nombre or f"semilla {args.semilla}"
         mundos[clave] = MundoPerpetuo(args.semilla, args.jugador, nombre, args.velocidad, carpeta,
                                       args.tokens_por_dia, args.tope_usd_dia, args.despertares_por_dia,
-                                      args.max_reglas, difusor, not args.sin_perturbaciones, args.criaturas, clave)
+                                      args.max_reglas, difusor, not args.sin_perturbaciones, args.criaturas, clave,
+                                      args.reflexion_cada)
     for clave, mundo in mundos.items():
         if not args.retomar and mundo.ruta_estado.exists():
             print(f"Ya hay un mundo guardado en {mundo.carpeta}/. Para seguirlo, agregá --retomar; "
@@ -262,9 +335,17 @@ def main(argv: list[str] | None = None) -> int:
               f"que a esta velocidad son {1440 / args.velocidad / 60:.1f} h reales).", flush=True)
     servidor = None
     if not args.sin_visor:
+        canal = None
+        if args.canal_horas > 0:
+            orden = [m for m in args.canal_orden.split(",") if m in mundos] or list(mundos)
+            canal = Canal(args.carpeta, args.canal_horas, orden)
+            c = canal.ahora()
+            print(f"Canal: ahora {MUNDOS[c['mundo']]}; cambia a {MUNDOS[c['siguiente']]} en "
+                  f"{c['cambia_en_s'] / 3600:.1f} h (cada {args.canal_horas:g} h). Abrí /?vivo&transmision&canal", flush=True)
         servidor = crear_servidor(args.puerto, args.host,
                                   difusor={k: m.difusor for k, m in mundos.items()},
-                                  nombres={k: MUNDOS[k] for k in mundos})
+                                  nombres={k: MUNDOS[k] for k in mundos},
+                                  en_pantalla=canal.ahora if canal else None)
         en_hilo(servidor)
         imprimir_direcciones("Visor en vivo (Ctrl+C para parar):", args.host, args.puerto, "/?vivo")
 

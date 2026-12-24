@@ -117,10 +117,11 @@ def aplicar(perturbaciones: list[Perturbacion], mundo: Mundo, tick: int) -> list
             # Mata una fracción de la comida de un sector y sus vecinos.
             ys, xs = _zona_ampliada(mundo, p.sector)
             matar = 1.0 - (1.0 - p.intensidad) ** fraccion
-            muerta = mundo.comida[ys, xs] * matar
-            mundo.comida[ys, xs] -= muerta
-            mundo.desechos[ys, xs] += (muerta * cfg.n_algas_por_cobertura
-                                       * mundo.litros_celda_ref() / mundo.litros_celda()[ys, xs])
+            for algas in mundo.algas_libres():      # con la hidra, las dos Chlorella
+                muerta = algas[ys, xs] * matar
+                algas[ys, xs] -= muerta
+                mundo.desechos[ys, xs] += (muerta * cfg.n_algas_por_cobertura
+                                           * mundo.litros_celda_ref() / mundo.litros_celda()[ys, xs])
         elif p.tipo == "evaporacion":
             rellenador = False
         elif p.tipo == "contaminacion":

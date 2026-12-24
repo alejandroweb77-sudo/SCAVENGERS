@@ -63,7 +63,8 @@
 
   const MUNDO = { x: 40, y: 128, ancho: 904, alto: 876 };   // la ventana del mundo en la pantalla
   const ALTO_COMIDA = 5;        // altura (en celdas) de una celda con comida 1
-  const CAMARA_INICIAL = { theta: Math.PI / 4, phi: Math.atan(1 / Math.SQRT2), zoom: 1.08 };   // isométrica clásica
+  // ox, oy: cuánto se corrió el centro de la vista (en celdas), para mirar de cerca otra parte.
+  const CAMARA_INICIAL = { theta: Math.PI / 4, phi: Math.atan(1 / Math.SQRT2), zoom: 1.08, ox: 0, oy: 0 };   // isométrica clásica
 
   const acotar = (v, a, b) => (v < a ? a : v > b ? b : v);
   function rgba(hex, a) {
@@ -79,9 +80,9 @@
     const ct = Math.cos(c.theta), st = Math.sin(c.theta), sp = Math.sin(c.phi), cp = Math.cos(c.phi);
     const escala = (MUNDO.ancho / (lado * Math.SQRT2 * 1.02)) * c.zoom;
     const cx = MUNDO.x + MUNDO.ancho / 2, cy = MUNDO.y + MUNDO.alto / 2 + 30 * cp;
-    const medio = lado / 2;
+    const medio = lado / 2, mx = medio + (c.ox || 0), my = medio + (c.oy || 0);
     function p(x, y, z) {
-      const dx = x - medio, dy = y - medio;
+      const dx = x - mx, dy = y - my;
       const rx = dx * ct - dy * st, ry = dx * st + dy * ct;
       return { x: cx + escala * rx, y: cy + escala * (ry * sp - (z || 0) * cp), d: ry * cp + (z || 0) * sp };
     }
@@ -89,7 +90,7 @@
     // De la pantalla al piso (z = 0): para elegir una celda con el mouse.
     p.invertir = (X, Y) => {
       const rx = (X - cx) / escala, ry = (Y - cy) / (escala * sp);
-      return { x: rx * ct + ry * st + medio, y: -rx * st + ry * ct + medio };
+      return { x: rx * ct + ry * st + mx, y: -rx * st + ry * ct + my };
     };
     return p;
   }
@@ -689,6 +690,104 @@
     }
   }
 
+  // Una colonia de Microcystis: muchas células chicas en un mucílago transparente, un racimo
+  // irregular que crece con su tamaño. Flotando juntas contra la orilla forman la espuma verde.
+  const C_MICRO = "#7fe04a";
+  function dibujarColonia(ctx, pr, x, y, modo, ahora, color, semilla, cuerpo, foto) {
+    const k = Math.sqrt(pr.escala / 19);
+    const muerta = modo === "muerta";
+    const tinte = color ? mezclarHex(C_MICRO, color, 0.25) : C_MICRO;
+    const R = (0.35 + 0.28 * Math.sqrt(Math.min(2.4, cuerpo)));      // celdas
+    const c = pr(x, y, 0.35);
+    const radio = R * pr.escala * 0.9;
+    // El mucílago: un halo verdoso que respira apenas.
+    const gr = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, radio * 1.3);
+    gr.addColorStop(0, rgba(tinte, muerta ? 0.08 : 0.28)); gr.addColorStop(1, rgba(tinte, 0));
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(c.x, c.y, radio * 1.3, 0, 2 * Math.PI); ctx.fill();
+    // Las células: un racimo, más denso al centro.
+    const celdas = Math.round(14 + 16 * Math.min(2.4, cuerpo));
+    ctx.save();
+    ctx.globalAlpha = muerta ? 0.3 : modo === "dormir" ? 0.75 : 0.95;
+    ctx.fillStyle = tinte; ctx.shadowColor = tinte; ctx.shadowBlur = 4;
+    for (let i = 0; i < celdas; i++) {
+      const a = AZAR[(i * 13 + semilla * 7) % AZAR.length] * 6.283 + 0.15 * Math.sin(ahora * 0.4 + i);
+      const r = R * Math.sqrt(AZAR[(i * 29 + semilla * 3 + 1) % AZAR.length]);
+      const q = pr(x + r * Math.cos(a), y + r * Math.sin(a), 0.35 + 0.25 * AZAR[(i * 7 + 2) % AZAR.length]);
+      ctx.beginPath(); ctx.arc(q.x, q.y, 1.4 * k, 0, 2 * Math.PI); ctx.fill();
+    }
+    ctx.restore();
+    if (!muerta && foto > 0.05) {     // burbujas de oxígeno, de día
+      ctx.strokeStyle = rgba("#e6ffd8", 0.55); ctx.lineWidth = 1;
+      for (let b = 0; b < Math.min(4, Math.round(foto * 3)); b++) {
+        const t = (ahora * 0.3 + AZAR[(semilla * 11 + b * 17) % AZAR.length]) % 1;
+        const q = pr(x + (AZAR[(b * 5 + semilla) % AZAR.length] - 0.5) * R, y + (AZAR[(b * 9 + semilla) % AZAR.length] - 0.5) * R, 0.5 + t * 3.5);
+        ctx.globalAlpha = 1 - t; ctx.beginPath(); ctx.arc(q.x, q.y, (1 + 1.5 * t) * k, 0, 2 * Math.PI); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Hidra verde: un pólipo de ~1 cm pegado al fondo por el disco basal, con el cuerpo verde por
+  // las Chlorella de adentro y una corona de tentáculos que se mece buscando presas. Dormida se
+  // contrae; estresada queda hecha una bolita; al cambiar de lugar se inclina hacia donde va.
+  const C_HIDRA = "#5fd36a", C_TENTACULO = "#c9f5b0";
+  function dibujarHidra(ctx, pr, x, y, modo, rumbo, ahora, color, semilla, cuerpo, luz) {
+    const k = Math.sqrt(pr.escala / 19);
+    const muerta = modo === "muerta";
+    const tinte = color ? mezclarHex(C_HIDRA, color, 0.2) : C_HIDRA;
+    const contraida = modo === "dormir" ? 0.45 : modo === "dormir_estres" ? 0.2 : muerta ? 0.15 : 1;
+    const alto = (1.4 + 0.5 * Math.sqrt(cuerpo)) * contraida;          // en unidades de altura
+    const fase = AZAR[semilla % AZAR.length] * 6.283;
+    const inclina = modo === "avanzar" || modo === "escapar" ? 0.35 : 0.08 * Math.sin(ahora * 0.5 + fase);
+    const dx = Math.cos(rumbo || fase) * inclina, dy = Math.sin(rumbo || fase) * inclina;
+    const base = pr(x, y, 0.05);
+    // El disco basal.
+    ctx.fillStyle = rgba(tinte, muerta ? 0.2 : 0.5);
+    ctx.beginPath(); ctx.ellipse(base.x, base.y, 2.6 * k, 1.4 * k, 0, 0, 2 * Math.PI); ctx.fill();
+    // El cuerpo: un tubo que se angosta hacia el pedúnculo.
+    const pasos = 8, pts = [];
+    for (let i = 0; i <= pasos; i++) {
+      const t = i / pasos;
+      pts.push(pr(x + dx * t * t * alto * 0.5, y + dy * t * t * alto * 0.5, 0.05 + alto * t));
+    }
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.shadowColor = tinte; ctx.shadowBlur = muerta ? 0 : 6;
+    for (let i = 0; i < pasos; i++) {
+      const t = (i + 0.5) / pasos;
+      ctx.strokeStyle = rgba(tinte, muerta ? 0.25 : 0.9);
+      ctx.lineWidth = (1.6 + 2.6 * t) * k * (modo === "dormir_estres" ? 1.6 : 1);
+      ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[i + 1].x, pts[i + 1].y); ctx.stroke();
+    }
+    // La corona de tentáculos (6), que ondulan; contraída casi no se ven.
+    const cima = pts[pasos], largo = 1.1 * contraida * (0.8 + 0.3 * Math.sqrt(cuerpo));
+    if (contraida > 0.3) {
+      ctx.shadowBlur = 3;
+      ctx.strokeStyle = rgba(C_TENTACULO, muerta ? 0.2 : 0.75); ctx.lineWidth = 0.9 * k;
+      for (let j = 0; j < 6; j++) {
+        const a = fase + j * 1.047;
+        ctx.beginPath(); ctx.moveTo(cima.x, cima.y);
+        for (let u = 1; u <= 5; u++) {
+          const f = u / 5, ond = 0.25 * Math.sin(ahora * 1.3 + j * 1.7 + f * 3);
+          const q = pr(x + dx * alto * 0.5 + Math.cos(a + ond) * largo * f, y + dy * alto * 0.5 + Math.sin(a + ond) * largo * f,
+            0.05 + alto + 0.6 * f - 0.9 * f * f);
+          ctx.lineTo(q.x, q.y);
+        }
+        ctx.stroke();
+      }
+    }
+    // De día, burbujitas de oxígeno de sus algas.
+    if (!muerta && luz > 0.3) {
+      ctx.shadowBlur = 0; ctx.strokeStyle = rgba("#e6ffd8", 0.5); ctx.lineWidth = 1;
+      for (let b = 0; b < 2; b++) {
+        const t = (ahora * 0.25 + AZAR[(semilla * 11 + b * 17) % AZAR.length]) % 1;
+        const q = pr(x, y, 0.3 + alto * 0.6 + t * 3);
+        ctx.globalAlpha = 1 - t; ctx.beginPath(); ctx.arc(q.x + (b - 0.5) * 4 * k, q.y, (0.8 + 1.2 * t) * k, 0, 2 * Math.PI); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   const BUF_LOCAL = { buf: null };
   function bufferPara(n) {
     if (!BUF_LOCAL.buf || BUF_LOCAL.buf.length < 7 * n) BUF_LOCAL.buf = new Float32Array(7 * n);
@@ -869,7 +968,9 @@
 
     // Efipios (huevos de resistencia) o acinetos (células de resistencia) en el fondo: óvalos
     // oscuros con un borde tibio; los acinetos, más grandes y granulosos, color ámbar.
-    const ciano = !!(partida.inicio && partida.inicio.mundo === "cianobacterias");
+    const micro = !!(partida.inicio && partida.inicio.mundo === "microcystis");
+    const ciano = micro || !!(partida.inicio && partida.inicio.mundo === "cianobacterias");
+    const hidra = !!(partida.inicio && partida.inicio.hidra);
     for (const [x, y] of partida.efipiosEn ? partida.efipiosEn(tick) : []) {
       const q = pr(x, y, 0.05), r = (ciano ? 3.2 : 2.6) * Math.sqrt(pr.escala / 19);
       ctx.fillStyle = ciano ? "#3a2a0c" : "#120c08"; ctx.beginPath(); ctx.ellipse(q.x, q.y, r * 1.4, r, 0, 0, 2 * Math.PI); ctx.fill();
@@ -893,7 +994,9 @@
       ctx.strokeStyle = gr; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(piso.x, piso.y); ctx.lineTo(techo.x, techo.y); ctx.stroke();
       const modo = vive ? p.modo : "muerta", tono = tonos.get(cr);
-      if (ciano) dibujarFilamento(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tono, cr, cuerpo,
+      if (hidra) dibujarHidra(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tono, cr, cuerpo, est ? est.luz : 0);
+      else if (micro) dibujarColonia(ctx, pr, p.x, p.y, modo, ahora, tono, cr, cuerpo, est && est.foto ? est.foto[k] || 0 : 0);
+      else if (ciano) dibujarFilamento(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tono, cr, cuerpo,
         est && est.het ? !!est.het[k] : false, est && est.foto ? est.foto[k] || 0 : 0);
       else dibujarEnjambre(ctx, pr, p.x, p.y, modo, partida.rumbo(tick, cr), ahora, tn, colorCriatura(modo, tono), cr, cuerpo);
       if (varias && (total <= 8 || cr === elegida)) {
@@ -1089,6 +1192,7 @@
   // ---------------------------------------------------------------- cámara automática
   // Si nadie toca la vista durante `cada` segundos, elige un ángulo al azar y va
   // hacia él despacio. Arrastrar con el mouse gira; la rueda acerca; doble clic vuelve.
+  const ZOOM_MAXIMO = 10;     // bien de cerca: una celda (1 cm²) llena buena parte de la vista
   class Camara {
     constructor(cada) {
       this.cada = cada > 0 ? cada : 77;
@@ -1102,7 +1206,26 @@
       this.actual.theta += dx * 0.008;
       this.actual.phi = acotar(this.actual.phi + dy * 0.006, 0.12, 1.5);
     }
-    acercar(factor, ahora) { this.tocar(ahora); this.actual.zoom = acotar(this.actual.zoom * factor, 0.55, 2.6); }
+    // Acercar: con ``foco`` (la celda bajo el mouse o entre los dedos), esa celda queda quieta en
+    // la pantalla, como en un mapa.
+    acercar(factor, ahora, foco, lado) {
+      this.tocar(ahora);
+      const a = this.actual, antes = a.zoom;
+      a.zoom = acotar(a.zoom * factor, 0.55, ZOOM_MAXIMO);
+      if (foco && lado) {
+        const k = antes / a.zoom, mx = lado / 2 + (a.ox || 0), my = lado / 2 + (a.oy || 0);
+        this.centrar(foco.x - (foco.x - mx) * k - lado / 2, foco.y - (foco.y - my) * k - lado / 2, lado);
+      }
+    }
+    // Correr la vista: ``dx, dy`` en celdas del piso.
+    mover(dx, dy, ahora, lado) {
+      this.tocar(ahora);
+      this.centrar((this.actual.ox || 0) + dx, (this.actual.oy || 0) + dy, lado);
+    }
+    centrar(ox, oy, lado) {
+      const m = (lado || 32) / 2;
+      this.actual.ox = acotar(ox, -m, m); this.actual.oy = acotar(oy, -m, m);
+    }
     reiniciar(ahora) { this.tocar(ahora); this.actual = Object.assign({}, CAMARA_INICIAL); }
     actualizar(ahora, azar) {
       azar = azar || Math.random;
@@ -1111,13 +1234,14 @@
         this.desde = Object.assign({}, this.actual);
         // Ángulo nuevo: al menos 60° más allá, para que se note el cambio.
         const giro = (Math.PI / 3 + azar() * (4 * Math.PI / 3)) * (azar() < 0.5 ? -1 : 1);
-        this.hacia = { theta: this.actual.theta + giro, phi: 0.3 + azar() * 0.95, zoom: 0.85 + azar() * 0.45 };
+        this.hacia = { theta: this.actual.theta + giro, phi: 0.3 + azar() * 0.95, zoom: 0.85 + azar() * 0.45, ox: 0, oy: 0 };
         this.t0 = ahora; this.ultimoCambio = ahora;
       }
       if (this.hacia) {
         const f = acotar((ahora - this.t0) / this.duracion, 0, 1);
         const e = f < 0.5 ? 4 * f * f * f : 1 - Math.pow(-2 * f + 2, 3) / 2;   // suave al salir y al llegar
-        for (const k of ["theta", "phi", "zoom"]) this.actual[k] = this.desde[k] + (this.hacia[k] - this.desde[k]) * e;
+        for (const k of ["theta", "phi", "zoom", "ox", "oy"])
+          this.actual[k] = (this.desde[k] || 0) + (this.hacia[k] - (this.desde[k] || 0)) * e;
         if (f >= 1) { this.hacia = null; this.ultimoCambio = ahora; }
       }
       return this.actual;

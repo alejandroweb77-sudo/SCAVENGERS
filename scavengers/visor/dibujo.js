@@ -35,6 +35,10 @@
     avanzar: "se desliza", girar: "gira", escapar: "se repliega", pausa: "flota al sol",
     dormir: "reposa", dormir_estres: "enrollada por estrés", muerta: "sin filamento",
   };
+  const NOMBRE_MODO_HIDRA = {
+    avanzar: "se desliza", girar: "se reorienta", escapar: "se suelta", pausa: "fija al fondo",
+    dormir: "contraída", dormir_estres: "en bolita por estrés", muerta: "sin hidra",
+  };
   const NOMBRE_ACCION = {
     poner_comida: "comida", ajustar_sal: "sal", ajustar_temperatura: "temperatura",
     luz: "luz", limpiar: "limpieza", tocar_suave: "toque",
@@ -177,7 +181,14 @@
     fila(ctx, y, "DESECHOS", `${num(i.desechos, 1)} mg/L`, est.z.desechos, i.desechos / 10, [0, z.desechos.seguro[1] / 10], x, ancho); y += paso;
     const dia = est.luz > 0.5;
     const luz = (dia ? "día" : "noche") + (est.modo_luz && est.modo_luz !== "normal" ? ` · ${est.modo_luz}` : "");
-    fila(ctx, y, "LUZ", luz, est.z.luz, i.luz / 48, [0, 0.5], x, ancho); y += paso;
+    if (est.tox) {
+      // Microcistina, en lugar de la luz (el reloj ya dice si es de día): el sector peor contra la
+      // guía de la OMS para bañarse (24 µg/L) y el colapso (100).
+      const peor = est.tox[1], zt = peor > 100 ? "c" : peor > 24 ? "r" : "s";
+      fila(ctx, y, "MICROCISTINA", `${num(peor, 0)} µg/L`, zt, peor / 120, [0, 24 / 120], x, ancho); y += paso;
+    } else {
+      fila(ctx, y, "LUZ", luz, est.z.luz, i.luz / 48, [0, 0.5], x, ancho); y += paso;
+    }
     const colonia = (partida.criaturas > 1 || est.pob) && est.acts;
     const act = colonia ? est.acts.reduce((a, b) => a + b, 0) / Math.max(1, est.acts.length) : est.act;
     if (est.pob) {
@@ -205,9 +216,12 @@
     ctx.fillStyle = C.fondoBarra; ctx.fillRect(x, y0, ancho, alto);
     const regs = partida.entre(partida.est, desde, est.tick).filter((r) => r.pob);
     const hembras = Math.max(0, p.vivas - p.machos - p.juveniles);
-    const ciano = partida.inicio.mundo === "cianobacterias";
+    const micro = partida.inicio.mundo === "microcystis";
+    const ciano = micro || partida.inicio.mundo === "cianobacterias";
     // La leyenda, debajo, con los números de ahora.
-    const ley = ciano
+    const ley = micro
+      ? [[`${p.vivas} colonias`, C.claro], [`${p.efipios} en el sedimento`, C.desecho]]
+      : ciano
       ? [[`${p.fijando || 0} con heterocistos`, C.menta], [`${p.vivas - (p.fijando || 0)} sin`, C.claro],
         [`${p.efipios} acinetos`, C.desecho]]
       : [[`${p.juveniles} crías`, C.menta], [`${hembras} hembras`, C.claro], [`${p.machos} machos`, C.violeta],
@@ -249,8 +263,10 @@
     let id = colonia && ids.includes(vista.elegida) ? vista.elegida : (ids[0] || 1);
     const k = Math.max(0, ordenEst.indexOf(id));
     const ficha = partida.ficha ? partida.ficha(id) : null;
-    const ciano = partida.inicio.mundo === "cianobacterias";
-    titulo(ctx, colonia ? `${ciano ? "filamento" : "criatura"} ${id}` + (est && est.pob ? "" : ` de ${total}`) : "la criatura", x, 70);
+    const micro = partida.inicio.mundo === "microcystis";
+    const ciano = micro || partida.inicio.mundo === "cianobacterias";
+    const hidra = !!partida.inicio.hidra;
+    titulo(ctx, colonia ? `${micro ? "colonia" : ciano ? "filamento" : hidra ? "hidra" : "criatura"} ${id}` + (est && est.pob ? "" : ` de ${total}`) : "la criatura", x, 70);
     texto(ctx, colonia ? "el agente no lo ve" : "lo que siente · el agente no lo ve", x + ancho, 70, { tam: 12, color: C.muy, alinear: "right" });
     if (!est) return;
     const viva = colonia ? est.vivas[k] !== false : est.viva !== false;
@@ -260,10 +276,11 @@
     const colorDe = (m, idj, j) => (SCV.colorCriatura ? SCV.colorCriatura(m, colonia ? tonoK(j, idj) : null) : COLOR_MODO[m]);
     const colorModo = colorDe(modo, id, k);
     SCV.orbital(ctx, modo, x + 14, 112, 10, vista.ahora || 0, 14);
-    texto(ctx, (ciano ? NOMBRE_MODO_CIANO : NOMBRE_MODO)[modo] || modo, x + 40, 119, { tam: ciano ? 19 : 24, color: colorModo || C.texto });
+    texto(ctx, (hidra ? NOMBRE_MODO_HIDRA : ciano ? NOMBRE_MODO_CIANO : NOMBRE_MODO)[modo] || modo, x + 40, 119,
+      { tam: ciano || hidra ? 19 : 24, color: colorModo || C.texto });
     let lado;
     if (est.pob && ficha && ciano) {
-      lado = (est.het && est.het[k] ? "fija N2" : "toma N del agua") + ` · gen. ${ficha.generacion || 1}`;
+      lado = (micro ? "colonia" : est.het && est.het[k] ? "fija N2" : "toma N del agua") + ` · gen. ${ficha.generacion || 1}`;
     } else if (est.pob && ficha) {
       const sexo = ficha.sexo === "macho" ? "macho" : "hembra";
       const cria = est.cuerpos && est.cuerpos[k] !== undefined && est.cuerpos[k] < 0.6 * (ficha.sexo === "macho" ? 0.6 : 1);
@@ -322,10 +339,14 @@
     const x = 1456, ancho = 400, ahora = vista.ahora || 0;
     titulo(ctx, "pulso y medición", x, 400);
     texto(ctx, vista.sonido ? "sonido: sí" : "sonido: no", x + ancho, 400, { tam: 12, color: C.muy, alinear: "right" });
-    const r = ritmo(est);
+    const r0 = ritmo(est);
+    // El tempo de la música de este ecosistema (cada uno tiene su rango).
+    const r = Object.assign({}, r0, { bpm: SCV.tempoMusica ? SCV.tempoMusica(r0, partida.inicio.mundo || "pulgas") : r0.bpm });
     const color = ZONA[r.zona];
     // Un punto que late al tempo del sonido.
-    const fase = (ahora * r.bpm / 60) % 1, latido = Math.exp(-fase * 6);
+    // Con sonido, late con las negras de la música que suena; sin sonido, a su tempo.
+    const fase = vista.fasePulso !== undefined && vista.fasePulso !== null ? vista.fasePulso : (ahora * r.bpm / 60) % 1;
+    const latido = Math.exp(-fase * 6);
     ctx.fillStyle = rgba(color, 0.25 + 0.75 * latido);
     ctx.beginPath(); ctx.arc(x + 12, 442, 5 + 5 * latido, 0, 2 * Math.PI); ctx.fill();
     texto(ctx, String(r.bpm), x + 34, 452, { tam: 30, color });
@@ -559,17 +580,34 @@
     });
   }
 
+  // Nombre común y científico de cada mundo (los mismos que usa la simulación).
+  const TITULOS_MUNDO = {
+    fijo: { comun: "Colonia Fija", cientifico: "Daphnia magna" },
+    hidra: { comun: "Hidra Verde y Chlorella", cientifico: "Hydra viridissima · Chlorella vulgaris · C. sorokiniana" },
+    pulgas: { comun: "Pulgas de Agua", cientifico: "Daphnia magna" },
+    cianobacterias: { comun: "Cianobacterias", cientifico: "Nodularia spumigena" },
+    microcystis: { comun: "Microcystis en la Bahía", cientifico: "Microcystis aeruginosa" },
+  };
+  function tituloMundo(ini) {
+    const m = ini.hidra ? "hidra" : ini.mundo || (ini.reproduccion === false ? "fijo" : "pulgas");
+    const t = TITULOS_MUNDO[m] || { comun: ini.nombre_mundo || "", cientifico: "" };
+    return { comun: t.comun, cientifico: ini.especie || t.cientifico };
+  }
+
   function dibujarEncabezado(ctx, partida, tick, est, vista) {
     const ini = partida.inicio;
     const h = hora(tick, partida.ticksPorDia);
     titulo(ctx, "SCAVENGERS", MUNDO.x, 60, C.texto);
-    const modo = (vista.vivo ? "mundo perpetuo" : "repetición") + (ini.nombre_mundo ? ` · ${ini.nombre_mundo}` : "");
+    const modo = (vista.vivo ? "mundo perpetuo" : "repetición") + (ini.nombre ? ` · ${ini.nombre}` : "");
     fuente(ctx, 13);
     if ("letterSpacing" in ctx) ctx.letterSpacing = "3px";
     const anchoTitulo = ctx.measureText("SCAVENGERS").width;
     if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
     texto(ctx, "· " + modo, MUNDO.x + anchoTitulo + 10, 60, { tam: 13, color: C.tenue, espacio: 2 });
-    texto(ctx, ini.nombre || "", MUNDO.x, 108, { tam: 34 });
+    // El título: el nombre común del mundo y, debajo, el científico en cursiva.
+    const tit = tituloMundo(ini);
+    texto(ctx, tit.comun, MUNDO.x, 108, { tam: 34 });
+    texto(ctx, tit.cientifico, MUNDO.x, 140, { tam: 20, peso: "italic", color: C.claro });
     if (vista.vivo) {
       const latido = 0.55 + 0.45 * Math.sin((vista.ahora || 0) * 2.4);
       ctx.fillStyle = rgba(C.rojo, latido); ctx.beginPath(); ctx.arc(MUNDO.x + MUNDO.lado - 92, 55, 5, 0, 2 * Math.PI); ctx.fill();
@@ -667,8 +705,44 @@
     dibujarBitacora(ctx, partida, tick);
     if (grande) { dibujarPie(ctx, partida, vista, DER.x, 1119); ctx.restore(); }
     else dibujarPie(ctx, partida, vista);
+    dibujarReflexion(ctx, partida, tick, vista);
     if (vista.mensaje) texto(ctx, vista.mensaje, MUNDO.x + MUNDO.lado / 2, MUNDO.y + MUNDO.lado - 30,
       { tam: 16, color: C.texto, alinear: "center", espacio: 2 });
+    ctx.restore();
+  }
+
+  // Qué opina el agente (cada 30 días de juego): una tarjeta sobre el mundo durante 8 horas de juego,
+  // o cuando se pide con la tecla o (vista.verReflexion).
+  const HORAS_REFLEXION = 8;
+  function reflexionVisible(partida, tick, vista) {
+    const rs = (partida.reflexiones || []).filter((r) => r.tick <= tick + 1);
+    if (!rs.length) return null;
+    const r = rs[rs.length - 1];
+    return vista.verReflexion || tick - r.tick < HORAS_REFLEXION * 60 ? r : null;
+  }
+  function dibujarReflexion(ctx, partida, tick, vista) {
+    const r = reflexionVisible(partida, tick, vista);
+    if (!r) return;
+    const x = MUNDO.x + 30, ancho = MUNDO.lado - 60;
+    fuente(ctx, 17);
+    const parrafos = String(r.texto || "").split(/\n+/).filter((l) => l.trim());
+    const lineas = [];
+    for (const p of parrafos) { lineas.push(...cortar(ctx, p, ancho - 48)); lineas.push(""); }
+    if (lineas.length && lineas[lineas.length - 1] === "") lineas.pop();
+    const visibles = lineas.slice(0, 26);
+    const alto = 110 + visibles.length * 25;
+    const y = MUNDO.y + Math.max(20, (MUNDO.lado - alto) / 2);
+    ctx.save();
+    ctx.fillStyle = "rgba(10,9,16,0.88)"; ctx.strokeStyle = rgba(C.violeta, 0.55); ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, ancho, alto, 10); else ctx.rect(x, y, ancho, alto);
+    ctx.fill(); ctx.stroke();
+    titulo(ctx, `qué opina el agente · día ${r.dia}`, x + 24, y + 38, C.texto);
+    texto(ctx, r.autor === "haiku" ? "escrito por Haiku" : "resumen sin API", x + ancho - 24, y + 38,
+      { tam: 12, color: C.tenue, alinear: "right" });
+    visibles.forEach((l, i) => texto(ctx, l, x + 24, y + 78 + i * 25, { tam: 17, color: C.texto }));
+    texto(ctx, vista.verReflexion ? "o: cerrar" : "o: volver a verla", x + ancho - 24, y + alto - 16,
+      { tam: 11, color: C.muy, alinear: "right" });
     ctx.restore();
   }
 

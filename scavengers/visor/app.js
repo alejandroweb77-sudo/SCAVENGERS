@@ -17,6 +17,9 @@
 //   &lupa=0                    sin la lupa
 //   &criatura=2                con una colonia, el número de la criatura que sigue la lupa (por defecto la primera)
 //   &mundo=cianobacterias      con varios mundos (o varias partidas), cuál mostrar; el menú de arriba los cambia
+//   &rotar=15                  con varios mundos, pasa al siguiente cada 15 minutos (para la transmisión)
+//   &canal                     el ecosistema lo elige el mundo en vivo (perpetuo --canal-horas 24): uno por vez
+//   &menu                      para usarlo a mano: el menú de mundos y el cursor siempre a la vista (también con &transmision)
 (function () {
   "use strict";
   const SCV = window.SCV;
@@ -34,6 +37,15 @@
   let mensaje = "cargando…";
   let mensajeHasta = 0;
   const sonido = new SCV.Sonido();
+  // La música arranca en ambient y sube hacia el estilo rítmico de cada mundo con las interacciones
+  // (con un salto cuando el agente se despierta). &estilo= lo fija: ambient, ritmo (los cuatro), o
+  // el nombre de uno: house (pulgas), broken (hidra), minimal (cianobacterias), breakbeat (Microcystis).
+  for (const pedido of (q.get("estilo") || "").toLowerCase().split(",").map((x) => x.replace(/\s/g, "")).filter(Boolean))
+    for (const [mundo, estilos] of Object.entries(SCV.ESTILOS_MUSICA)) {
+      const nombre = Object.keys(estilos)[0];
+      if (pedido === "ambient") sonido.estilos[mundo] = "ambient";
+      else if (pedido === "ritmo" || nombre.replace(/\s/g, "").startsWith(pedido)) sonido.estilos[mundo] = nombre;
+    }
   let conSonido = q.get("sonido") !== "0";
   let sonidoListo = false;
   const camara = new SCV.Camara(parseFloat(q.get("giro")) || 77);
@@ -101,6 +113,9 @@
   window.addEventListener("resize", ajustar);
   ajustar();
   if (TRANSMISION) document.body.classList.add("transmision");
+  // &menu: para usarlo a mano (también al transmitir a una tele): el cursor y el menú siempre a la vista.
+  const MANUAL = q.has("menu");
+  if (MANUAL) document.body.classList.add("manual");
 
   // ---------------------------------------------------------------- carga
   async function traer(url) {
@@ -160,7 +175,10 @@
     try { const r = await fetch("/mundos", { cache: "no-store" }); if (!r.ok) return; info = await r.json(); }
     catch (_) { return; }
     const lista = info.mundos || [];
-    if (lista.length < 2 || TRANSMISION) return;
+    listaMundos = lista.map((m) => m.clave);
+    if (lista.length < 2) return;
+    if (!lista.some((m) => m.clave === mundoActual)) mundoActual = lista[0].clave;
+    if (TRANSMISION && !q.has("menu")) return;     // &menu: el menú también al transmitir
     menu.innerHTML = "";
     for (const m of lista) {
       const o = document.createElement("option");
@@ -171,18 +189,23 @@
     menu.value = mundoActual;
     menu.hidden = false;
   }
-  menu.addEventListener("change", async () => {
-    mundoActual = menu.value;
+  let listaMundos = [];
+  async function cambiarMundo(clave) {
+    mundoActual = clave;
     const u = new URL(location.href);
     u.searchParams.set("mundo", mundoActual);
     history.replaceState(null, "", u);
     partida = null; elegida = null; lupa = null; tickPrevio = null;
+    modosPrevios = new Map(); juntas = new Set();
     mensaje = "cargando…";
     menu.blur();
     if (vivo) return empezarVivo();
     try { usarPartida(await traer(conMundo("partida.jsonl"))); } catch (e) { mensaje = "no pude cargar esa partida"; }
-  });
+  }
+  menu.addEventListener("change", () => cambiarMundo(menu.value));
   // En la transmisión, con varios mundos: pasar al siguiente cada N minutos (&rotar=20).
+  // El mundo sale del reloj (no de cuándo se abrió la página): así el visor y la música
+  // (en otro proceso) cambian de mundo al mismo tiempo.
   const rotarMinutos = parseFloat(q.get("rotar"));
   if (rotarMinutos > 0) {
     (async () => {
@@ -192,17 +215,12 @@
         if (r.ok) lista = ((await r.json()).mundos || []).map((m) => m.clave);
       } catch (_) { return; }
       if (lista.length < 2) return;
-      // El mundo sale del reloj (no de cuándo se abrió la página): así el visor y la música
-      // (&solosonido, en otro proceso) cambian de mundo al mismo tiempo.
       const toca = () => lista[Math.floor((Date.now() + adelantoRotacion * 1000) / (rotarMinutos * 60000)) % lista.length];
       const revisar = () => {
         const m = toca();
         if (m === mundoActual) return;
-        mundoActual = m;
-        partida = null; elegida = null; lupa = null; tickPrevio = null;
-        mensaje = "cambiando de mundo…";
-        if (menu) menu.value = mundoActual;
-        if (vivo) empezarVivo();
+        cambiarMundo(m);
+        if (!menu.hidden) menu.value = m;
       };
       revisar();
       setInterval(revisar, 2000);
@@ -212,7 +230,20 @@
   // Que las teclas del visor no muevan el menú.
   menu.addEventListener("keydown", (e) => { if (e.key !== "Enter" && e.key !== "Escape") e.stopPropagation(); });
 
+  // &canal: el ecosistema lo elige el mundo en vivo (python -m scavengers.perpetuo --canal-horas 24):
+  // uno por vez, y el visor cambia solo cuando le toca al siguiente.
+  const CANAL = q.has("canal");
+  async function mundoDelCanal() {
+    try { const r = await fetch("/en-pantalla", { cache: "no-store" }); return r.ok ? (await r.json()).mundo : null; }
+    catch (_) { return null; }
+  }
+  if (CANAL) setInterval(async () => {
+    const m = await mundoDelCanal();
+    if (m && m !== mundoActual) { cambiarMundo(m); if (!menu.hidden) menu.value = m; }
+  }, 20000);
+
   async function cargar() {
+    if (CANAL) { const m = await mundoDelCanal(); if (m) mundoActual = m; }
     await prepararMenu();
     if (q.has("vivo")) return empezarVivo();
     const url = q.get("partida") || conMundo("partida.jsonl");
@@ -239,18 +270,46 @@
   }
   if (conSonido && TRANSMISION) activarSonido();   // Chromium con --autoplay-policy=no-user-gesture-required
 
+  // Cada cosa que pasa entre ``desde`` y ``hasta`` suena con su tono (ver sonido.evento).
+  let modosPrevios = new Map(), juntas = new Set();
   function sonarEventos(desde, hasta) {
     if (!sonidoListo || !partida || hasta <= desde || hasta - desde > 180) return;
-    if (partida.entre(partida.despertares, desde, hasta).length) sonido.despertar();
-    const lect = partida.entre(partida.lecturas, desde, hasta);
-    if (lect.some((l) => l.tipo === "medir")) sonido.medicion();
-    else if (lect.length) sonido.lecturaRuidosa();
-    if (partida.entre(partida.acciones, desde, hasta).length) sonido.regla();
-    const evs = partida.entre(partida.eventos, desde, hasta);
-    if (evs.some((e) => e.tipo === "muerte")) sonido.muerte();
-    const nac = evs.filter((e) => e.tipo === "nacimiento" || e.tipo === "eclosion");
-    if (nac.length) sonido.nacimiento(nac.some((e) => e.tipo === "eclosion" || (e.datos && e.datos.sexual)));
-    if (evs.some((e) => e.tipo === "efipio")) sonido.efipio();
+    for (const _ of partida.entre(partida.despertares, desde, hasta)) sonido.evento("despertar");
+    for (const _ of partida.entre(partida.pensando, desde, hasta)) sonido.evento("pensando");
+    for (const l of partida.entre(partida.lecturas, desde, hasta)) sonido.evento(l.tipo === "medir" ? "medir" : "leer");
+    for (const a of partida.entre(partida.acciones, desde, hasta)) sonido.evento("accion", a);
+    for (const e of partida.entre(partida.eventos, desde, hasta)) {
+      if (e.tipo === "accion") continue;   // ya sonó como acción
+      sonido.evento(e.tipo, Object.assign({ detalle: e.detalle }, e.datos || {}));
+    }
+    for (const r of partida.reflexiones || []) if (r.tick > desde && r.tick <= hasta) sonido.evento("reflexion");
+    // Cada criatura: sus cambios de conducta, y los encuentros (dos que se acercan a menos de 1,5 celdas).
+    const ids = partida.idsEn(hasta), pos = new Map();
+    for (const id of ids) {
+      const p = partida.pos(hasta, id);
+      if (!p) continue;
+      pos.set(id, p);
+      const antes = modosPrevios.get(id);
+      // Con muchas, no todas suenan: así 24 filamentos no tapan la música.
+      if (antes && antes !== p.modo && Math.random() < Math.min(1, 3 / Math.sqrt(ids.length + 1)))
+        sonido.evento("modo", { id, modo: p.modo });
+      modosPrevios.set(id, p.modo);
+    }
+    const ahora = new Set(), lista = [...pos.entries()];
+    for (let i = 0; i < lista.length; i++)
+      for (let j = i + 1; j < lista.length; j++) {
+        const [a, pa] = lista[i], [b, pb] = lista[j];
+        if ((pa.x - pb.x) ** 2 + (pa.y - pb.y) ** 2 < 2.25) {
+          const clave = a + "-" + b;
+          ahora.add(clave);
+          if (!juntas.has(clave)) sonido.evento("encuentro", { a, b });
+        }
+      }
+    juntas = ahora;
+    // Qué parte de la colonia está amontonada: el zumbido de las pulgas de agua.
+    const enGrupo = new Set();
+    for (const c of ahora) for (const id of c.split("-")) enGrupo.add(id);
+    sonido.amontonadas = pos.size ? enGrupo.size / pos.size : 0;
   }
   // El sonido arranca con el primer gesto en cualquier parte de la página (los navegadores
   // no dejan que suene antes). En el iPhone hace falta que el gesto sea un toque que termina.
@@ -268,6 +327,7 @@
     else if (e.key === "m") { if (!sonidoListo) { conSonido = true; activarSonido(); } else avisar(sonido.alternarSilencio() ? "sin sonido" : "con sonido"); }
     else if (/^[1-6]$/.test(e.key)) elegir(parseInt(e.key, 10) - 1);
     else if (e.key === "Tab" && varias()) { elegir(lugarElegida() + (e.shiftKey ? -1 : 1)); e.preventDefault(); }
+    else if (e.key === "b" && !e.metaKey && !e.ctrlKey) { const n = sonido.siguienteEstilo(); avisar(n ? "música: " + n : "este mundo tiene un solo estilo"); }
     else if (e.key === "f") { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); }
   });
   // Cámara: arrastrar gira alrededor del eje central, la rueda acerca, doble clic vuelve.
@@ -279,33 +339,46 @@
   let arrastre = null, movido = 0;
   // Punteros activos: un dedo (o el mouse) gira; dos dedos pellizcan para acercar.
   const punteros = new Map();
-  let pellizco = null, ultimoToque = 0, ultimoToquePos = null;
+  let pellizco = null, ultimoToque = 0, ultimoToquePos = null, correr = false, medio = null;
+  const centroDedos = () => { const [a, b] = [...punteros.values()]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+  // La celda del piso bajo un punto de la pantalla, con la cámara de ahora.
+  const celdaEn = (p) => (partida ? SCV.proyector(camara.actual, partida.lado).invertir(p[0], p[1]) : null);
+  function moverVista(desde, hasta, ahora) {
+    const a = celdaEn(desde), b = celdaEn(hasta);
+    if (a && b) camara.mover(a.x - b.x, a.y - b.y, ahora, partida.lado);
+  }
+  lienzo.addEventListener("contextmenu", (e) => e.preventDefault());   // el botón derecho corre la vista
   const distancia = () => { const [a, b] = [...punteros.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
   lienzo.addEventListener("pointerdown", (e) => {
     const p = enLienzo(e);
     punteros.set(e.pointerId, p);
     try { lienzo.setPointerCapture(e.pointerId); } catch (_) { /* nada */ }
+    // Con mayúscula o el botón derecho, arrastrar corre la vista en vez de girarla.
+    correr = e.shiftKey || e.button === 2;
     if (punteros.size === 1) { movido = 0; arrastre = enMundo(p) ? p : null; }
-    else { arrastre = null; pellizco = distancia(); movido += 99; }
+    else { arrastre = null; pellizco = distancia(); medio = centroDedos(); movido += 99; }
   });
   lienzo.addEventListener("pointermove", (e) => {
     if (!punteros.has(e.pointerId)) return;
     const p = enLienzo(e);
     punteros.set(e.pointerId, p);
     if (punteros.size >= 2) {
-      const d = distancia();
-      if (pellizco && d > 0) camara.acercar(d / pellizco, performance.now() / 1000);
-      pellizco = d;
+      // Dos dedos: pellizcar acerca hacia el medio de los dedos; moverlos juntos corre la vista.
+      const d = distancia(), c = centroDedos(), ahora = performance.now() / 1000;
+      if (medio) moverVista(medio, c, ahora);
+      if (pellizco && d > 0) camara.acercar(d / pellizco, ahora, celdaEn(c), partida && partida.lado);
+      pellizco = d; medio = c;
       return;
     }
     if (!arrastre) return;
-    camara.girar(p[0] - arrastre[0], p[1] - arrastre[1], performance.now() / 1000);
+    if (correr) moverVista(arrastre, p, performance.now() / 1000);
+    else camara.girar(p[0] - arrastre[0], p[1] - arrastre[1], performance.now() / 1000);
     movido += Math.abs(p[0] - arrastre[0]) + Math.abs(p[1] - arrastre[1]);
     arrastre = p;
   });
   const soltar = (e) => {
     punteros.delete(e.pointerId);
-    if (punteros.size < 2) pellizco = null;
+    if (punteros.size < 2) { pellizco = null; medio = null; }
     arrastre = punteros.size === 1 ? [...punteros.values()][0] : null;
     if (e.type !== "pointerup") return;
     activarSonido();   // en el iPhone el audio se destraba al levantar el dedo
@@ -324,13 +397,23 @@
   lienzo.addEventListener("wheel", (e) => {
     if (!enMundo(enLienzo(e))) return;
     e.preventDefault();
-    camara.acercar(Math.exp(-e.deltaY * 0.0015), performance.now() / 1000);
+    // La rueda o el pellizco del trackpad acercan hacia donde está el mouse.
+    camara.acercar(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), performance.now() / 1000,
+      celdaEn(enLienzo(e)), partida && partida.lado);
   }, { passive: false });
   // Safari del iPhone: que el gesto de pellizcar no agrande la página.
   for (const tipo of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(tipo, (e) => e.preventDefault());
   lienzo.addEventListener("dblclick", (e) => { if (enMundo(enLienzo(e))) camara.reiniciar(performance.now() / 1000); });
 
   window.addEventListener("keydown", (e) => { if (e.key === "Escape") lupa = null; });
+  // o: volver a ver (o cerrar) lo que opina el agente.
+  let verReflexion = false;
+  window.addEventListener("keydown", (e) => {
+    if ((e.key === "o" || e.key === "O") && !e.metaKey && !e.ctrlKey) {
+      verReflexion = !verReflexion && !!(partida && partida.reflexiones && partida.reflexiones.length);
+      if (!partida || !partida.reflexiones || !partida.reflexiones.length) avisar("el agente opina cada 30 días de juego");
+    }
+  });
 
   lienzo.addEventListener("click", (e) => {
     activarSonido();
@@ -368,12 +451,15 @@
   let quieto;
   window.addEventListener("mousemove", () => {
     document.body.classList.remove("sin-cursor");
+    document.body.classList.add("con-raton");          // al transmitir: el cursor y el menú vuelven un rato
     clearTimeout(quieto);
-    quieto = setTimeout(() => document.body.classList.add("sin-cursor"), 2500);
+    if (!MANUAL)
+      quieto = setTimeout(() => { document.body.classList.add("sin-cursor"); document.body.classList.remove("con-raton"); }, 2500);
   });
 
   // ---------------------------------------------------------------- reloj
   let antes = performance.now();
+  // El próximo cuadro se pide primero: si uno falla, el visor sigue andando en vez de congelarse.
   function cuadro(ahoraMs) {
     const dt = CUADROS ? pasoCuadro : Math.min(0.25, (ahoraMs - antes) / 1000);
     antes = ahoraMs;
@@ -421,13 +507,13 @@
 
   function pintar(ahoraMs) {
     let ayuda = "";
-    if (!TRANSMISION && partida) {
+    if ((!TRANSMISION || MANUAL) && partida) {
       const tactil = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
       const son = !conSonido ? "" : sonidoListo ? (tactil ? "" : "m: silencio · ") : tactil ? "tocá para el sonido · " : "clic o una tecla: sonido · ";
       const hayVarias = varias();
-      const cam = tactil ? "un dedo: girar · dos dedos: acercar · doble toque: vista inicial · toque en una celda: lupa"
+      const cam = tactil ? "un dedo: girar · dos dedos: acercar y mover · doble toque: vista inicial · toque en una celda: lupa"
           + (hayVarias ? " · toque en una criatura: seguirla" : "")
-        : "arrastrar: girar · rueda: acercar · doble clic: vista inicial · clic en una celda: lupa"
+        : "arrastrar: girar · mayúscula o botón derecho + arrastrar: mover · rueda: acercar · doble clic: vista inicial · clic: lupa"
           + (hayVarias ? " · 1–6, Tab o clic: seguir a una criatura" : "");
       ayuda = vivo ? `${cam} · ${son}f: pantalla completa`
         : `${pausa ? "❚❚" : "▶"} ×${velocidad} min/s · espacio: pausa · ← →: velocidad · ${cam} · ${son}clic en la tensión: saltar`;
@@ -438,7 +524,8 @@
       capaPiso: CAPA_PISO,
       grande: q.get("grande") !== "0",   // mundo grande, paneles chicos
       camara: camara.actualizar(ahoraMs / 1000),
-      particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0",
+      particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0", verReflexion,
+      fasePulso: sonidoListo && !sonido.silencio ? sonido.fase() : null,
       elegida: partida ? (partida.idsEn(tick).includes(elegida) ? elegida : partida.idsEn(tick)[0]) : null,
     });
   }

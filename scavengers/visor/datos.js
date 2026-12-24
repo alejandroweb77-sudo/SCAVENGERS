@@ -34,6 +34,7 @@
       this.efipios = [];         // líneas "efipios": dónde están los huevos de resistencia
       this.est = []; this.campos = []; this.eventos = []; this.acciones = [];
       this.despertares = []; this.pensando = []; this.lecturas = []; this.reglas = []; this.fin = null;
+      this.reflexiones = [];   // lo que opina el agente cada tantos días (no se recorta)
       this.ultimoTick = 0; this.primerTick = null;
       this.relieve = null;
       this._cache = new Map();
@@ -155,6 +156,7 @@
         case "lectura": this._insertar(this.lecturas, l); break;
         case "regla": this._insertar(this.reglas, l); break;
         case "fin": this.fin = l; break;
+        case "reflexion": if (!this.reflexiones.some((r) => r.dia === l.dia)) this.reflexiones.push(l); break;
         default: return;
       }
       this._fin(tick);

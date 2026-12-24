@@ -257,3 +257,42 @@ def test_la_musica_suena_en_afinacion_justa():
     salida = json.loads(r.stdout)
     assert salida["pads"] > 100 and salida["alturas"] >= 10
     assert 70 <= salida["bpm"][0] < salida["bpm"][1] <= 105
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="hace falta Node para probar el dibujo")
+def test_visor_cambia_de_mundo_sin_trabarse(tmp_path):
+    from scavengers.config import config_de_mundo
+    from scavengers.partida import Partida
+    archivos = []
+    for mundo in ("fijo", "pulgas", "microcystis"):
+        a = tmp_path / f"{mundo}.jsonl"
+        Partida(1, crear("nunca"), dias=0.3, emisor=Emisor(a),
+                config=config_de_mundo(mundo, perturbaciones=False)).jugar()
+        archivos.append(str(a))
+    r = subprocess.run(["node", str(RAIZ / "tests" / "visor_cambio_humo.js"), *archivos],
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+
+
+def test_canal_cambia_de_ecosistema_cada_24_horas(tmp_path):
+    from scavengers.perpetuo import Canal
+    reloj = [1000.0]
+    c = Canal(tmp_path, 24, ["pulgas", "fijo", "cianobacterias", "microcystis"], reloj=lambda: reloj[0])
+    assert c.ahora()["mundo"] == "pulgas" and c.ahora()["cambia_en_s"] == 24 * 3600
+    reloj[0] += 24 * 3600 + 5
+    assert c.ahora()["mundo"] == "fijo"
+    reloj[0] += 3 * 24 * 3600
+    assert c.ahora()["mundo"] == "pulgas"          # dio la vuelta
+    # Al reiniciar sigue la cuenta (el comienzo queda en canal.json).
+    otro = Canal(tmp_path, 24, ["pulgas", "fijo", "cianobacterias", "microcystis"], reloj=lambda: reloj[0])
+    assert otro.inicio == c.inicio and otro.ahora() == c.ahora()
+    # El servidor dice qué ecosistema va.
+    import urllib.request
+    from scavengers.servidor import crear_servidor, en_hilo
+    srv = crear_servidor(0, en_pantalla=c.ahora)
+    en_hilo(srv)
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{srv.server_address[1]}/en-pantalla") as r:
+            assert json.loads(r.read())["mundo"] == "pulgas"
+    finally:
+        srv.shutdown()

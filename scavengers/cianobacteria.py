@@ -37,6 +37,9 @@ from .mundo import Mundo
 
 class Cianobacteria(Criatura):
     especie = "cianobacteria"
+    fija_nitrogeno = True            # Nodularia tiene heterocistos
+    flotacion = (-0.004, 0.004)      # m que corre su profundidad preferida de día y de noche
+    produce_toxina = False
 
     def __init__(self, cfg: Config, rng: np.random.Generator, generacion: int = 1, indice: int = 0,
                  id: int | None = None, genoma: dict | None = None, sexo: str = "hembra",
@@ -50,10 +53,24 @@ class Cianobacteria(Criatura):
         self.vida_dias = float("inf")   # un filamento no envejece: se divide
         self.desarrollo = self.madurez
         self.fotosintesis = 0.0         # carbono fijado en el último tick (para el visor)
+        self.toxina_ug = self.cuerpo * cfg.toxina_por_cuerpo_ug if self.produce_toxina else 0.0
 
     @property
     def adulta(self) -> bool:
         return True
+
+    @property
+    def _t_optima(self) -> float:
+        return self.cfg.ciano_t_optima
+
+    @property
+    def _mu_dia(self) -> float:
+        return self.cfg.ciano_mu_dia
+
+    @staticmethod
+    def _soltar_toxina(mundo: Mundo, fila: int, col: int, ug: float) -> None:
+        if ug > 0:
+            mundo.toxina[fila, col] += ug / float(mundo.litros_celda()[fila, col])
 
     def _cuerpo(self) -> float:
         return getattr(self, "cuerpo", 1.0)
@@ -123,7 +140,7 @@ class Cianobacteria(Criatura):
         de_noche = mundo.luz == 0
         # Temperatura: Arrhenius hasta su óptimo y una caída fuerte por encima.
         f_t = float(q.arrhenius(temp, cfg.ciano_ea_ev))
-        t_opt = cfg.ciano_t_optima + self.genoma["calor"]
+        t_opt = self._t_optima + self.genoma["calor"]
         if temp > t_opt:
             f_t *= max(0.0, 1.0 - ((temp - t_opt) / 7.0) ** 2)
 
@@ -131,7 +148,7 @@ class Cianobacteria(Criatura):
         prof_aca = float(mundo.prof()[fila, col])
         antes = self._recuerdo_prof[0] if self._recuerdo_prof else prof_aca
         self._recuerdo_prof.append(prof_aca)
-        preferida = self.prof_preferida + (-0.004 if not de_noche else 0.004)
+        preferida = self.prof_preferida + self.flotacion[1 if de_noche else 0]
         empeora = max(0.0, abs(prof_aca - preferida) - abs(antes - preferida)) / cfg.profundidad_m
         anterior, giro = self.modo, False
         malo = self._toque_pendiente or (luz > 0.9 and self.cansancio > 0.6 and rng.random() < 0.05) \
@@ -183,14 +200,14 @@ class Cianobacteria(Criatura):
         self.cansancio -= 0.0015 if de_noche or luz < 0.2 else 0.0002
 
         # --- Crecer: carbono más nitrógeno; si falta nitrógeno, heterocistos ---------
-        self.fijando = din < cfg.ciano_umbral_fijar
+        self.fijando = self.fija_nitrogeno and din < cfg.ciano_umbral_fijar
         if self.energia > 0.25 and f_t > 0 and self.cuerpo < 2.4 * self.genoma["tamano"]:
-            mu = cfg.ciano_mu_dia / 1440.0 * f_t / float(q.arrhenius(25.0, cfg.ciano_ea_ev))
+            mu = self._mu_dia / 1440.0 * f_t / float(q.arrhenius(25.0, cfg.ciano_ea_ev))
             d_cuerpo = mu * self.cuerpo * _acotar((self.energia - 0.25) / 0.3)
             necesita = d_cuerpo * self.n_ref
             tomado = mundo.ciano_toma_n(fila, col, necesita)
             fijado = 0.0
-            if tomado < necesita:
+            if tomado < necesita and self.fija_nitrogeno:
                 # Heterocistos: fija el resto del aire, más lento y más caro.
                 fijado = 0.5 * (necesita - tomado)
                 mundo.balance["n_entra_mg"] += fijado
@@ -200,6 +217,8 @@ class Cianobacteria(Criatura):
             # La reserva se reparte en el filamento más grande.
             self.energia = max(0.0, (self.energia - costo) * self.cuerpo / nuevo)
             self.cuerpo = nuevo
+            if self.produce_toxina:
+                self.toxina_ug += crece * cfg.toxina_por_cuerpo_ug   # la toxina se hace al crecer
         self.sal += 0.002 * (sal_gkg / cfg.sal_escala - self.sal)
         self.estres *= 0.995
         if temp < 12.0:
@@ -225,6 +244,56 @@ class Cianobacteria(Criatura):
             self.causa_muerte = "lisis por virus" if lisis and self.salud > 0 else ", ".join(extremos)
             # Su biomasa se descompone en el fondo.
             mundo.criatura_deposita(fila, col, self.cuerpo * self.n_ref)
+            self._soltar_toxina(mundo, fila, col, self.toxina_ug)    # las células rotas la liberan
+            self.toxina_ug = 0.0
+        if self.produce_toxina and self.viva:
+            fuga = self.toxina_ug * cfg.toxina_fuga_dia / 1440.0
+            self.toxina_ug -= fuga
+            self._soltar_toxina(mundo, fila, col, fuga)
         del anterior
         return {"modo": self.modo.value, "x": self.x, "y": self.y, "giro": giro,
                 "sobre_comida": luz > 0.3, "amontonada": cerca > 0}
+
+
+class Microcystis(Cianobacteria):
+    """Microcystis aeruginosa: la cianobacteria de las floraciones del Río de la Plata.
+
+    Colonias de células en mucílago, sin heterocistos: no fijan nitrógeno del aire, así que la
+    floración depende del amonio y el nitrato del agua (la eutrofización). Con vesículas de gas
+    flotan: de día, con calma, suben y el viento las junta contra la orilla de la bahía, donde se
+    forma la espuma verde; de noche, cargadas de carbohidratos, se hunden un poco. Con frío o
+    hambre bajan al sedimento y pasan ahí el invierno (Reynolds 2006). Hacen microcistina, que
+    queda dentro de las células y sale al agua cuando mueren: por eso la toxina se junta donde se
+    juntan las colonias, en la orilla.
+    """
+
+    especie = "microcystis"
+    fija_nitrogeno = False
+    flotacion = (-0.014, 0.006)      # de día, a la playa (unos 3 mm de agua); de noche, más hondo
+    produce_toxina = True
+
+    @property
+    def _t_optima(self) -> float:
+        return self.cfg.micro_t_optima
+
+    def paso(self, mundo: Mundo, tick: int, vecinas=None) -> dict:
+        obs = super().paso(mundo, tick, vecinas)
+        if self.viva and mundo.luz > 0 and self.estres < 0.6:
+            # De día flotan en la superficie y la brisa las empuja hacia la costa: derivan hacia
+            # el agua más baja, aunque estén quietas. Así se forma la espuma contra la orilla.
+            p = mundo.prof()
+            n = self.cfg.lado
+            f, c = self.celda()
+            gx = float(p[f, min(n - 1, c + 1)] - p[f, max(0, c - 1)])
+            gy = float(p[min(n - 1, f + 1), c] - p[max(0, f - 1), c])
+            g = math.hypot(gx, gy)
+            if g > 1e-6 and float(p[f, c]) > 0.004:
+                deriva = self.cfg.micro_deriva
+                self.x = min(max(self.x - deriva * gx / g, 0.0), n - 1e-6)
+                self.y = min(max(self.y - deriva * gy / g, 0.0), n - 1e-6)
+                obs["x"], obs["y"] = self.x, self.y
+        return obs
+
+    @property
+    def _mu_dia(self) -> float:
+        return self.cfg.micro_mu_dia
