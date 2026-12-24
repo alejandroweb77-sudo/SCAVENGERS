@@ -16,7 +16,7 @@ Para cada tramo, por turno de mundo:
 
 Uso: grabador.py CARPETA. Variables: URL_BASE (http://127.0.0.1:8765/), NAVEGADOR, PUERTO_GRABADOR
 (8772), SEGMENTO_SEG (1200), PRIMER_SEG (120: el primer tramo, para salir al aire pronto),
-LIENZO (720), CARTEL (vacío: sin cartel), BITRATE (5000k), CONSULTA (agregados a la dirección del visor).
+LIENZO (720), CARTEL (vacío: sin cartel), BITRATE (5000k), PRESET (faster), CONSULTA (agregados a la dirección del visor).
 """
 import json
 import os
@@ -41,6 +41,7 @@ LIENZO = os.environ.get("LIENZO", "720")
 CARTEL = os.environ.get("CARTEL", "Acá un día dura 8 horas. En la web, 24 minutos.|77.216.226.54")
 CARTEL_URL = urllib.parse.quote(CARTEL, safe="")
 BITRATE = os.environ.get("BITRATE", "5000k")
+PRESET = os.environ.get("PRESET", "faster")   # x264: más rápido = menos CPU por cuadro
 CONSULTA = os.environ.get("CONSULTA", "")
 GUARDAR_POR_MUNDO = 2
 TRABAJO = CARPETA / "trabajo"
@@ -72,7 +73,7 @@ class Tramo:
                 self.codificador = subprocess.Popen(
                     ["nice", "-n", "5", "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
                      "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", "24", "-i", "pipe:0",
-                     "-vf", "scale=1920:1080:flags=bicubic", "-c:v", "libx264", "-preset", "faster",
+                     "-vf", "scale=1920:1080:flags=bicubic", "-c:v", "libx264", "-preset", PRESET,
                      "-b:v", BITRATE, "-maxrate", BITRATE, "-bufsize", "10000k", "-g", "48",
                      "-keyint_min", "48", "-sc_threshold", "0", "-pix_fmt", "yuv420p",
                      str(TRABAJO / "video.mp4")], stdin=subprocess.PIPE)
