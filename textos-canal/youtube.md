@@ -12,14 +12,14 @@ de la transmisión. Si cambia, hay que corregir las secciones marcadas con (*).
 
 Nombre del canal: **SCAVENGERS · ecosistema virtual perpetuo**. Todos los títulos arrancan con ese nombre.
 
-1. `SCAVENGERS · ecosistema virtual perpetuo 24/7 · un agente cuida un terrario y el mundo hace música`
-   (98 caracteres)
+1. `SCAVENGERS · ecosistema virtual perpetuo 24/7 · un agente lo cuida y cada reacción suena en armonía`
+   (99 caracteres)
 2. `SCAVENGERS · ecosistema virtual perpetuo · pulgas de agua, hidras y cianobacterias 24/7`
    (87 caracteres)
 3. `SCAVENGERS · ecosistema virtual perpetuo: un agente decide si tocar o no el mundo · 24/7`
    (88 caracteres)
 
-Para probar: arrancar con el 1 (busca "ecosistema", "terrario", "24/7") y a la semana pasar al 3 para
+Para probar: arrancar con el 1 (busca "ecosistema", "24/7") y a la semana pasar al 3 para
 comparar el CTR en YouTube Studio.
 
 ---
