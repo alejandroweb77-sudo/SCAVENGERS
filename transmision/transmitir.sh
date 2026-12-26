@@ -224,7 +224,9 @@ ENTRADA=(-thread_queue_size 1024 -f x11grab -draw_mouse 0 -video_size "$TAM" -fr
          -thread_queue_size 1024 "${AUDIO[@]}")
 if [[ "$VIDEO" == "bucle" ]]; then
   ENTRADA=(-re -f mpegts -i "$TUBO_BUCLE")
-  CODIFICAR=(-c copy)
+  # La imagen va tal cual; el sonido se vuelve a codificar (AAC 44,1 kHz, como pide YouTube) con
+  # marcas de tiempo parejas: con -c copy el video llegaba perfecto pero la música se entrecortaba.
+  CODIFICAR=(-c:v copy -af aresample=async=1000:first_pts=0 -c:a aac -b:a 128k -ar 44100 -ac 2)
 elif [[ "$VIDEO" == "adelantado" ]]; then
   # Los cuadros (JPEG) y la música salen de las tuberías del emisor; ffmpeg repite cuadros hasta $FPS.
   ENTRADA=(-f image2pipe -c:v mjpeg -framerate "$CUADROS_ENTRADA" -i "$TUBO_VIDEO"
