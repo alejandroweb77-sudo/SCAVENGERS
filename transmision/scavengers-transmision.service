@@ -5,7 +5,9 @@
 [Unit]
 Description=SCAVENGERS: transmisión a YouTube
 After=scavengers-mundo.service
-Requires=scavengers-mundo.service
+# Wants y no Requires: en modo bucle la transmisión no usa el mundo, y reiniciar el mundo
+# no tiene que cortar el vivo.
+Wants=scavengers-mundo.service
 
 [Service]
 User=scavengers
