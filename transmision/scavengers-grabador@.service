@@ -19,6 +19,9 @@ ExecStart=/usr/bin/python3 /home/scavengers/SCAVENGERS/transmision/grabador.py /
 Restart=always
 RestartSec=30
 Nice=5
+# Tope por grabador: si Chromium se desborda, se reinicia este grabador y no se cuelga el servidor.
+MemoryMax=2G
+KillMode=control-group
 
 [Install]
 WantedBy=multi-user.target
