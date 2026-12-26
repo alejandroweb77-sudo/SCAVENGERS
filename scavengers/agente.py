@@ -328,6 +328,7 @@ class AgenteLLM(Jugador):
         max_tokens: int = 2048,
         historial: int = 5,
         cuaderno: Any = None,
+        respaldo_simulado: bool = False,
     ):
         """
         cliente: un ``anthropic.Anthropic()`` o un ``ClienteSimulado``. Si es
@@ -341,6 +342,10 @@ class AgenteLLM(Jugador):
             los cuatro mundos: suma la parte general del cuaderno y la
             herramienta anotar_general, y recuerda los despertares de cada mundo
             por separado.
+        respaldo_simulado: si la API rechaza la clave (vencida, borrada, sin
+            crédito o sin credenciales), sigue jugando el ``ClienteSimulado`` en
+            vez de cortar. Para el mundo perpetuo, que no puede quedarse sin
+            cuidador; las partidas de evaluación cortan.
         """
         self.modelo = modelo
         self.nombre = "simulado" if isinstance(cliente, ClienteSimulado) else modelo
@@ -353,6 +358,9 @@ class AgenteLLM(Jugador):
         self._recuerdos: dict[str, deque[Recuerdo]] = {}
         self.cuaderno = cuaderno
         self.aviso = ""             # lo agrega el mundo perpetuo (el cupo compartido), si hay
+        self.respaldo_simulado = respaldo_simulado
+        self._respaldo: ClienteSimulado | None = None   # el simulado que entró porque falló la clave
+        self._obs = None
         self.gasto_usd = 0.0
         self.llamadas = 0
         self.rechazos = 0
@@ -369,6 +377,30 @@ class AgenteLLM(Jugador):
                 raise SystemExit("Falta el SDK de Anthropic: pip install -e \".[agente]\"") from e
             self._cliente = anthropic.Anthropic()
         return self._cliente
+
+    @property
+    def en_respaldo(self) -> bool:
+        return self._respaldo is not None
+
+    def _pasar_a_respaldo(self, motivo: str) -> ClienteSimulado:
+        if self._respaldo is None:
+            print(f"  ! la API no acepta la clave ({motivo}): sigue el agente simulado hasta que se "
+                  "reinicie el mundo con una clave buena", flush=True)
+            self.errores.append(f"respaldo: {motivo}")
+            self._respaldo = ClienteSimulado()
+            self.nombre = f"simulado (falló {self.modelo})"
+        self._respaldo.obs = self._obs
+        return self._respaldo
+
+    def _cliente_activo(self):
+        if self._respaldo is not None:
+            return self._respaldo
+        try:
+            return self.cliente
+        except Exception as e:  # noqa: BLE001 - sin SDK o sin credenciales al crear el cliente
+            if not self.respaldo_simulado:
+                raise
+            return self._pasar_a_respaldo(type(e).__name__)
 
     @property
     def tope_alcanzado(self) -> bool:
@@ -394,8 +426,10 @@ class AgenteLLM(Jugador):
 
     def despertar(self, obs: Observacion, ctl: Controles) -> None:
         self._mundo = "hidra" if getattr(obs, "hidra", False) else getattr(obs, "mundo", "pulgas")
-        if isinstance(self._cliente, ClienteSimulado):
-            self._cliente.obs = obs        # el simulador decide con la observación, sin leer el texto
+        self._obs = obs
+        for c in (self._cliente, self._respaldo):
+            if isinstance(c, ClienteSimulado):
+                c.obs = obs                # el simulador decide con la observación, sin leer el texto
         if self.tope_alcanzado:
             ctl.esperar()
             return
@@ -431,7 +465,8 @@ class AgenteLLM(Jugador):
 
     def _llamar(self, mensajes: list[dict], ctl: Controles):
         try:
-            respuesta = self.cliente.messages.create(
+            cliente = self._cliente_activo()
+            respuesta = cliente.messages.create(
                 model=self.modelo,
                 max_tokens=self.max_tokens,
                 system=[{"type": "text", "text": instrucciones(self._mundo) + (COMPARTIDO if self.cuaderno else ""),
@@ -442,10 +477,13 @@ class AgenteLLM(Jugador):
                 cache_control={"type": "ephemeral"},
             )
         except Exception as e:  # noqa: BLE001 - se separa por tipo abajo
+            if self._respaldo is None and self.respaldo_simulado and _clave_rechazada(e):
+                self._pasar_a_respaldo(type(e).__name__)
+                return self._llamar(mensajes, ctl)
             return self._error_api(e)
         self.llamadas += 1
         uso = respuesta.usage
-        costo = costo_usd(self.modelo, uso)
+        costo = 0.0 if cliente is self._respaldo else costo_usd(self.modelo, uso)   # el respaldo no gasta
         self.gasto_usd += costo
         ctl._p.dolares += costo
         ctl._p.presupuesto.cobrar(
@@ -484,6 +522,20 @@ class AgenteLLM(Jugador):
         except (KeyError, TypeError, ValueError) as e:
             return f"Error: {e}", True
         return json.dumps(r, ensure_ascii=False, default=_a_json), False
+
+
+def _clave_rechazada(e: Exception) -> bool:
+    """La API no va a andar con esta clave hasta que alguien la cambie."""
+    try:
+        import anthropic
+    except ImportError:  # pragma: no cover
+        return False
+    if isinstance(e, (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.NotFoundError)):
+        return True
+    texto = str(e).lower()
+    if isinstance(e, anthropic.BadRequestError) and "credit balance" in texto:
+        return True
+    return isinstance(e, TypeError) and "authentication" in texto   # sin ninguna credencial
 
 
 def _a_json(v: Any) -> Any:

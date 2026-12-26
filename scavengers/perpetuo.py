@@ -89,6 +89,8 @@ class MundoPerpetuo:
         self.tope_usd_dia = tope_usd_dia
         self.difusor = difusor
         opciones = {"tope_usd": tope_usd_dia} if jugador in ("haiku", "simulado") else {}
+        if jugador == "haiku":
+            opciones["respaldo_simulado"] = True    # si falla la clave, cuida el simulado
         self.cupo = cupo
         self.jugador = agente if agente is not None else crear(jugador, **opciones)
         self._tick0: int | None = None      # para contar el día de juego común a todos los mundos
@@ -359,7 +361,8 @@ def main(argv: list[str] | None = None) -> int:
             print("--agente-unico es para los agentes LLM: --jugador haiku (o simulado, sin API).", file=sys.stderr)
             return 1
         cupo = Cupo(claves, args.cupo_por_dia, args.tope_usd_dia)
-        agente = crear(args.jugador, tope_usd=float("inf"), cuaderno=Cuaderno(args.carpeta))
+        agente = crear(args.jugador, tope_usd=float("inf"), cuaderno=Cuaderno(args.carpeta),
+                       respaldo_simulado=True if args.jugador == "haiku" else None)
     mundos: dict[str, MundoPerpetuo] = {}
     for clave in claves:
         carpeta = Path(args.carpeta) / clave if args.mundo == "todos" else Path(args.carpeta)

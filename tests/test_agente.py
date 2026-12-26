@@ -257,3 +257,27 @@ def test_agente_unico_cuida_dos_mundos_con_cuaderno(tmp_path):
     assert (tmp_path / "cuaderno-general.txt").read_text(encoding="utf-8") == "la comida madura en 2 h"
     obs = mundos[0].p.observar(["prueba"])
     assert obs.despertares_restantes_hoy == cupo.restantes("pulgas", mundos[0].tick_comun)
+
+
+def test_si_falla_la_clave_entra_el_simulado(tmp_path):
+    anthropic = pytest.importorskip("anthropic")
+    try:
+        import httpx2
+    except ImportError:          # el SDK de antes de la 1.0
+        import httpx as httpx2
+    from scavengers.config import config_de_mundo
+
+    class ClaveVencida:
+        def __init__(self):
+            self.messages = self
+        def create(self, **kw):
+            pedido = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+            raise anthropic.AuthenticationError("clave vencida", response=httpx2.Response(401, request=pedido),
+                                                body=None)
+
+    agente = AgenteLLM(cliente=ClaveVencida(), respaldo_simulado=True)
+    p = Partida(semilla=3, jugador=agente, dias=1, config=config_de_mundo("fijo"))
+    p.jugar()
+    assert agente.en_respaldo and p.despertares >= 1
+    assert agente.gasto_usd == 0.0
+    assert any(a["accion"] == "poner_comida" for a in p.sim.acciones)   # las hidras comen igual
