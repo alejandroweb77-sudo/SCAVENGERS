@@ -203,7 +203,12 @@ uno le quita a los otros. Tu memoria es un cuaderno en dos partes: anotar() \
 reemplaza la bitácora de este mundo, y anotar_general() reemplaza la parte \
 general, que ves en todos los mundos (hasta 1.500 caracteres). En la general \
 guardá solo lo que vale para cualquier terrario: qué funciona, qué conviene \
-evitar, cuánto tarda cada efecto."""
+evitar, cuánto tarda cada efecto.
+
+Te mira gente en un vivo de YouTube. Antes de esperar(), llamá a contar() con \
+una frase en primera persona, de hasta 140 caracteres, para quien mira: qué \
+hiciste o por qué no tocaste nada, y cómo lo vivís como cuidador. Sin cifras \
+de más, sin dar consejos ni hablarle a nadie en particular."""
 
 
 
@@ -292,7 +297,12 @@ ANOTAR_GENERAL = _herramienta(
     "anotar_general", "Reemplaza la parte general de tu cuaderno (hasta 1.500 caracteres): lo que aprendiste "
     "que sirve en cualquiera de los cuatro mundos. La ves en todos los despertares.",
     {"texto": {"type": "string"}}, ["texto"])
-HERRAMIENTAS_COMPARTIDO = [*HERRAMIENTAS, ANOTAR_GENERAL]
+CONTAR = _herramienta(
+    "contar", "Una frase en primera persona (hasta 140 caracteres) para la gente que mira el vivo: qué hiciste "
+    "o por qué no tocaste nada, y cómo lo vivís. Sale en pantalla hasta el próximo despertar de este mundo.",
+    {"texto": {"type": "string", "maxLength": 200}}, ["texto"])
+LARGO_FRASE = 160
+HERRAMIENTAS_COMPARTIDO = [*HERRAMIENTAS, ANOTAR_GENERAL, CONTAR]
 
 
 def costo_usd(modelo: str, uso: Any) -> float:
@@ -427,6 +437,8 @@ class AgenteLLM(Jugador):
     def despertar(self, obs: Observacion, ctl: Controles) -> None:
         self._mundo = "hidra" if getattr(obs, "hidra", False) else getattr(obs, "mundo", "pulgas")
         self._obs = obs
+        if self.cuaderno is not None and hasattr(ctl, "_p"):
+            ctl._p.frase = ""              # la frase es de este despertar: si no cuenta nada, no queda la vieja
         for c in (self._cliente, self._respaldo):
             if isinstance(c, ClienteSimulado):
                 c.obs = obs                # el simulador decide con la observación, sin leer el texto
@@ -513,6 +525,12 @@ class AgenteLLM(Jugador):
     def _ejecutar(self, nombre: str, entrada: Any, ctl: Controles) -> tuple[str, bool]:
         if not isinstance(entrada, dict):
             return "Error: la entrada tiene que ser un objeto JSON.", True
+        if nombre == "contar":
+            if self.cuaderno is None or not isinstance(entrada.get("texto"), str):
+                return "Error: contar necesita texto (y el modo de agente único).", True
+            frase = " ".join(entrada["texto"].split())[:LARGO_FRASE]
+            ctl._p.frase = frase
+            return json.dumps({"ok": True, "en_pantalla": frase}, ensure_ascii=False), False
         if nombre == "anotar_general":
             if self.cuaderno is None or not isinstance(entrada.get("texto"), str):
                 return "Error: anotar_general necesita texto (y el modo de agente único).", True
@@ -626,6 +644,7 @@ class ClienteSimulado:
         if self.guion is not None:
             paso = self.guion.pop(0) if self.guion else {"stop_reason": "end_turn", "content": []}
             return _respuesta(paso.get("stop_reason", "tool_use"), paso.get("content", []), paso.get("usage"))
+        self._contar = any(h.get("name") == "contar" for h in kwargs.get("tools") or [])
         return self._termostato(kwargs["messages"])
 
     def _termostato(self, mensajes: list[dict]):
@@ -639,12 +658,19 @@ class ClienteSimulado:
                 _uso("crear_regla", {"variable": "desechos", "comparador": ">", "umbral": 4.5,
                                      "accion": "limpiar", "args": {"sector": "peor"}, "espera_horas": 3}),
                 _uso("anotar", {"texto": "reglas: enfriar >24, calentar <16, limpiar >4,5"}),
+                *self._frase("Dejé tres reglas para el calor, el frío y la suciedad. Ahora toca mirar sin tocar."),
             ])
         if isinstance(ultimo, str):        # primera ronda del despertar: ¿hace falta algo?
             usos = self._cuidar(self.obs)
             if usos:
                 return _respuesta("tool_use", usos)
+        if isinstance(ultimo, str):
+            return _respuesta("tool_use", [*self._frase("Todo tranquilo. Miro, no toco: el mundo se sostiene solo."),
+                                           _uso("esperar", {})])
         return _respuesta("tool_use", [_uso("esperar", {})])
+
+    def _frase(self, texto: str) -> list:
+        return [_uso("contar", {"texto": texto})] if getattr(self, "_contar", False) else []
 
     def _cuidar(self, obs) -> list:
         """Lo mínimo para que el mundo no se muera de hambre (ver ``jugadores.Termostato``)."""
@@ -673,6 +699,7 @@ class ClienteSimulado:
                       else "comida junto a cada criatura", "ajustar_sal": "corregí la sal"}
             nota = "; ".join(dict.fromkeys(hechos[u.name] for u in usos))
             usos.append(_uso("anotar", {"texto": f"día {obs.tick // 1440}: {nota}"}))
+            usos += self._frase(f"{nota[0].upper()}{nota[1:]}. Ahora espero a ver cómo responde.")
             usos.append(_uso("esperar", {}))
         return usos
 

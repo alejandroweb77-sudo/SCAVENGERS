@@ -114,8 +114,39 @@ class MundoPerpetuo:
         self.diario = Diario(self.carpeta)
         self.reflexion_cada = reflexion_cada
         self._reflexionando: threading.Thread | None = None
+        # Las últimas visitas del agente, para la página del cuaderno (sobreviven a un reinicio).
+        self.visitas: list[dict] = []
+        if self.ruta_visitas.exists():
+            try:
+                self.visitas = json.loads(self.ruta_visitas.read_text(encoding="utf-8"))[-VISITAS:]
+            except (OSError, ValueError):
+                self.visitas = []
 
     # ------------------------------------------------------------------ estado
+    @property
+    def ruta_visitas(self) -> Path:
+        return self.carpeta / "visitas.json"
+
+    def _anotar_visita(self, inicio: dict) -> None:
+        """Con el candado tomado, después de ``cerrar_despertar``."""
+        obs = inicio["obs"]
+        acciones = [self.emisor._accion(a) for a in self.p.sim.acciones[inicio["antes"]:]
+                    if not str(a.get("origen", "")).startswith("regla")]
+        self.visitas.append({"n": self.p.despertares, "tick": obs.tick, "hora": obs.hora, "motivos": obs.motivos,
+                             "acciones": acciones, "frase": getattr(self.p, "frase", "") or "",
+                             "real": time.time()})
+        self.visitas = self.visitas[-VISITAS:]
+        tmp = self.ruta_visitas.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.visitas, ensure_ascii=False, default=str), encoding="utf-8")
+        tmp.replace(self.ruta_visitas)
+
+    def resumen_cuaderno(self) -> dict:
+        """La página de este mundo en el cuaderno del agente."""
+        with self.candado:
+            return {"hora": self.p.sim.hora_texto(), "bitacora": self.p.bitacora,
+                    "reglas": [r.describir() for r in self.p.reglas], "visitas": list(reversed(self.visitas)),
+                    "pensando": self._pensando is not None}
+
     @property
     def ruta_estado(self) -> Path:
         return self.carpeta / "estado.pickle"
@@ -206,6 +237,10 @@ class MundoPerpetuo:
                 print(f"  ! el agente falló en este despertar: {e}", file=sys.stderr, flush=True)
             with self.candado:
                 self.p.cerrar_despertar(inicio)
+                try:
+                    self._anotar_visita(inicio)
+                except OSError as e:
+                    print(f"  ! no pude guardar la visita: {e}", file=sys.stderr, flush=True)
         finally:
             with self.candado:
                 self._pensando = None
@@ -271,6 +306,8 @@ class MundoPerpetuo:
             self.emisor.vaciar(movimiento=True)
             self.guardar()
 
+
+VISITAS = 20   # cuántas visitas guarda cada mundo para la página del cuaderno
 
 ORDEN_CANAL = ("pulgas", "fijo", "cianobacterias", "microcystis")
 
@@ -404,7 +441,14 @@ def main(argv: list[str] | None = None) -> int:
         servidor = crear_servidor(args.puerto, args.host,
                                   difusor={k: m.difusor for k, m in mundos.items()},
                                   nombres={k: MUNDOS[k] for k in mundos},
-                                  en_pantalla=canal.ahora if canal else None)
+                                  en_pantalla=canal.ahora if canal else None,
+                                  cuaderno=lambda: {
+                                      "agente": next(iter(mundos.values())).jugador.nombre,
+                                      "unico": agente is not None,
+                                      "general": agente.cuaderno.texto if agente is not None else None,
+                                      "cupo": cupo.estado(next(iter(mundos.values())).tick_comun) if cupo else None,
+                                      "mundos": [{"clave": k, "nombre": MUNDOS[k], **m.resumen_cuaderno()}
+                                                 for k, m in mundos.items()]})
         en_hilo(servidor)
         imprimir_direcciones("Visor en vivo (Ctrl+C para parar):", args.host, args.puerto, "/?vivo")
 

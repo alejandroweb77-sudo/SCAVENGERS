@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCAVENGERS · el cuaderno del agente</title>
+<link rel="icon" href="emblema.png">
+<style>
+  :root { --fondo: #050505; --tinta: #ece9e1; --tenue: #8f8b82; --muy: #5b5852; --linea: #26251f;
+          --menta: #7ce0b4; --claro: #ffe2b8; --regla: #9fc6ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--tinta);
+         font: 15px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+  header img { width: 40px; height: 40px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: .02em; }
+  .sub { color: var(--tenue); margin: 0 0 28px; }
+  a { color: var(--menta); }
+  h2 { font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--tenue);
+       margin: 36px 0 10px; font-weight: 600; }
+  .caja { border: 1px solid var(--linea); padding: 16px 18px; white-space: pre-wrap; }
+  .general { border-color: var(--menta); }
+  .vacio { color: var(--muy); font-style: italic; }
+  .mundo { border-top: 1px solid var(--linea); padding-top: 6px; margin-top: 34px; }
+  .mundo h3 { font-size: 18px; margin: 14px 0 2px; }
+  .hora { color: var(--tenue); font-size: 13px; margin: 0 0 12px; }
+  .reglas { color: var(--regla); font-size: 13px; margin: 10px 0 0; padding: 0; list-style: none; }
+  .visita { padding: 10px 0; border-bottom: 1px dashed var(--linea); }
+  .visita:last-child { border-bottom: 0; }
+  .cuando { color: var(--tenue); font-size: 13px; }
+  .frase { color: var(--claro); margin: 4px 0; }
+  .hizo { margin: 2px 0 0; }
+  .cupo { color: var(--tenue); font-size: 13px; }
+  .pensando { color: var(--menta); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="emblema.png" alt=""><h1>El cuaderno del agente</h1></header>
+  <p class="sub">Lo que el agente que cuida los mundos de SCAVENGERS anota, hace y cuenta. Se actualiza solo.
+    <a href="/">← volver a los mundos</a></p>
+  <div id="contenido"><p class="vacio">cargando…</p></div>
+</main>
+<script>
+"use strict";
+const ACCION = {
+  poner_comida: a => `puso comida en (${a.x}, ${a.y})`,
+  ajustar_temperatura: a => `temperatura ${a.delta > 0 ? "+" : ""}${Number(a.delta).toFixed(1)} °C`,
+  ajustar_sal: a => `sal ${a.delta > 0 ? "+" : ""}${Number(a.delta).toFixed(1)} g/kg en el sector (${a.sector})`,
+  cambiar_agua: a => `cambió ${Math.round((a.fraccion || 0) * 100)} % del agua`,
+  aireador: a => `aireador ${a.encendido ? "encendido" : "apagado"}`,
+  limpiar: a => `limpió el sector (${a.sector})`,
+  luz: a => `luz ${a.modo}`,
+  tocar_suave: a => "tocó una criatura para ver si responde",
+  medir: () => "midió el agua en el laboratorio",
+};
+const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const hace = s => { const m = Math.round((Date.now() / 1000 - s) / 60);
+  return m < 1 ? "recién" : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} días`; };
+
+function visita(v) {
+  const hizo = (v.acciones || []).map(a => (ACCION[a.accion] || (() => a.accion))(a));
+  return `<div class="visita">
+    <div class="cuando">visita ${esc(v.n)} · ${esc(v.hora)}${v.real ? " · " + hace(v.real) : ""} · ${esc((v.motivos || []).join(" · "))}</div>
+    ${v.frase ? `<div class="frase">«${esc(v.frase)}»</div>` : ""}
+    <div class="hizo">→ ${hizo.length ? esc(hizo.join(", ")) : "esperó, sin tocar nada"}</div>
+  </div>`;
+}
+
+function mundo(m) {
+  return `<section class="mundo">
+    <h3>${esc(m.nombre)}</h3>
+    <p class="hora">${esc(m.hora)}${m.pensando ? ' · <span class="pensando">el agente está acá ahora</span>' : ""}</p>
+    <h2>su página del cuaderno</h2>
+    <div class="caja">${m.bitacora ? esc(m.bitacora) : '<span class="vacio">todavía no escribió nada</span>'}</div>
+    ${m.reglas.length ? `<ul class="reglas">${m.reglas.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
+    <h2>últimas visitas</h2>
+    ${m.visitas.length ? m.visitas.slice(0, 8).map(visita).join("") : '<p class="vacio">todavía no hay visitas registradas</p>'}
+  </section>`;
+}
+
+async function cargar() {
+  try {
+    const r = await fetch("/cuaderno.json", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    let html = "";
+    if (d.unico) {
+      const c = d.cupo;
+      html += `<h2>la parte general · vale para los cuatro mundos</h2>
+        <div class="caja general">${d.general ? esc(d.general) : '<span class="vacio">todavía no escribió nada acá</span>'}</div>
+        ${c ? `<p class="cupo">Un solo agente para los cuatro mundos · ${c.usados} de ${c.cupo} visitas en el último día de juego</p>` : ""}`;
+    }
+    html += d.mundos.map(mundo).join("");
+    document.getElementById("contenido").innerHTML = html;
+  } catch (e) {
+    document.getElementById("contenido").innerHTML = '<p class="vacio">no pude leer el cuaderno; reintento en un minuto</p>';
+  }
+}
+cargar();
+setInterval(cargar, 60000);
+</script>
+</body>
+</html>

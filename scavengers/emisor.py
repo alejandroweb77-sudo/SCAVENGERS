@@ -260,6 +260,7 @@ class Emisor:
             "mensaje": obs.texto(),
             "acciones": [self._accion(a) for a in acciones],
             "nota": p.bitacora,
+            **({"frase": p.frase} if getattr(p, "frase", "") else {}),
             "quedan_hoy": p.restantes_hoy(obs.tick),
             "tokens": round(p.presupuesto.usados),
             "usd": round(p.dolares, 4),

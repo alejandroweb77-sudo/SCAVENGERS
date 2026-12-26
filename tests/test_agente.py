@@ -281,3 +281,28 @@ def test_si_falla_la_clave_entra_el_simulado(tmp_path):
     assert agente.en_respaldo and p.despertares >= 1
     assert agente.gasto_usd == 0.0
     assert any(a["accion"] == "poner_comida" for a in p.sim.acciones)   # las hidras comen igual
+
+
+def test_agente_unico_cuenta_una_frase_y_el_cuaderno_se_publica(tmp_path):
+    import json, urllib.request
+    from scavengers.compartido import Cuaderno, Cupo
+    from scavengers.jugadores import crear
+    from scavengers.perpetuo import MundoPerpetuo
+    from scavengers.servidor import crear_servidor, en_hilo
+    cupo = Cupo(["pulgas"], por_dia=12)
+    agente = crear("simulado", tope_usd=float("inf"), cuaderno=Cuaderno(tmp_path))
+    m = MundoPerpetuo(semilla=1, carpeta=tmp_path / "pulgas", mundo="pulgas", reflexion_cada=0,
+                      despertares_por_dia=12, agente=agente, cupo=cupo)
+    m.correr(dias=1, reloj=False)
+    assert m.visitas and all(v["frase"] for v in m.visitas)
+    assert (tmp_path / "pulgas" / "visitas.json").exists()
+    assert MundoPerpetuo(semilla=1, carpeta=tmp_path / "pulgas", mundo="pulgas", reflexion_cada=0).visitas
+    servidor = crear_servidor(0, cuaderno=lambda: {"unico": True, "general": agente.cuaderno.texto, "cupo": None,
+                                                   "mundos": [{"clave": "pulgas", "nombre": "pulgas",
+                                                               **m.resumen_cuaderno()}]})
+    en_hilo(servidor)
+    base = f"http://127.0.0.1:{servidor.server_address[1]}"
+    d = json.loads(urllib.request.urlopen(base + "/cuaderno.json").read())
+    assert d["mundos"][0]["visitas"][0]["frase"]
+    assert b"El cuaderno del agente" in urllib.request.urlopen(base + "/cuaderno").read()
+    servidor.shutdown()

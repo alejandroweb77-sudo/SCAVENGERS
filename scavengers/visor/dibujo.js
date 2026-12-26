@@ -429,7 +429,9 @@
     if (!acc.length) texto(ctx, "→ esperó, sin tocar nada", x, y + 4, { tam: 14, color: C.texto }), y += 22;
     for (const a of acc.slice(0, 3)) { texto(ctx, "→ " + accionTexto(a), x, y + 4, { tam: 14 }); y += 21; }
     if (acc.length > 3) { texto(ctx, `  y ${acc.length - 3} más`, x, y + 4, { tam: 13, color: C.tenue }); y += 20; }
-    if (d.nota) { y = parrafo(ctx, `“${d.nota}”`, x, y + 10, ancho, { tam: 13, color: "#b9b5aa", max: 2, alto: 18 }); }
+    // La frase que el agente le cuenta a quien mira (agente único): va antes de su nota, más clara.
+    if (d.frase) { y = parrafo(ctx, `dice: «${d.frase}»`, x, y + 12, ancho, { tam: 14, color: C.claro, max: 3, alto: 19 }); }
+    if (d.nota) { y = parrafo(ctx, `“${d.nota}”`, x, y + 10, ancho, { tam: 13, color: "#b9b5aa", max: d.frase ? 1 : 2, alto: 18 }); }
     const reglas = partida.reglasEn(tick);
     const max = partida.inicio.max_reglas || 6;
     let yr = Math.max(y + 22, 600);
