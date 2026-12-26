@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from .config import TICKS_POR_HORA, TICKS_POR_DIA, Config
+from .config import MUNDOS, config_de_mundo, TICKS_POR_HORA, TICKS_POR_DIA, Config
 from .perturbaciones import ola_de_calor
 from .simulacion import Simulacion
 
@@ -13,17 +13,18 @@ NIVELES_COMIDA = " .:-=+*#"
 
 
 def mapa(sim: Simulacion) -> str:
-    """La placa en texto: densidad de comida, desechos (x) y la criatura (@)."""
+    """La placa en texto: densidad de comida, desechos (x) y las criaturas (1 a 6, † si murió)."""
     m = sim.mundo
     n = m.cfg.lado
-    fila_c, col_c = sim.criatura.celda()
+    donde = {c.celda(): (str(i + 1) if sim.n_criaturas > 1 else "@") if c.viva else "†"
+             for i, c in reversed(list(enumerate(sim.criaturas)))}
     lineas = []
     for y in range(n):
         fila = []
         for x in range(n):
-            if (y, x) == (fila_c, col_c):
-                fila.append("@" if sim.criatura.viva else "†")
-            elif m.desechos[y, x] > 0.3:
+            if (y, x) in donde:
+                fila.append(donde[(y, x)])
+            elif m.desechos[y, x] > sim.cfg.zona_desechos.seguro[1]:
                 fila.append("x")
             else:
                 i = min(len(NIVELES_COMIDA) - 1, int(m.comida[y, x] * len(NIVELES_COMIDA)))
@@ -44,6 +45,10 @@ def main(argv: list[str] | None = None) -> int:
                    help="agrega una ola de calor de 48 h que empieza ese día a las 10:00")
     p.add_argument("--perpetuo", action="store_true",
                    help="si la criatura muere, aparece otra a las 24 h (mundo perpetuo)")
+    p.add_argument("--criaturas", type=int, default=Config.num_criaturas, choices=range(1, 7), metavar="N",
+                   help=f"criaturas de la colonia, de 1 a 6 (por defecto {Config.num_criaturas})")
+    p.add_argument("--mundo", default="pulgas", choices=list(MUNDOS),
+                   help="fijo (sin reproducción), pulgas (Daphnia, por defecto) o cianobacterias")
     p.add_argument("--cada", type=float, default=6, metavar="HORAS",
                    help="cada cuántas horas de juego imprimir una línea (por defecto 6)")
     p.add_argument("--eventos", action="store_true", help="imprime los eventos (zonas, perturbaciones, muertes)")
@@ -57,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Retomo la partida de semilla {sim.semilla} en {sim.hora_texto()}")
     else:
         extra = [ola_de_calor(a.ola_de_calor * TICKS_POR_DIA + 10 * TICKS_POR_HORA)] if a.ola_de_calor is not None else []
-        sim = Simulacion(a.semilla, Config(perturbaciones=not a.sin_perturbaciones),
+        sim = Simulacion(a.semilla, config_de_mundo(a.mundo, perturbaciones=not a.sin_perturbaciones, num_criaturas=a.criaturas),
                          extra=extra, reaparecer=a.perpetuo)
 
     print("Leyenda: comi/sal/temp/dese = ambiente; ! = riesgo, X = colapso.")
@@ -77,12 +82,16 @@ def main(argv: list[str] | None = None) -> int:
     print()
     if sim.muertes:
         for m in sim.muertes:
-            print(f"Murió la generación {m['generacion']} en {sim.hora_texto(m['tick'])} ({m['causa']}).")
+            quien = f"la criatura {m.get('criatura', 0) + 1}, " if sim.n_criaturas > 1 else ""
+            print(f"Murió {quien}generación {m['generacion']}, en {sim.hora_texto(m['tick'])} ({m['causa']}).")
     else:
-        print("La criatura sigue viva.")
+        print("La criatura sigue viva." if sim.n_criaturas == 1 else "Las criaturas siguen vivas.")
     print("Conducta observable de las últimas 2 h (lo que vería el agente):")
-    for k, v in sim.resumen_conducta().items():
-        print(f"  {k}: {v}")
+    for i in range(sim.n_criaturas):
+        if sim.n_criaturas > 1:
+            print(f" criatura {i + 1}:")
+        for k, v in sim.resumen_conducta(i=i).items():
+            print(f"  {k}: {v}")
     if a.mapa:
         print("\n" + mapa(sim))
     if a.guardar:

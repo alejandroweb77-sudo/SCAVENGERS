@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>SCAVENGERS · placas de Instagram</title>
+<style>
+  :root {
+    --negro: #000;
+    --tinta: #ece9f5;
+    --gris: #8e8aa3;
+    --linea: #2f2d3d;
+    --menta: #7fe3b4;
+    --cian: #62d3e6;
+    --violeta: #9a8cff;
+    --naranja: #f2b98a;
+    --rojo: #e0405a;
+    --mono: "DejaVu Sans Mono", Menlo, "SF Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #222; font-family: var(--mono); color: var(--tinta); }
+  .placa { position: relative; overflow: hidden; background: var(--negro); margin: 40px auto; }
+  .p45 { width: 1080px; height: 1350px; }
+  .p916 { width: 1080px; height: 1920px; }
+
+  /* recorte de una captura de 1920x1080: --x --y (origen en la captura), --s (escala) */
+  .shot {
+    position: absolute;
+    background-image: var(--img);
+    background-repeat: no-repeat;
+    background-color: #000;
+    background-size: calc(1920px * var(--s)) auto;
+    background-position: calc(var(--x) * -1px * var(--s)) calc(var(--y) * -1px * var(--s));
+  }
+  .pulgas { --img: url("../capturas/pulgas.png"); }
+  .hidra { --img: url("../capturas/fijo.png"); }
+  .ciano { --img: url("../capturas/cianobacterias.png"); }
+  .micro { --img: url("../capturas/microcystis.png"); }
+  .fundido-abajo::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(to bottom, rgba(0,0,0,0) 50%, #000 88%);
+  }
+  .marco { border: 1px solid var(--linea); }
+
+  .cab {
+    position: absolute; left: 64px; right: 64px; top: 56px;
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 20px; letter-spacing: 4px; color: var(--gris); text-transform: uppercase;
+  }
+  .cab b { color: var(--tinta); }
+  .cab b::before, .eti b.firma::before {
+    content: ""; display: inline-block; width: 58px; height: 58px; margin: -20px 14px -20px -8px;
+    vertical-align: middle; background: url(emblema.png) center / contain no-repeat;
+  }
+  .emblema { position: absolute; background: url(emblema.png) center / contain no-repeat; }
+  .vivo { color: var(--rojo); }
+  .vivo::before { content: "●"; margin-right: 10px; }
+  .pie {
+    position: absolute; left: 64px; right: 64px; bottom: 52px;
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 20px; letter-spacing: 3px; color: var(--gris);
+  }
+  .pie .url { color: var(--menta); }
+
+  .eti { font-size: 20px; letter-spacing: 5px; text-transform: uppercase; color: var(--gris); }
+  h1, h2 { font-weight: 700; letter-spacing: -1px; line-height: 1.1; }
+  h1 { font-size: 74px; }
+  h2 { font-size: 56px; }
+  .esp { font-style: italic; color: var(--naranja); }
+  .txt { font-size: 30px; line-height: 1.45; color: #cfcbe0; }
+  .txt b { color: var(--tinta); }
+  .menta { color: var(--menta); } .naranja { color: var(--naranja); } .rojo { color: var(--rojo); }
+  .bloque { position: absolute; left: 64px; right: 64px; }
+
+  .lista { list-style: none; }
+  .lista li { font-size: 28px; line-height: 1.4; color: #cfcbe0; padding-left: 44px; position: relative; margin-bottom: 18px; }
+  .lista li::before { content: "→"; position: absolute; left: 0; color: var(--menta); }
+  .lista li b { color: var(--tinta); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 14px; }
+  .chip { font-size: 24px; letter-spacing: 2px; padding: 10px 18px; border: 1px solid var(--linea); }
+  .chip i { font-style: normal; color: var(--menta); margin-right: 8px; }
+
+  .num {
+    position: absolute; width: 44px; height: 44px; border-radius: 50%;
+    background: var(--menta); color: #000; font-size: 24px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 0 6px rgba(0,0,0,.7);
+  }
+  .leyenda { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 40px; }
+  .leyenda div { font-size: 24px; line-height: 1.4; color: #cfcbe0; display: grid; grid-template-columns: 52px 1fr; }
+  .leyenda .n { width: 36px; height: 36px; border-radius: 50%; background: var(--menta); color: #000; font-weight: 700; font-size: 20px; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+  .leyenda b { color: var(--tinta); display: block; }
+
+  .vel { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .vel .col { border: 1px solid var(--linea); padding: 34px 32px 36px; }
+  .vel .col.web { border: 2px solid var(--menta); }
+  .vel .grande { font-size: 62px; font-weight: 700; letter-spacing: -1px; margin: 18px 0 8px; line-height: 1.1; }
+  .vel .chico { font-size: 22px; letter-spacing: 3px; color: var(--gris); text-transform: uppercase; }
+  .vel ul { list-style: none; margin-top: 26px; }
+  .vel li { font-size: 24px; line-height: 1.4; color: #cfcbe0; margin-bottom: 12px; padding-left: 26px; position: relative; }
+  .vel li::before { content: "·"; position: absolute; left: 4px; color: var(--gris); }
+
+  .reloj { display: flex; gap: 6px; height: 28px; margin-top: 10px; }
+  .reloj span { flex: 1; background: #15141d; border: 1px solid #2a2836; }
+  .nota-reloj { font-size: 19px; letter-spacing: 2px; color: var(--gris); margin-top: 8px; }
+  .nota-reloj.menta { color: var(--menta); }
+  .reloj { gap: 4px; }
+  .reloj span.on { background: var(--menta); border-color: var(--menta); }
+
+  .cta { display: inline-block; font-size: 44px; font-weight: 700; letter-spacing: 1px; padding: 22px 34px; border: 2px solid var(--menta); color: var(--menta); }
+  .sticker {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    border: 3px dashed var(--naranja); color: var(--naranja); padding: 26px 40px;
+    font-size: 26px; letter-spacing: 3px; text-align: center; line-height: 1.5; background: rgba(0,0,0,.6);
+  }
+  .onda { display: flex; align-items: center; gap: 7px; }
+  .onda span { flex: 1; border-radius: 2px; }
+  .citap { font-size: 30px; color: var(--menta); letter-spacing: 1px; }
+  .desliza { font-size: 22px; letter-spacing: 4px; color: var(--menta); text-transform: uppercase; }
+
+  /* equilibrio: dos columnas de datos */
+  .equi { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .equi .col { border: 1px solid var(--linea); padding: 28px 28px 20px; }
+  .equi .col.mas { border-color: #5a2a33; }
+  .equi .tit { font-size: 21px; letter-spacing: 4px; text-transform: uppercase; margin-bottom: 22px; }
+  .dato { margin-bottom: 22px; }
+  .dato .cifra { font-size: 44px; font-weight: 700; letter-spacing: -1px; line-height: 1.1; }
+  .dato .que { font-size: 22px; line-height: 1.35; color: #cfcbe0; margin-top: 4px; }
+  .panel-agente {
+    border: 1px solid var(--linea); padding: 22px 26px; font-size: 26px; line-height: 1.5; color: #cfcbe0;
+  }
+  .panel-agente .k { color: var(--gris); font-size: 19px; letter-spacing: 4px; text-transform: uppercase; }
+</style>
+</head>
+<body>
+
+<!-- =================== CARRUSEL (7 placas) =================== -->
+
+<!-- 1 · portada -->
+<section class="placa p45" id="carrusel-01">
+  <div class="shot ciano fundido-abajo" style="--x:452; --y:200; --s:1.40; left:0; top:0; width:1080px; height:840px;"></div>
+  <div class="cab"><span><b>SCAVENGERS</b> · ecosistema virtual perpetuo</span><span class="vivo">en vivo</span></div>
+  <div class="emblema" style="right:40px; top:640px; width:300px; height:300px;"></div>
+  <div class="bloque" style="top:800px;">
+    <div class="eti" style="margin-bottom:22px;">un terrario simulado · 24/7</div>
+    <h1>Un mundo de agua<br>que no se apaga nunca.</h1>
+    <p class="txt" style="margin-top:28px;">Lo cuida un agente. <span class="menta">La música la hace el propio ecosistema.</span></p>
+  </div>
+  <div class="pie"><span>01 / 07</span><span class="desliza">deslizá →</span></div>
+</section>
+
+<!-- 2 · qué es -->
+<section class="placa p45" id="carrusel-02">
+  <div class="cab"><span><b>SCAVENGERS</b> · qué es</span><span>02 / 07</span></div>
+  <div class="bloque" style="top:150px;">
+    <h2>Una bandeja de agua simulada, con física y química de verdad.</h2>
+    <div class="chips" style="margin-top:34px;">
+      <span class="chip"><i>●</i>calor</span><span class="chip"><i>●</i>luz</span><span class="chip"><i>●</i>oxígeno</span>
+      <span class="chip"><i>●</i>ciclo del nitrógeno</span><span class="chip"><i>●</i>pH</span>
+    </div>
+    <p class="txt" style="margin-top:30px;">Corre sin parar en un servidor, <b>aunque nadie lo mire.</b> Hay cuatro mundos:</p>
+  </div>
+  <div style="position:absolute; left:64px; top:700px; width:952px; display:grid; grid-template-columns:1fr 1fr; gap:26px 22px;">
+    <div><div class="shot pulgas marco" style="position:relative; --x:470; --y:280; --s:0.68; width:465px; height:200px;"></div>
+      <div style="font-size:23px; margin-top:10px;">pulgas de agua</div><div class="esp" style="font-size:20px;">Daphnia magna</div></div>
+    <div><div class="shot hidra marco" style="position:relative; --x:400; --y:420; --s:0.68; width:465px; height:200px;"></div>
+      <div style="font-size:23px; margin-top:10px;">hidra verde y Chlorella</div><div class="esp" style="font-size:20px;">Hydra viridissima</div></div>
+    <div><div class="shot ciano marco" style="position:relative; --x:470; --y:300; --s:0.68; width:465px; height:200px;"></div>
+      <div style="font-size:23px; margin-top:10px;">cianobacterias</div><div class="esp" style="font-size:20px;">Nodularia spumigena</div></div>
+    <div><div class="shot micro marco" style="position:relative; --x:520; --y:520; --s:0.68; width:465px; height:200px;"></div>
+      <div style="font-size:23px; margin-top:10px;">Microcystis en la bahía</div><div class="esp" style="font-size:20px;">Río de la Plata</div></div>
+  </div>
+</section>
+
+<!-- 3 · qué se ve -->
+<section class="placa p45" id="carrusel-03">
+  <div class="cab"><span><b>SCAVENGERS</b> · qué se ve</span><span>03 / 07</span></div>
+  <div class="bloque" style="top:140px;">
+    <h2>Cada punto es materia.<br>Cada enjambre, una criatura.</h2>
+  </div>
+  <div class="shot pulgas marco" style="--x:0; --y:0; --s:0.5625; left:0; top:330px; width:1080px; height:608px;"></div>
+  <div class="num" style="left:300px; top:600px;">1</div>
+  <div class="num" style="left:40px;  top:420px;">2</div>
+  <div class="num" style="left:690px; top:352px;">3</div>
+  <div class="num" style="left:690px; top:500px;">4</div>
+  <div class="bloque leyenda" style="top:985px;">
+    <div><span class="n">1</span><span><b>El ecosistema</b>cómo se mueve dice qué hace: compacto avanza, desarmado escapa</span></div>
+    <div><span class="n">2</span><span><b>La lupa</b>la química de una celda, capa por capa</span></div>
+    <div><span class="n">3</span><span><b>Signos vitales</b>verde bien, ámbar riesgo, rojo colapso</span></div>
+    <div><span class="n">4</span><span><b>El agente</b>qué vio, qué hizo, o si esperó sin tocar nada</span></div>
+  </div>
+</section>
+
+<!-- 4 · el agente -->
+<section class="placa p45" id="carrusel-04">
+  <div class="cab"><span><b>SCAVENGERS</b> · el agente</span><span>04 / 07</span></div>
+  <div class="bloque" style="top:140px;">
+    <h2>Lo cuida un agente que no ve lo que sienten las criaturas.</h2>
+    <p class="txt" style="margin-top:28px;">Solo ve <b>cómo se mueven</b>. Con eso decide si pone comida, ajusta sal o temperatura, maneja la luz, cambia agua… o deja que el mundo siga solo.</p>
+  </div>
+  <div class="shot ciano marco" style="--x:1240; --y:302; --s:2.9; left:127px; top:580px; width:826px; height:470px;"></div>
+  <div class="bloque" style="top:1090px;">
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:24px;">
+      <div class="panel-agente"><div class="k">entra</div><b style="color:var(--tinta)">unas 3 veces</b> por día del ecosistema</div>
+      <div class="panel-agente"><div class="k">reglas</div><b style="color:var(--tinta)">hasta 6</b> activas a la vez</div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 · el equilibrio (nuevo) -->
+<section class="placa p45" id="carrusel-05">
+  <div class="cab"><span><b>SCAVENGERS</b> · el equilibrio</span><span>05 / 07</span></div>
+  <div class="bloque" style="top:140px;">
+    <h2>Si no entra,<br>el mundo se muere.<br><span class="rojo">Si entra de más, también.</span></h2>
+  </div>
+  <div class="bloque equi" style="top:420px;">
+    <div class="col">
+      <div class="tit naranja">sin cuidado</div>
+      <div class="dato"><div class="cifra">9 de 10</div><div class="que">mundos de pulgas de agua se extinguen</div></div>
+      <div class="dato"><div class="cifra">0 de 40</div><div class="que">hidras vivas: mueren de hambre</div></div>
+      <div class="dato"><div class="cifra">18 %</div><div class="que">del tiempo con agua segura en la bahía (66 % con un cuidado mesurado)</div></div>
+    </div>
+    <div class="col mas">
+      <div class="tit rojo">tocando de más</div>
+      <div class="dato"><div class="cifra">15 %</div><div class="que">del tiempo con agua segura para las pulgas; la colonia se desploma una y otra vez</div></div>
+      <div class="dato"><div class="cifra">8 de 10</div><div class="que">mundos de cianobacterias desaparecen: la comida de más se pudre</div></div>
+      <div class="dato"><div class="cifra">118</div><div class="que">muertes antes de tiempo en la bahía</div></div>
+    </div>
+  </div>
+  <div class="bloque" style="top:1060px;">
+    <p class="citap">→ esperó, sin tocar nada</p>
+    <p style="font-size:20px; color:var(--gris); line-height:1.45; margin-top:14px;">Muchas veces es la mejor jugada. Las cianobacterias aguantan solas (el oxígeno lo ponen ellas).<br>Evaluación: 60 días de juego, 10 semillas por mundo.</p>
+  </div>
+</section>
+
+<!-- 6 · qué se escucha -->
+<section class="placa p45" id="carrusel-06">
+  <div class="cab"><span><b>SCAVENGERS</b> · qué se escucha</span><span>06 / 07</span></div>
+  <div class="bloque" style="top:150px;">
+    <h2>La música no está grabada.<br><span class="menta">La genera el ecosistema.</span></h2>
+  </div>
+  <div class="bloque onda" id="onda1" style="top:400px; height:220px;"></div>
+  <div class="bloque" style="top:690px;">
+    <ul class="lista">
+      <li><b>Arranca en ambient</b> y sube de ritmo cuando pasan cosas: nacimientos, muertes, lo que hace el agente.</li>
+      <li><b>Cada criatura tiene su nota.</b> Cada cambio de la química sube o baja la melodía.</li>
+      <li><b>Cada mundo, su estilo:</b> house en las pulgas, broken beat en la hidra, minimal en las cianobacterias, breakbeat oscuro en Microcystis.</li>
+      <li>De noche baja. Como el mundo nunca se repite, la música tampoco.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 7 · dos maneras de mirarlo + CTA -->
+<section class="placa p45" id="carrusel-07">
+  <div class="cab"><span><b>SCAVENGERS</b> · dónde mirarlo</span><span>07 / 07</span></div>
+  <div class="bloque" style="top:140px;">
+    <h2>El mismo mundo,<br>dos maneras<br>de mirarlo.</h2>
+  </div>
+  <div class="emblema" style="right:30px; top:70px; width:260px; height:260px;"></div>
+  <div class="bloque vel" style="top:380px;">
+    <div class="col">
+      <div class="chico">vivo en YouTube</div>
+      <div class="grande">de<br>fondo</div>
+      
+      <ul>
+        <li>los 4 mundos se turnan cada 20 min</li>
+        <li>en diferido, para que se vea fluido</li>
+        <li>1 día del ecosistema = 8&nbsp;horas</li>
+      </ul>
+    </div>
+    <div class="col web">
+      <div class="chico menta">la web</div>
+      <div class="grande menta">vos<br>elegís</div>
+      
+      <ul>
+        <li>elegís el mundo y lo ves al instante</li>
+        <li>girás la cámara y usás la lupa</li>
+        <li>al mismo ritmo: 1&nbsp;día = 8&nbsp;horas</li>
+      </ul>
+    </div>
+  </div>
+  <div class="bloque" style="top:1075px;">
+    <div class="cta">77.216.226.54</div>
+    <p class="txt" style="margin-top:22px; font-size:25px; color:var(--gris);">el vivo: link en la bio · tocá la pantalla para que suene</p>
+  </div>
+</section>
+
+<!-- =================== POSTEOS SUELTOS =================== -->
+
+<section class="placa p45" id="posteo-pulgas">
+  <div class="shot pulgas fundido-abajo" style="--x:452; --y:200; --s:1.42; left:0; top:0; width:1080px; height:900px;"></div>
+  <div class="cab"><span><b>SCAVENGERS</b> · mundo 1 de 4</span><span class="vivo">en vivo</span></div>
+  <div class="bloque" style="top:850px;">
+    <h1 style="font-size:68px;">Pulgas de agua</h1>
+    <div class="esp" style="font-size:32px; margin-top:8px;">Daphnia magna</div>
+    <p class="txt" style="margin-top:24px;">Se clonan, ponen huevos de resistencia, heredan genes y envejecen. Sin cuidado, se extinguen en 9 de cada 10 mundos; con cuidado de más, también caen.</p>
+  </div>
+  <div class="pie"><span class="url">77.216.226.54</span><span>en la web, elegís el mundo</span></div>
+</section>
+
+<section class="placa p45" id="posteo-canal-y-web">
+  <div class="cab"><span><b>SCAVENGERS</b></span><span>canal y web</span></div>
+  <div class="bloque" style="top:140px;"><h1 style="font-size:62px;">El mismo mundo,<br>dos maneras de mirarlo.</h1></div>
+  <div class="shot ciano" style="--x:452; --y:330; --s:1.40; left:0; top:400px; width:1080px; height:370px; filter:grayscale(.75) brightness(.55);"></div>
+  <div style="position:absolute; left:64px; top:430px; background:rgba(0,0,0,.78); padding:20px 26px;">
+    <div class="eti">vivo en YouTube</div>
+    <div style="font-size:54px; font-weight:700; margin-top:8px;">de fondo</div>
+    <div style="font-size:24px; color:var(--gris); margin-top:6px;">los 4 mundos rotan cada 20 min · 1 día = 8 h</div>
+  </div>
+  <div class="shot ciano" style="--x:452; --y:330; --s:1.40; left:0; top:800px; width:1080px; height:370px;"></div>
+  <div style="position:absolute; left:64px; top:830px; background:rgba(0,0,0,.78); padding:20px 26px; border-left:4px solid var(--menta);">
+    <div class="eti menta">la web</div>
+    <div style="font-size:54px; font-weight:700; margin-top:8px;" class="menta">vos elegís</div>
+    <div style="font-size:24px; color:#cfcbe0; margin-top:6px;">el mundo, al instante · cámara y lupa</div>
+  </div>
+  <div class="pie" style="bottom:60px;"><span class="url" style="font-size:30px; font-weight:700;">77.216.226.54</span><span>vivo: link en la bio</span></div>
+</section>
+
+<!-- =================== HISTORIAS (6) · zona libre 250 px arriba y abajo =================== -->
+
+<section class="placa p916" id="historia-01">
+  <div class="shot ciano" style="--x:462; --y:170; --s:2.0; left:0; top:0; width:1080px; height:1920px;"></div>
+  <div style="position:absolute; inset:0; background:linear-gradient(to bottom, rgba(0,0,0,.85) 0%, rgba(0,0,0,.1) 30%, rgba(0,0,0,.1) 52%, rgba(0,0,0,.94) 76%);"></div>
+  <div class="bloque" style="top:290px;"><div class="eti"><b class="firma" style="color:var(--tinta)">SCAVENGERS</b> · 1/6</div></div>
+  <div class="bloque" style="top:1290px;">
+    <div class="emblema" style="position:relative; width:260px; height:260px; margin:0 0 30px -30px;"></div>
+    <h1 style="font-size:84px;">Hay un terrario<br>que no se apaga<br>nunca.</h1>
+  </div>
+</section>
+
+<section class="placa p916" id="historia-02">
+  <div class="bloque" style="top:290px;"><div class="eti"><b class="firma" style="color:var(--tinta)">SCAVENGERS</b> · 2/6</div></div>
+  <div class="bloque" style="top:380px;">
+    <h1 style="font-size:70px;">Agua simulada<br>con química real.<br><span class="menta">Cuatro mundos.</span></h1>
+  </div>
+  <div style="position:absolute; left:64px; right:64px; top:760px; display:grid; grid-template-columns:1fr 1fr; gap:24px;">
+    <div><div class="shot pulgas marco" style="position:relative; --x:470; --y:260; --s:0.66; width:464px; height:330px;"></div><div style="font-size:26px; margin-top:12px;">pulgas de agua</div></div>
+    <div><div class="shot hidra marco" style="position:relative; --x:450; --y:300; --s:0.66; width:464px; height:330px;"></div><div style="font-size:26px; margin-top:12px;">hidra verde</div></div>
+    <div><div class="shot ciano marco" style="position:relative; --x:470; --y:240; --s:0.66; width:464px; height:330px;"></div><div style="font-size:26px; margin-top:12px;">cianobacterias</div></div>
+    <div><div class="shot micro marco" style="position:relative; --x:470; --y:420; --s:0.66; width:464px; height:330px;"></div><div style="font-size:26px; margin-top:12px;">Microcystis · Río de la Plata</div></div>
+  </div>
+</section>
+
+<section class="placa p916" id="historia-03">
+  <div class="bloque" style="top:290px;"><div class="eti"><b class="firma" style="color:var(--tinta)">SCAVENGERS</b> · 3/6</div></div>
+  <div class="bloque" style="top:380px;">
+    <h1 style="font-size:72px;">Lo cuida<br>un agente.</h1>
+    <p class="txt" style="margin-top:34px; font-size:38px;">No ve lo que sienten las criaturas.<br><b>Solo cómo se mueven.</b></p>
+  </div>
+  <div class="shot ciano marco" style="--x:1240; --y:302; --s:3.2; left:64px; top:860px; width:952px; height:520px;"></div>
+  <div class="bloque" style="top:1430px;">
+    <p class="citap" style="font-size:36px;">Entra unas 3 veces por día.<br>¿Interviene o deja que el mundo siga solo?</p>
+  </div>
+</section>
+
+<section class="placa p916" id="historia-04">
+  <div class="bloque" style="top:290px;"><div class="eti"><b class="firma" style="color:var(--tinta)">SCAVENGERS</b> · 4/6</div></div>
+  <div class="bloque" style="top:380px;">
+    <h1 style="font-size:66px;">Si no entra,<br>el mundo se muere.<br><span class="rojo">Si entra de más,<br>también.</span></h1>
+  </div>
+  <div class="bloque" style="top:880px; border:1px solid var(--linea); padding:30px 34px;">
+    <div class="eti naranja">sin cuidado</div>
+    <div style="font-size:64px; font-weight:700; margin-top:10px;">9 de 10</div>
+    <div style="font-size:30px; color:#cfcbe0; margin-top:4px;">mundos de pulgas de agua se extinguen</div>
+  </div>
+  <div class="bloque" style="top:1150px; border:1px solid #5a2a33; padding:30px 34px;">
+    <div class="eti rojo">tocando de más</div>
+    <div style="font-size:64px; font-weight:700; margin-top:10px;">8 de 10</div>
+    <div style="font-size:30px; color:#cfcbe0; margin-top:4px;">mundos de cianobacterias desaparecen</div>
+  </div>
+  <div class="bloque" style="top:1440px;">
+    <p class="citap" style="font-size:38px;">→ esperó, sin tocar nada</p>
+    <p style="font-size:26px; color:var(--gris); margin-top:10px;">cuidar bien también es saber no tocar</p>
+  </div>
+</section>
+
+<section class="placa p916" id="historia-05">
+  <div class="bloque" style="top:290px;"><div class="eti"><b class="firma" style="color:var(--tinta)">SCAVENGERS</b> · 5/6</div></div>
+  <div class="bloque" style="top:380px;">
+    <h1 style="font-size:72px;">La música<br>no está grabada.</h1>
+    <p class="txt" style="margin-top:34px; font-size:38px;"><span class="menta">La hace el ecosistema</span>, mientras pasa.</p>
+  </div>
+  <div class="bloque onda" id="onda2" style="top:880px; height:340px;"></div>
+  <div class="bloque" style="top:1320px;">
+    <p class="txt" style="font-size:34px;">Cada criatura, una nota.<br>Cuando pasan cosas, sube el ritmo.<br>De noche, baja.</p>
+  </div>
+</section>
+
+<section class="placa p916" id="historia-06">
+  <div class="bloque" style="top:290px;"><div class="eti"><b class="firma" style="color:var(--tinta)">SCAVENGERS</b> · 6/6</div></div>
+  <div class="bloque" style="top:380px;"><h1 style="font-size:66px;">El mismo mundo,<br>dos maneras<br>de mirarlo.</h1></div>
+  <div class="emblema" style="right:30px; top:330px; width:280px; height:280px;"></div>
+  <div class="bloque" style="top:700px; border:1px solid var(--linea); padding:34px;">
+    <div class="eti">vivo en YouTube</div>
+    <div style="font-size:60px; font-weight:700; margin-top:10px;">de fondo</div>
+    
+    <div style="font-size:28px; color:var(--gris); margin-top:14px;">rotan los 4 mundos cada 20 min · 1 día = 8 h</div>
+  </div>
+  <div class="bloque" style="top:1000px; border:2px solid var(--menta); padding:34px;">
+    <div class="eti menta">la web</div>
+    <div style="font-size:60px; font-weight:700; margin-top:10px;" class="menta">vos elegís</div>
+    
+    <div style="font-size:28px; color:#cfcbe0; margin-top:14px;">el mundo, al instante · cámara · lupa</div>
+  </div>
+  <div class="sticker" style="top:1340px; width:780px;">STICKER DE LINK ACÁ<br><span style="color:var(--tinta)">77.216.226.54</span></div>
+  <div class="bloque" style="top:1550px; text-align:center;">
+    <p style="font-size:28px; color:var(--gris);">el vivo: link en la bio</p>
+  </div>
+</section>
+
+<script>
+  // Barras decorativas tipo espectro (determinísticas).
+  function onda(id) {
+    const el = document.getElementById(id);
+    const alto = el.clientHeight;
+    const colores = ["#7fe3b4", "#62d3e6", "#9a8cff", "#f2b98a"];
+    const n = 48;
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      const h = 0.14 + 0.86 * Math.abs(Math.sin(t * 9.1) * Math.cos(t * 3.7 + 0.6)) * (0.5 + 0.5 * Math.sin(t * Math.PI));
+      const s = document.createElement("span");
+      s.style.height = Math.round(h * alto) + "px";
+      s.style.background = colores[Math.floor(t * colores.length)];
+      s.style.opacity = (0.5 + 0.5 * h).toFixed(2);
+      el.appendChild(s);
+    }
+  }
+  onda("onda1");
+  onda("onda2");
+</script>
+</body>
+</html>

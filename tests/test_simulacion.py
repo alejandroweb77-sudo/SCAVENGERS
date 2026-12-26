@@ -43,10 +43,11 @@ def test_vive_varios_dias_sin_intervenir(semilla):
 
 @pytest.mark.parametrize("semilla", SEMILLAS)
 def test_ola_de_calor_la_mata_si_nadie_actua(semilla):
-    sim = Simulacion(semilla, Config(perturbaciones=False), extra=ola_dia_1())
+    # Sin reproducción: la colonia fija de antes (con reproducción, ver test_reproduccion).
+    sim = Simulacion(semilla, Config(perturbaciones=False, reproduccion=False), extra=ola_dia_1())
     sim.correr_dias(5)
-    assert not sim.criatura.viva
-    assert len(sim.muertes) == 1
+    assert not sim.hay_vida()
+    assert len(sim.muertes) == sim.n_criaturas      # muere toda la colonia
     assert sim.acciones == []
 
 
@@ -128,7 +129,7 @@ def test_luz_siempre_encendida_rompe_el_ciclo():
 def test_limites_de_las_intervenciones():
     sim = Simulacion(0, Config(perturbaciones=False))
     assert sim.poner_comida(3, 3, 5.0)["tamano"] == pytest.approx(0.3)
-    assert sim.ajustar_sal(0, 0, -1.0)["tamano"] == pytest.approx(0.1)
+    assert sim.ajustar_sal(0, 0, -5.0)["tamano"] == pytest.approx(0.1)   # tope ±2 g/kg
     sim.ajustar_temperatura(-10)
     assert sim.mundo.temp_ajuste == pytest.approx(-2.0)
     with pytest.raises(ValueError):
@@ -164,17 +165,19 @@ def test_el_resumen_de_conducta_no_filtra_el_estado_oculto():
     resumen = sim.resumen_conducta()
     assert set(resumen) == {
         "ventana_horas", "porcentaje_por_modo", "giros_por_hora", "giros_contra_su_promedio",
-        "distancia_celdas", "sobre_comida", "ultimo_toque",
+        "distancia_celdas", "sobre_comida", "amontonada_pct", "ultimo_toque",
     }
     assert sum(resumen["porcentaje_por_modo"].values()) == pytest.approx(100, abs=0.5)
 
 
 def test_mundo_perpetuo_hace_reaparecer_a_la_criatura():
-    sim = Simulacion(0, Config(perturbaciones=False), extra=ola_dia_1(), reaparecer=True)
+    sim = Simulacion(0, Config(perturbaciones=False, reproduccion=False), extra=ola_dia_1(), reaparecer=True)
     sim.correr_dias(5)
-    assert len(sim.muertes) == 1
-    assert sim.generaciones == 2
-    assert sim.criatura.viva
+    n = sim.n_criaturas
+    assert len(sim.muertes) == n
+    assert sim.generaciones == 2 * n
+    assert all(c.viva for c in sim.criaturas)
+    assert sorted(m["criatura"] for m in sim.muertes) == list(range(n))
 
 
 def test_media_3x3_conserva_un_campo_uniforme():

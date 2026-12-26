@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>SCAVENGERS · visor</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none;
+               -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; touch-action: none; }
+  body.transmision, body.sin-cursor { cursor: none; }
+  body.transmision.con-raton { cursor: auto; }
+  #archivo { display: none; }
+  /* El menú de mundos: arriba al centro, sobre el encabezado. */
+  #mundo { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2;
+           font: 14px "DejaVu Sans Mono", "SF Mono", Menlo, Consolas, monospace; letter-spacing: 1px;
+           color: #ece9f5; background: #14131d; border: 1px solid #4c4960; border-radius: 6px;
+           padding: 6px 28px 6px 12px; -webkit-appearance: none; appearance: none; cursor: pointer;
+           background-image: linear-gradient(45deg, transparent 50%, #8e8aa3 50%), linear-gradient(135deg, #8e8aa3 50%, transparent 50%);
+           background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+  #mundo:focus { outline: 1px solid #8c7cff; }
+  #mundo[hidden] { display: none; }
+  /* Con &menu (uso a mano) el cursor no se esconde nunca. */
+  body.manual, body.manual.transmision, body.manual.sin-cursor { cursor: auto; }
+</style>
+</head>
+<body>
+<select id="mundo" hidden aria-label="mundo"></select>
+<canvas id="lienzo" width="1920" height="1080"></canvas>
+<input id="archivo" type="file" accept=".jsonl,.json,.txt">
+<script src="datos.js"></script>
+<script src="particulas.js"></script>
+<script src="escena.js"></script>
+<script src="dibujo.js"></script>
+<script src="sonido.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

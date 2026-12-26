@@ -18,8 +18,10 @@ def partida(agente, dias=0.5, **kw):
 
 
 def test_el_simulado_juega_como_el_termostato():
-    r_sim = jugar(0, crear("simulado"), dias=3)
-    r_ter = jugar(0, Termostato(), dias=3)
+    # Con una sola criatura y sin crías: en una colonia el termostato además siembra junto a la que tiene hambre.
+    una = Config(num_criaturas=1, reproduccion=False)
+    r_sim = jugar(0, crear("simulado"), dias=3, config=una)
+    r_ter = jugar(0, Termostato(), dias=3, config=una)
     assert r_sim["puntaje"] == pytest.approx(r_ter["puntaje"])
     assert r_sim["tokens"] > 0 and r_sim["dolares"] > 0
     assert r_ter["tokens"] == 0
@@ -193,3 +195,89 @@ def test_sobreactuar_alimenta_con_una_regla_aunque_tenga_pocos_despertares():
     r = jugar(0, crear("sobreactuar"), dias=2, config=CALMA)
     assert r["despertares"] <= 6
     assert r["acciones_de_reglas"] >= 40   # cada hora, sin despertar
+
+
+def test_el_simulador_alimenta_a_las_hidras():
+    # Las hidras solo comen lo que pone el cuidador: sin presas se mueren de hambre y reaparecen.
+    from scavengers.config import config_de_mundo
+    p = Partida(1, AgenteLLM(cliente=ClienteSimulado()), dias=10, config=config_de_mundo("fijo"),
+                perpetuo=True, presupuesto_tokens=10**12)
+    p.jugar()
+    assert all(c.viva and c.energia > 0.4 for c in p.sim.criaturas)
+
+
+# ---------------------------------------------------------------- agente único
+def test_cupo_reserva_un_despertar_para_cada_mundo():
+    from scavengers.compartido import Cupo
+    c = Cupo(["a", "b", "c"], por_dia=5, tope_usd_dia=1.0, ventana=100)
+    dados = []
+    for _ in range(10):                      # el mundo "a" pide todo lo que puede
+        r = c.pedir("a", 0, 0.0)
+        if r == "si":
+            dados.append("a")
+            c.liberar()
+    assert dados == ["a"] * 3                 # 5 menos uno guardado para b y otro para c
+    assert c.pedir("b", 0, 0.0) == "si"
+    assert c.pedir("c", 0, 0.0) == "ocupado"  # uno por vez
+    c.liberar()
+    assert c.pedir("c", 0, 0.0) == "si"
+    c.liberar()
+    assert c.pedir("b", 0, 0.0) == "no"       # cupo lleno
+    assert c.pedir("b", 100, 0.0) == "si"     # pasó un día de juego
+
+
+def test_cupo_corta_por_dolares():
+    from scavengers.compartido import Cupo
+    c = Cupo(["a", "b"], por_dia=12, tope_usd_dia=0.05, ventana=100)
+    assert c.pedir("a", 0, 0.00) == "si"; c.liberar()
+    assert c.pedir("b", 1, 0.06) == "no"      # ya gastó más que el tope en este día
+
+
+def test_agente_unico_cuida_dos_mundos_con_cuaderno(tmp_path):
+    from scavengers.compartido import Cuaderno, Cupo
+    from scavengers.jugadores import crear
+    from scavengers.perpetuo import MundoPerpetuo
+    cupo = Cupo(["pulgas", "fijo"], por_dia=12)
+    agente = crear("simulado", tope_usd=float("inf"), cuaderno=Cuaderno(tmp_path))
+    mundos = [MundoPerpetuo(semilla=1, carpeta=tmp_path / m, mundo=m, reflexion_cada=0,
+                            despertares_por_dia=12, agente=agente, cupo=cupo) for m in ("pulgas", "fijo")]
+    for _ in range(2 * 1440):                 # dos días de juego, los dos mundos a la par
+        for m in mundos:
+            m.paso()
+            if m._pensando is not None:
+                m._pensando.join()
+    assert all(m.p.despertares >= 1 for m in mundos)
+    assert sum(m.p.despertares for m in mundos) <= 2 * 12 + 2
+    assert set(agente._recuerdos) == {"pulgas", "hidra"}
+    pedido = agente._cliente.pedidos[-1]
+    assert any(h["name"] == "anotar_general" for h in pedido["tools"])
+    assert "Un solo cuidador para cuatro mundos" in pedido["system"][0]["text"]
+    assert "Cupo compartido" in pedido["messages"][0]["content"]
+    assert agente._ejecutar("anotar_general", {"texto": "la comida madura en 2 h"}, None)[1] is False
+    assert (tmp_path / "cuaderno-general.txt").read_text(encoding="utf-8") == "la comida madura en 2 h"
+    obs = mundos[0].p.observar(["prueba"])
+    assert obs.despertares_restantes_hoy == cupo.restantes("pulgas", mundos[0].tick_comun)
+
+
+def test_si_falla_la_clave_entra_el_simulado(tmp_path):
+    anthropic = pytest.importorskip("anthropic")
+    try:
+        import httpx2
+    except ImportError:          # el SDK de antes de la 1.0
+        import httpx as httpx2
+    from scavengers.config import config_de_mundo
+
+    class ClaveVencida:
+        def __init__(self):
+            self.messages = self
+        def create(self, **kw):
+            pedido = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+            raise anthropic.AuthenticationError("clave vencida", response=httpx2.Response(401, request=pedido),
+                                                body=None)
+
+    agente = AgenteLLM(cliente=ClaveVencida(), respaldo_simulado=True)
+    p = Partida(semilla=3, jugador=agente, dias=1, config=config_de_mundo("fijo"))
+    p.jugar()
+    assert agente.en_respaldo and p.despertares >= 1
+    assert agente.gasto_usd == 0.0
+    assert any(a["accion"] == "poner_comida" for a in p.sim.acciones)   # las hidras comen igual

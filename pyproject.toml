@@ -17,5 +17,8 @@ agente = ["anthropic>=2.0"]
 [tool.setuptools]
 packages = ["scavengers"]
 
+[tool.setuptools.package-data]
+scavengers = ["visor/*.html", "visor/*.js"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

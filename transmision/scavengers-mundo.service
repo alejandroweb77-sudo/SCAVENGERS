@@ -1,0 +1,23 @@
+# El mundo perpetuo, siempre encendido: los tres mundos a la vez, con el visor en
+# http://127.0.0.1:8765 (solo esta máquina). transmision/instalar.sh lo copia a
+# /etc/systemd/system/. Usuario "scavengers", repo en /home/scavengers/SCAVENGERS.
+#
+# Juega el cuidador simulado, que no usa la API ni cuesta nada. Para que juegue
+# Claude Haiku: cambiar --jugador simulado por --jugador haiku y poner
+# ANTHROPIC_API_KEY en /etc/scavengers/youtube.env (eso sí cuesta; el tope diario
+# se fija con --tope-usd-dia).
+[Unit]
+Description=SCAVENGERS: mundo perpetuo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=scavengers
+WorkingDirectory=/home/scavengers/SCAVENGERS
+EnvironmentFile=-/etc/scavengers/youtube.env
+ExecStart=/home/scavengers/SCAVENGERS/.venv/bin/python -m scavengers.perpetuo --mundo todos --retomar --carpeta /home/scavengers/mundo --jugador simulado
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
