@@ -354,6 +354,8 @@ class AgenteLLM(Jugador):
 
     def despertar(self, obs: Observacion, ctl: Controles) -> None:
         self._mundo = "hidra" if getattr(obs, "hidra", False) else getattr(obs, "mundo", "pulgas")
+        if isinstance(self._cliente, ClienteSimulado):
+            self._cliente.obs = obs        # el simulador decide con la observación, sin leer el texto
         if self.tope_alcanzado:
             ctl.esperar()
             return
@@ -501,7 +503,11 @@ class ClienteSimulado:
     """Imita ``client.messages.create`` sin red ni clave, para tests y pruebas.
 
     Por defecto juega como un termostato: en el primer despertar deja tres
-    reglas y anota; después espera. Con ``guion`` devuelve esas respuestas en
+    reglas y anota. Después cuida lo básico, como ``jugadores.Termostato``: a las
+    hidras les da presas junto a cada una cada dos días (solo comen lo que pone el
+    cuidador), en los otros mundos siembra si la comida está baja y fuera de zona,
+    y corrige la sal fuera de zona; si no hace falta nada, espera. Para eso lee la
+    observación del despertar (``obs``, la pone ``AgenteLLM``). Con ``guion`` devuelve esas respuestas en
     orden (cada una con ``stop_reason``, ``content`` y opcionalmente ``usage``).
     El uso de tokens que reporta es inventado, con valores típicos.
     """
@@ -514,6 +520,8 @@ class ClienteSimulado:
         self.pedidos: list[dict] = []
         self.messages = self   # para poder llamar cliente.messages.create(...)
         self._n = 0
+        self.obs = None                    # la observación del despertar en curso
+        self._ultima_comida = -10 ** 9     # tick de la última comida a las hidras
 
     def create(self, **kwargs):
         self.pedidos.append({**kwargs, "messages": list(kwargs["messages"])})  # copia: la lista sigue creciendo
@@ -535,7 +543,41 @@ class ClienteSimulado:
                                      "accion": "limpiar", "args": {"sector": "peor"}, "espera_horas": 3}),
                 _uso("anotar", {"texto": "reglas: enfriar >24, calentar <16, limpiar >4,5"}),
             ])
+        if isinstance(ultimo, str):        # primera ronda del despertar: ¿hace falta algo?
+            usos = self._cuidar(self.obs)
+            if usos:
+                return _respuesta("tool_use", usos)
         return _respuesta("tool_use", [_uso("esperar", {})])
+
+    def _cuidar(self, obs) -> list:
+        """Lo mínimo para que el mundo no se muera de hambre (ver ``jugadores.Termostato``)."""
+        if obs is None:
+            return []
+        usos = []
+        vivas = [c for c in (getattr(obs, "colonia", None) or []) if c.get("viva")]
+        celdas = [tuple(c["celda"]) for c in vivas] or [tuple(obs.celda_criatura)]
+        amb = obs.ambiente
+        if getattr(obs, "hidra", False):
+            # Nauplios junto a cada hidra cada dos días (en cultivo, 2 o 3 veces por semana).
+            if obs.tick - self._ultima_comida >= 2 * 1440:
+                self._ultima_comida = obs.tick
+                usos += [_uso("poner_comida", {"x": x, "y": y, "cantidad": 0.3}) for x, y in celdas]
+        elif amb["comida"]["zona"] != "seguro" and amb["comida"]["aprox"] < 0.2:
+            usos += [_uso("poner_comida", {"x": x, "y": y, "cantidad": 0.3}) for x, y in celdas]
+        if amb["sal"]["zona"] != "seguro":
+            sx, sy = obs.sector_criatura
+            if getattr(obs, "hidra", False):
+                delta = -min(2.0, max(0.3, amb["sal"]["aprox"] - 0.5))   # agua dulce: solo baja
+            else:
+                delta = -2.0 if amb["sal"]["aprox"] > 9.0 else 2.0
+            usos.append(_uso("ajustar_sal", {"sx": sx, "sy": sy, "delta": delta}))
+        if usos:
+            hechos = {"poner_comida": "presas junto a cada hidra" if getattr(obs, "hidra", False)
+                      else "comida junto a cada criatura", "ajustar_sal": "corregí la sal"}
+            nota = "; ".join(dict.fromkeys(hechos[u.name] for u in usos))
+            usos.append(_uso("anotar", {"texto": f"día {obs.tick // 1440}: {nota}"}))
+            usos.append(_uso("esperar", {}))
+        return usos
 
 
 def _uso(nombre: str, entrada: dict) -> SimpleNamespace:

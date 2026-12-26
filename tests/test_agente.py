@@ -195,3 +195,12 @@ def test_sobreactuar_alimenta_con_una_regla_aunque_tenga_pocos_despertares():
     r = jugar(0, crear("sobreactuar"), dias=2, config=CALMA)
     assert r["despertares"] <= 6
     assert r["acciones_de_reglas"] >= 40   # cada hora, sin despertar
+
+
+def test_el_simulador_alimenta_a_las_hidras():
+    # Las hidras solo comen lo que pone el cuidador: sin presas se mueren de hambre y reaparecen.
+    from scavengers.config import config_de_mundo
+    p = Partida(1, AgenteLLM(cliente=ClienteSimulado()), dias=10, config=config_de_mundo("fijo"),
+                perpetuo=True, presupuesto_tokens=10**12)
+    p.jugar()
+    assert all(c.viva and c.energia > 0.4 for c in p.sim.criaturas)
