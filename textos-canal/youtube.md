@@ -29,7 +29,7 @@ comparar el CTR en YouTube Studio.
 > Las dos primeras líneas son las que se ven sin tocar "más". Van solas, arriba de todo.
 
 ```
-Un ecosistema simulado que no se apaga nunca, y un agente que lo cuida: sin él el mundo se muere, pero si toca de más también.
+Un ecosistema simulado que no se apaga nunca, y un agente que lo cuida: sin él el mundo se muere, pero si toca de más también. Y cada reacción suena en armonía.
 Acá el tiempo va lento: un día dura 8 horas. En la web elegís qué mundo mirar, al instante: http://77.216.226.54/
 
 POR QUÉ EXISTE
@@ -82,7 +82,6 @@ Arriba a la derecha, el DÍA y la hora del ecosistema. En este canal un día dur
 http://77.216.226.54/
 Los mismos mundos que ves acá, sin diferido. Elegís el mundo, girás la cámara y usás la lupa. Hacé un clic para que suene.
 El cuaderno del agente: http://77.216.226.54/cuaderno
-El canal es para dejarlo de fondo. La web es para explorar.
 
 #ecosistema #terrario #simulacion #envivo #musicagenerativa
 ```
