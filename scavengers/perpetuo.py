@@ -386,12 +386,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.jugador == "haiku" and args.agente_unico:
         print(f"Ojo: 'haiku' llama a la API de Anthropic. Un solo agente para {len(mundos)} mundos: hasta "
               f"{args.cupo_por_dia} despertares y US$ {args.tope_usd_dia:.2f} por día de juego entre todos "
-              f"({1440 / args.velocidad / 60:.1f} h reales).", flush=True)
+              f"({1440 / args.velocidad / 3600:.1f} h reales).", flush=True)
     elif args.jugador == "haiku":
         n = len(mundos)
         print(f"Ojo: 'haiku' llama a la API de Anthropic. Tope: US$ {args.tope_usd_dia:.2f} por día de juego "
               f"y por mundo ({n} mundo{'s' if n > 1 else ''}: hasta US$ {n * args.tope_usd_dia:.2f} por día de juego, "
-              f"que a esta velocidad son {1440 / args.velocidad / 60:.1f} h reales).", flush=True)
+              f"que a esta velocidad son {1440 / args.velocidad / 3600:.1f} h reales).", flush=True)
     servidor = None
     if not args.sin_visor:
         canal = None
