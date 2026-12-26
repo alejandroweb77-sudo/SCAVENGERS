@@ -50,7 +50,7 @@ Tocando de más:
 · las hidras mueren todas;
 · las cianobacterias desaparecen en 8 de cada 10 mundos (la comida de más se pudre);
 · en la bahía hay 118 muertes antes de tiempo.
-Por eso el agente entra poco: se despierta como mucho 3 veces por día de juego (en este canal, una visita cada 2 h 40 min como mínimo) y puede tener hasta 6 reglas activas. Cada vez que entra tiene que elegir lo justo, sin cargar el mundo de cambios. Muchas veces lo mejor que hace es lo que dice su panel: "esperó, sin tocar nada". Cuidar bien también es saber no tocar.
+Por eso el agente entra poco: es uno solo para los cuatro mundos y reparte 12 visitas por día de juego entre todos (unas 3 por mundo, al menos 1 cada uno). Puede tener hasta 6 reglas activas en cada mundo. Cada vez que entra tiene que elegir lo justo, sin cargar el mundo de cambios. Muchas veces lo mejor que hace es lo que dice su panel: "esperó, sin tocar nada". Cuidar bien también es saber no tocar.
 
 LOS MUNDOS
 Cambian cada 20 minutos; todos siguen corriendo aunque no estén en pantalla.
@@ -106,7 +106,7 @@ Probamos cada mundo 60 días de juego, en 10 mundos distintos, sin nadie que lo 
 · en la bahía, el agua está en zona segura solo el 18 % del tiempo (66 % con un cuidado mesurado).
 Las cianobacterias son la excepción: se sostienen solas, porque el oxígeno lo ponen ellas.
 Pero tocar de más mata igual o peor: sobreactuando, el agua de las pulgas queda segura solo el 15 % del tiempo y la colonia se desploma una y otra vez; las hidras mueren todas; las cianobacterias desaparecen en 8 de cada 10 mundos (la comida de más se pudre), y en la bahía hay 118 muertes antes de tiempo.
-Por eso el agente entra poco: se despierta como mucho 3 veces por día de juego (en este canal, como mucho una visita cada 2 h 40 min) y puede tener hasta 6 reglas activas. Cada vez que entra tiene que elegir lo justo, sin cargar el mundo de cambios. Muchas veces lo mejor que hace es lo que dice su panel: "esperó, sin tocar nada". Cuidar bien también es saber no tocar.
+Por eso el agente entra poco. Es uno solo para los cuatro mundos y reparte 12 visitas por día de juego entre todos: unas 3 por mundo, y al menos 1 para cada uno. Lo que aprende lo anota en un cuaderno con una parte general, que lee en todos los mundos, y una página por mundo. Puede tener hasta 6 reglas activas en cada mundo. Cada vez que entra tiene que elegir lo justo, sin cargar el mundo de cambios. Muchas veces lo mejor que hace es lo que dice su panel: "esperó, sin tocar nada". Cuidar bien también es saber no tocar.
 
 LOS MUNDOS (*)
 La transmisión pasa de un mundo a otro cada 20 minutos. Todos siguen corriendo aunque no estén en pantalla.
@@ -241,7 +241,7 @@ Acá un día del ecosistema dura 8 horas. En la web elegís el mundo y lo ves al
 ## 5. Mensaje fijado para el chat
 
 ```
-Bienvenido a SCAVENGERS. Lo que ves es un ecosistema simulado que corre sin parar, y un agente que decide si lo toca o no: sin él el mundo se muere, pero si toca de más también. Entra como mucho 3 veces por día de juego. La música la hace el propio mundo.
+Bienvenido a SCAVENGERS. Lo que ves es un ecosistema simulado que corre sin parar, y un agente que decide si lo toca o no: sin él el mundo se muere, pero si toca de más también. Un solo agente cuida los cuatro mundos y entra unas 3 veces por día de juego en cada uno. La música la hace el propio mundo.
 Acá un día dura 8 horas y el mundo cambia cada 20 minutos. Para elegir el mundo y mirarlo al instante: http://77.216.226.54/
 ¿Qué hace el agente? Mirá el panel "el agente" a la derecha. Preguntá lo que quieras en el chat.
 ```

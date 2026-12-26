@@ -43,7 +43,7 @@ Cada barra tiene su zona segura: verde bien, ámbar riesgo, rojo colapso. La pal
 EL AGENTE
 · "simulado": qué agente cuida este mundo.
 · "despertar 12 · 14:20" (o "todavía no se despertó"): la última vez que entró, y debajo qué hizo o "esperó, sin tocar nada".
-· "despertares hoy: quedan 2": entra como mucho 3 veces por día de juego.
+· "despertares hoy: quedan 5": cuántas visitas le quedan en este día de juego. Un solo agente cuida los cuatro mundos y reparte 12 visitas por día entre todos, con al menos 1 para cada mundo.
 · "reglas activas 3/6": cuántas reglas automáticas tiene, de 6 posibles.
 
 LA CRIATURA (PANEL DE AL LADO)

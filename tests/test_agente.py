@@ -255,3 +255,5 @@ def test_agente_unico_cuida_dos_mundos_con_cuaderno(tmp_path):
     assert "Cupo compartido" in pedido["messages"][0]["content"]
     assert agente._ejecutar("anotar_general", {"texto": "la comida madura en 2 h"}, None)[1] is False
     assert (tmp_path / "cuaderno-general.txt").read_text(encoding="utf-8") == "la comida madura en 2 h"
+    obs = mundos[0].p.observar(["prueba"])
+    assert obs.despertares_restantes_hoy == cupo.restantes("pulgas", mundos[0].tick_comun)

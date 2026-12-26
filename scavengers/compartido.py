@@ -66,6 +66,14 @@ class Cupo:
         with self._candado:
             self.ocupado = None
 
+    def restantes(self, mundo: str, tick: int) -> int:
+        """Cuántos despertares puede tener todavía ``mundo`` en este día de juego."""
+        with self._candado:
+            self._limpiar(tick)
+            atendidos = {m for _, m, _ in self._dados}
+            reservados = sum(1 for m in self.mundos if m != mundo and m not in atendidos)
+            return max(0, self.por_dia - len(self._dados) - reservados)
+
     def estado(self, tick: int) -> dict:
         with self._candado:
             self._limpiar(tick)

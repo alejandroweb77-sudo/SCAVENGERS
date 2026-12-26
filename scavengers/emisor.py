@@ -260,7 +260,7 @@ class Emisor:
             "mensaje": obs.texto(),
             "acciones": [self._accion(a) for a in acciones],
             "nota": p.bitacora,
-            "quedan_hoy": p.despertador.restantes_hoy(obs.tick),
+            "quedan_hoy": p.restantes_hoy(obs.tick),
             "tokens": round(p.presupuesto.usados),
             "usd": round(p.dolares, 4),
         })

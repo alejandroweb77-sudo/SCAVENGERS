@@ -98,6 +98,8 @@ class MundoPerpetuo:
         self.p = Partida(semilla, self.jugador, dias=0, config=config_de_mundo(mundo, perturbaciones=perturbaciones, num_criaturas=criaturas),
                          presupuesto_tokens=tokens_por_dia, despertares_por_dia=despertares_por_dia,
                          perpetuo=True, emisor=self.emisor, **kwargs)
+        if cupo is not None:
+            self.p.cupo_restantes = lambda: cupo.restantes(self.clave, self.tick_comun)
         self.candado = threading.Lock()
         self.controles = ControlesConCandado(self.p.controles, self.candado)
         self._pensando: threading.Thread | None = None

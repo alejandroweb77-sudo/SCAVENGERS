@@ -431,7 +431,7 @@ class Partida:
             bitacora=self.bitacora,
             max_reglas=self.max_reglas,
             tokens_restantes=self.presupuesto.restantes,
-            despertares_restantes_hoy=self.despertador.restantes_hoy(sim.tick),
+            despertares_restantes_hoy=self.restantes_hoy(sim.tick),
             colonia=colonia,
             poblacion=poblacion,
             mundo=getattr(sim.cfg, "mundo", "pulgas"),
@@ -487,6 +487,12 @@ class Partida:
         if self.emisor is not None:
             self.emisor.terminar(self, resultado)
         return resultado
+
+    def restantes_hoy(self, tick: int) -> int:
+        """Despertares que quedan hoy. Con el agente único los cuenta el cupo compartido
+        (``cupo_restantes``, lo pone el mundo perpetuo)."""
+        externo = getattr(self, "cupo_restantes", None)
+        return externo() if externo else self.despertador.restantes_hoy(tick)
 
     def puede_despertar(self) -> bool:
         return not self.presupuesto.agotado and not getattr(self.jugador, "tope_alcanzado", False)
