@@ -20,7 +20,7 @@ Restart=always
 RestartSec=30
 Nice=5
 # Tope por grabador: si Chromium se desborda, se reinicia este grabador y no se cuelga el servidor.
-MemoryMax=2G
+MemoryMax=2560M
 KillMode=control-group
 
 [Install]
