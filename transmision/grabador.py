@@ -40,7 +40,7 @@ PUERTO = int(os.environ.get("PUERTO_GRABADOR", "8772"))
 SEGMENTO = float(os.environ.get("SEGMENTO_SEG", "1200"))
 PRIMER = float(os.environ.get("PRIMER_SEG", "120"))
 LIENZO = os.environ.get("LIENZO", "720")
-CARTEL = os.environ.get("CARTEL", "Acá un día dura 8 horas. En la web, 24 minutos.|77.216.226.54")
+CARTEL = os.environ.get("CARTEL", "Un día dura 8 horas. Elegí tu mundo en la web:|77.216.226.54")
 CARTEL_URL = urllib.parse.quote(CARTEL, safe="")
 BITRATE = os.environ.get("BITRATE", "5000k")
 PRESET = os.environ.get("PRESET", "faster")   # x264: más rápido = menos CPU por cuadro

@@ -31,7 +31,7 @@ Archivos en orden: `carrusel/carrusel-01.png` a `carrusel-07.png`
 4. El agente: no ve lo que sienten las criaturas; entra como mucho 3 veces por día, hasta 6 reglas
 5. El equilibrio: si no entra, el mundo se muere; si entra de más, también
 6. Qué se escucha: música generada por el ecosistema
-7. Dos velocidades + llamada a la acción
+7. El mismo mundo, dos maneras de mirarlo + llamada a la acción
 
 **Caption**
 
@@ -50,9 +50,9 @@ Lo difícil es el equilibrio. Sin cuidado, las pulgas de agua se extinguen en 9 
 
 Y la música no está grabada: la genera el propio ecosistema, mientras pasa.
 
-Dos velocidades, el mismo mundo:
-→ Vivo en YouTube (link en la bio): un día dura 8 horas. Para dejar de fondo.
-→ La web, 77.216.226.54: un día dura unos 24 minutos. Ves la evolución, elegís el mundo, girás la cámara y usás la lupa.
+El mismo mundo, dos maneras de mirarlo (en los dos, un día dura 8 horas):
+→ Vivo en YouTube (link en la bio): los cuatro mundos se turnan cada 20 minutos. Para dejar de fondo.
+→ La web, 77.216.226.54: elegís el mundo y lo ves al instante, girás la cámara y usás la lupa.
 
 Deslizá para ver cómo funciona →
 
@@ -75,7 +75,7 @@ Se clonan, ponen huevos de resistencia, heredan genes y envejecen, en una bandej
 
 Las cuida un agente que entra como mucho 3 veces por día y no ve lo que sienten: solo cómo se mueven. Si no hace nada, se extinguen en 9 de cada 10 mundos. Si se pasa de cuidado, el agua queda segura solo el 15 % del tiempo y la colonia se desploma una y otra vez. El punto justo está en el medio.
 
-¿Las querés ver crecer? En la web un día dura unos 24 minutos: 77.216.226.54
+¿Las querés mirar de cerca? En la web elegís el mundo y usás la lupa: 77.216.226.54
 Y si preferís algo lento de fondo, el vivo está en la bio.
 
 #daphnia #pulgasdeagua #ecosistemavirtual #ecosistema #simulacion #vidaartificial #musicagenerativa #creativecoding #terrario
@@ -83,18 +83,20 @@ Y si preferís algo lento de fondo, el vivo está en la bio.
 
 ---
 
-## 3. Posteo suelto B · Dos velocidades, el mismo mundo (1080 × 1350)
+## 3. Posteo suelto B · El mismo mundo, dos maneras de mirarlo (1080 × 1350)
 
-Archivo: `posteos/posteo-dos-velocidades.png`
+Archivo: `posteos/posteo-canal-y-web.png`
 
 **Caption**
 
 ```
-Dos velocidades, el mismo mundo.
+El mismo mundo, dos maneras de mirarlo.
 
-SCAVENGERS es un ecosistema virtual perpetuo: nunca se apaga. En el vivo de YouTube el tiempo va lento: un día del ecosistema dura 8 horas. Los cuatro mundos se turnan cada 20 minutos y el agente que los cuida entra, como mucho, una vez cada 2 h 40 min. Es para dejarlo de fondo: agua, puntos que se mueven y una música que genera el propio mundo.
+SCAVENGERS es un ecosistema virtual perpetuo: nunca se apaga. El tiempo va lento: un día del ecosistema dura 8 horas, y el agente que lo cuida entra, como mucho, una vez cada 2 h 40 min.
 
-En la web va 20 veces más rápido: un día dura unos 24 minutos. En una tarde ves pasar el día y la noche, poblaciones que suben y caen, y al agente decidiendo cada ~8 minutos si toca algo o lo deja seguir solo (tocar de más también mata).
+En el vivo de YouTube los cuatro mundos se turnan cada 20 minutos. Es para dejarlo de fondo: agua, puntos que se mueven y una música que genera el propio mundo.
+
+En la web elegís vos: qué mundo mirar, desde dónde (girás la cámara) y qué tan de cerca (con la lupa ves la química de cada rincón). Y lo ves al instante.
 
 Web: 77.216.226.54 (tocá la pantalla para que suene)
 Vivo: link en la bio
@@ -115,7 +117,7 @@ Zona libre de ~250 px arriba y abajo: no hay texto ahí. Si agregás stickers, q
 | 3 | `historias/historia-03.png` | Lo cuida un agente. No ve lo que sienten las criaturas. Solo cómo se mueven. Entra como mucho 3 veces por día. ¿Interviene o deja que el mundo siga solo? | Encuesta: "¿Qué harías vos?" · Intervengo / Espero. Debajo del texto verde (y ≈ 1580). |
 | 4 | `historias/historia-04.png` | Si no entra, el mundo se muere. Si entra de más, también. Sin cuidado: 9 de 10 mundos de pulgas se extinguen. Tocando de más: 8 de 10 mundos de cianobacterias desaparecen. → esperó, sin tocar nada | Slider de emoji (una planta) con la pregunta "¿Cuánta paciencia tenés?" en el hueco entre el título y las cajas (y ≈ 720–840). |
 | 5 | `historias/historia-05.png` | La música no está grabada. La hace el ecosistema, mientras pasa. Cada criatura, una nota. Cuando pasan cosas, sube el ritmo. De noche, baja. | Ideal: en lugar de la placa fija, grabá 10–15 s de pantalla de la web con sonido y poné la placa encima. Si va fija, sumá el sticker de música apagado o nada. |
-| 6 | `historias/historia-06.png` | Dos velocidades, el mismo mundo. Vivo: 1 día = 8 horas. Web: 1 día ≈ 24 min. | **Sticker de link** sobre el recuadro punteado naranja (y ≈ 1340–1475): http://77.216.226.54/ con texto "ENTRÁ AL MUNDO". Si querés un segundo link, mencioná el canal con otro sticker de link a [LINK DEL CANAL] con texto "VIVO 24/7", debajo (y ≈ 1540). |
+| 6 | `historias/historia-06.png` | El mismo mundo, dos maneras de mirarlo. Vivo: de fondo, rotan los 4 mundos. Web: vos elegís, al instante. | **Sticker de link** sobre el recuadro punteado naranja (y ≈ 1340–1475): http://77.216.226.54/ con texto "ENTRÁ AL MUNDO". Si querés un segundo link, mencioná el canal con otro sticker de link a [LINK DEL CANAL] con texto "VIVO 24/7", debajo (y ≈ 1540). |
 
 Después de publicarlas, guardalas en un destacado "SCAVENGERS" (portada: la hidra, `../identidad/avatar.png`).
 
@@ -131,7 +133,7 @@ Horario de Argentina (UTC−3). Los horarios son un punto de partida razonable p
 | Día 1 | 19:15 | Historias 1 → 6 | Empujan al carrusel ("nuevo post") y llevan a la web con el sticker. Compartí el carrusel en una historia extra al final. |
 | Día 3 | 13:00 | Posteo A · Pulgas de agua | Una cara concreta del proyecto; sirve para quien no abrió el carrusel. |
 | Día 3 | 13:10 | Historia: repost del posteo A + sticker de link a la web | Segundo empujón a la web. |
-| Día 5 | 21:00 | Posteo B · Dos velocidades | De noche funciona el "dejalo de fondo"; empuja el vivo. |
+| Día 5 | 21:00 | Posteo B · Canal y web | De noche funciona el "dejalo de fondo"; empuja el vivo. |
 | Día 5 | 21:10 | Historia: repost del posteo B + sticker de link a [LINK DEL CANAL] | Lleva al canal. |
 
 Primera hora de cada posteo: respondé los comentarios (preguntas típicas: "¿es real?" → las criaturas son simuladas, la química y la física siguen leyes reales a escala de terrario; "¿por qué a veces no hace nada?" → porque tocar de más también mata).
@@ -141,8 +143,8 @@ Primera hora de cada posteo: respondé los comentarios (preguntas típicas: "¿e
 ## Datos que usan las piezas (para no desviarse)
 
 - 4 mundos: pulgas de agua (Daphnia magna), hidra verde y Chlorella (Hydra viridissima), cianobacterias (Nodularia spumigena), Microcystis en la bahía (Microcystis aeruginosa, Río de la Plata).
-- Vivo: 1 día del ecosistema = 8 h reales; los mundos rotan cada 20 min. Web: 1 día ≈ 24 min (unas 20 veces más rápido).
-- Agente: se despierta como máximo 3 veces por día de juego (en el canal, una visita cada ~2 h 40 min como mucho; en la web, cada ~8 min) y puede tener hasta 6 reglas activas.
+- Vivo y web: 1 día del ecosistema = 8 h reales (la web, desde el 26/12; antes iba 20 veces más rápido). En el vivo los mundos rotan cada 20 min; en la web se elige.
+- Agente: se despierta como máximo 3 veces por día de juego (una visita cada ~2 h 40 min como mucho, en el canal y en la web) y puede tener hasta 6 reglas activas.
 - Evaluación (60 días de juego, 10 semillas por mundo):
   - Sin cuidado: pulgas extintas en 9 de 10 mundos; hidras 0 de 40 vivas (hambre); bahía con agua segura el 18 % del tiempo (66 % con cuidado mesurado).
   - Tocando de más: pulgas con agua segura el 15 % del tiempo y colonia que se desploma; hidras 0 de 40; cianobacterias desaparecen en 8 de 10 (la comida de más se pudre); bahía con 118 muertes antes de tiempo.

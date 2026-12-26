@@ -78,8 +78,9 @@ En orden, de lo más barato a lo más caro:
 2. **Un cuaderno por especie que dure** (gratis): que cada 30 días el resumen del diario entre en las
    instrucciones del agente de ese mundo. Hoy se escribe y nadie lo lee. Con eso, el agente "sabe" qué lo
    hizo fallar el mes anterior.
-3. **Un cuaderno compartido entre los ocho agentes** (gratis): las lecciones de la web, que corre 20 veces
-   más rápido, le llegan al canal antes de que le pasen. La web funciona como el laboratorio del canal.
+3. **Un cuaderno compartido entre los ocho agentes** (gratis): las lecciones de un mundo le sirven a los
+   demás. (Hasta el 26/12 la web iba 20 veces más rápido y servía de laboratorio del canal; desde ese
+   día va al mismo ritmo.)
 4. **Un agente de verdad** (cuesta): el mismo programa ya sabe usar Haiku (`--jugador haiku`), con tope de
    gasto por día. Las reflexiones también pasarían a escribirlas Haiku. Hay que calcular el costo antes:
    solo el canal son unos 36 despertares por día; la web, unos 720.
@@ -94,7 +95,7 @@ agente.
 ### Lo que no cambia
 
 - El mundo avanza de a un minuto de juego por paso, siempre igual. La velocidad (`--velocidad 0.05` en el
-  canal, 1 en la web) solo decide cuánto espera el programa entre un paso y el siguiente.
+  canal y, desde el 26/12, también en la web) solo decide cuánto espera el programa entre un paso y el siguiente.
 - Lo aleatorio (nacimientos, mutaciones, encuentros, perturbaciones, virus) sale de la semilla, paso a
   paso. A velocidad 100 o a velocidad 0,005 se hacen las mismas tiradas en el mismo orden. No hay
   interacciones que "no lleguen a pasar" por ir rápido: el programa no da pasos más largos.

@@ -3,7 +3,7 @@
 Datos tomados del código y del README (repo principal, rama actual): cuatro mundos
 (pulgas de agua, hidra verde y Chlorella, cianobacterias, Microcystis en la bahía), química y física
 de terrario, música generada con Web Audio, un agente que juega con las mismas herramientas.
-Lo de la rotación cada 20 minutos y el día de 8 horas en el canal viene de la configuración actual
+Lo de la rotación cada 20 minutos y el día de 8 horas (en el canal y en la web, desde el 26/12) viene de la configuración actual
 de la transmisión. Si cambia, hay que corregir las secciones marcadas con (*).
 
 ---
@@ -30,7 +30,7 @@ comparar el CTR en YouTube Studio.
 
 ```
 Un ecosistema simulado que no se apaga nunca, y un agente que lo cuida: sin él el mundo se muere, pero si toca de más también.
-Acá el tiempo va lento (un día dura 8 horas). En la web pasa 20 veces más rápido y elegís el mundo: http://77.216.226.54/
+Acá el tiempo va lento: un día dura 8 horas. En la web elegís qué mundo mirar, al instante: http://77.216.226.54/
 
 POR QUÉ EXISTE
 SCAVENGERS es un banco de pruebas para agentes: una bandeja de agua de 32 × 32 cm simulada con física y química de verdad (calor, oxígeno, ciclo del nitrógeno, pH, evaporación). El agente no ve lo que siente cada criatura: lo deduce por cómo se mueve. Vos ves las dos cosas: lo que pasa adentro y lo que el agente cree que pasa.
@@ -78,10 +78,10 @@ Ninguna canción grabada: la música la genera el propio ecosistema. Cada mundo 
 CÓMO LEER EL RELOJ
 Arriba a la derecha, el DÍA y la hora del ecosistema. En este canal un día dura 8 horas reales: una hora del ecosistema son 20 minutos (lo que dura cada mundo en pantalla), con 4 horas reales de luz y 4 de noche (la hora se pone violeta).
 
-¿QUERÉS VER LA EVOLUCIÓN? ANDÁ A LA WEB
+¿QUERÉS ELEGIR EL MUNDO? ANDÁ A LA WEB
 http://77.216.226.54/
-Los mismos cuatro mundos en una copia aparte, en vivo y 20 veces más rápido: un día dura unos 24 minutos. Elegís el mundo, girás la cámara y usás la lupa. Hacé un clic para que suene.
-El canal es para dejarlo de fondo. La web es para ver la historia.
+Los mismos cuatro mundos, en una copia aparte que va al mismo ritmo (un día, 8 horas) y se ve al instante. Elegís el mundo, girás la cámara y usás la lupa. Hacé un clic para que suene.
+El canal es para dejarlo de fondo. La web es para explorar.
 
 #ecosistema #terrario #simulacion #envivo #musicagenerativa
 ```
@@ -90,7 +90,7 @@ El canal es para dejarlo de fondo. La web es para ver la historia.
 
 ```
 Un ecosistema simulado que no se apaga nunca: química del agua real, criaturas que nacen y mueren, y un agente que decide si lo toca o lo deja en paz.
-Acá el tiempo va lento (un día dura 8 horas). En la web pasa 20 veces más rápido y elegís el mundo: http://77.216.226.54/
+Acá el tiempo va lento: un día dura 8 horas. En la web elegís qué mundo mirar, al instante: http://77.216.226.54/
 
 POR QUÉ EXISTE
 SCAVENGERS es un banco de pruebas para agentes. Una bandeja de agua de 32 × 32 cm, simulada con física y química de verdad: el calor se difunde, el oxígeno se disuelve según la ley de Henry, el nitrógeno pasa de amonio a nitrito y a nitrato, el pH sigue al carbonato, el agua se evapora. Adentro vive una colonia.
@@ -167,13 +167,13 @@ En este canal el tiempo va lento: un día del ecosistema dura 8 horas reales, as
 · Hay 12 horas de luz y 12 de noche: acá son 4 horas reales de día y 4 de noche. De noche la hora se pone violeta.
 · Las perturbaciones llegan cada 2,5 a 5 días del ecosistema: en el canal, una cada uno o dos días reales.
 
-¿QUERÉS VER LA EVOLUCIÓN? ANDÁ A LA WEB
+¿QUERÉS ELEGIR EL MUNDO? ANDÁ A LA WEB
 http://77.216.226.54/
-Son los mismos cuatro mundos, corriendo en una copia aparte, con dos diferencias:
-· Los días van 20 veces más rápido: un día del ecosistema dura unos 24 minutos. En una tarde ves pasar generaciones de pulgas, floraciones que suben y bajan, y cómo el agente cuida (o descuida) su colonia.
+Son los mismos cuatro mundos, corriendo en una copia aparte al mismo ritmo que el canal (un día, 8 horas), con dos diferencias:
+· Lo ves al instante, sin el diferido de la transmisión.
 · Elegís el mundo desde el menú de arriba, en lugar de esperar a que roten.
 Podés girar la cámara arrastrando, acercar con la rueda y elegir criatura con las teclas 1 a 6 o con un clic. Para que suene, hacé un clic en la página: el navegador no deja sonar nada antes.
-El canal es para dejarlo de fondo. La web es para ver la historia.
+El canal es para dejarlo de fondo. La web es para explorar.
 
 PREGUNTAS
 ¿Es real? Las criaturas son simuladas; la química y la física siguen leyes reales a escala de terrario, con las fuentes citadas en el código.
@@ -196,7 +196,7 @@ Lo cuida un agente que no ve lo que sienten las criaturas. Sin él, el mundo se 
 
 La música la genera el ecosistema en tiempo real: cada cosa que pasa deja una nota.
 
-Acá un día del ecosistema dura 8 horas. En la web, 24 minutos, y elegís el mundo: http://77.216.226.54/
+Acá un día del ecosistema dura 8 horas. En la web elegís el mundo y lo ves al instante: http://77.216.226.54/
 ```
 
 (Unos 992 caracteres.)
@@ -242,7 +242,7 @@ Acá un día del ecosistema dura 8 horas. En la web, 24 minutos, y elegís el mu
 
 ```
 Bienvenido a SCAVENGERS. Lo que ves es un ecosistema simulado que corre sin parar, y un agente que decide si lo toca o no: sin él el mundo se muere, pero si toca de más también. Entra como mucho 3 veces por día de juego. La música la hace el propio mundo.
-Acá un día dura 8 horas y el mundo cambia cada 20 minutos. Para verlo evolucionar rápido (un día cada 24 min) y elegir el mundo: http://77.216.226.54/
+Acá un día dura 8 horas y el mundo cambia cada 20 minutos. Para elegir el mundo y mirarlo al instante: http://77.216.226.54/
 ¿Qué hace el agente? Mirá el panel "el agente" a la derecha. Preguntá lo que quieras en el chat.
 ```
 

@@ -67,5 +67,5 @@ Lo que fue pasando, con día y hora: nacimientos, muertes, cambios de zona (ZONA
 
 ABAJO
 · La leyenda: qué símbolo es cada cosa en el mundo.
-· El cartel con la hidra: cuánto dura un día acá y en la web, y la dirección de la web.
+· El cartel con la hidra: cuánto dura un día y la dirección de la web, donde elegís el mundo.
 ```

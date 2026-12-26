@@ -10,13 +10,13 @@ SCAVENGERS es un terrario que no se apaga nunca: una bandeja de agua salobre sim
 
 ---
 
-## 2. Canal y web: dos velocidades de los mismos mundos
+## 2. Canal y web: los mismos mundos, dos maneras de mirarlos
 
 **En el vivo, el tiempo va lento.** Un día del ecosistema dura 8 horas reales. Es una ventana tranquila para dejar de fondo: el agua, los puntos que se mueven, la música que respira con el mundo. Casi no se nota que pasa algo, y está bien así.
 
-**En la web, los días vuelan.** Un día dura unos 24 minutos, unas 20 veces más rápido que el canal. Ahí se ve la evolución: el día y la noche, poblaciones que crecen y caen, generaciones que se suceden, el agente que interviene o se queda quieto. Además elegís qué mundo mirar, girás la cámara y con la lupa ves qué hay en cada rincón de la bandeja.
+**En la web, vos elegís.** El tiempo va al mismo ritmo (un día, 8 horas), pero lo ves al instante y elegís qué mundo mirar. Girás la cámara y con la lupa ves qué hay en cada rincón de la bandeja: la química del agua, quién come, quién duerme.
 
-**Si querés ver cómo cambia todo, entrá a la web: http://77.216.226.54/**
+**Si querés explorar un mundo de cerca, entrá a la web: http://77.216.226.54/**
 (Tocá la pantalla una vez para que arranque el sonido.)
 
 ---
@@ -24,22 +24,22 @@ SCAVENGERS es un terrario que no se apaga nunca: una bandeja de agua salobre sim
 ## 3. Posts para redes
 
 **Post 1**
-Hay un terrario simulado que vive sin parar en un servidor. Un agente lo cuida y decide cuándo tocar y cuándo no. En la web un día dura 24 minutos: se ve el día, la noche y cómo crecen y caen las poblaciones.
+Hay un terrario simulado que vive sin parar en un servidor. Un agente lo cuida y decide cuándo tocar y cuándo no. En la web elegís qué mundo mirar y lo explorás de cerca, con la lupa.
 Elegí tu mundo: http://77.216.226.54/
 
 **Post 2**
 ¿Necesitás algo tranquilo de fondo? En nuestro vivo de YouTube un día del ecosistema dura 8 horas. Agua, partículas y una música que no está grabada: la genera el ecosistema en tiempo real.
-Y si te gana la curiosidad, en la web va 20 veces más rápido: http://77.216.226.54/
+Y si te gana la curiosidad, en la web elegís el mundo: http://77.216.226.54/
 
 **Post 3**
-Dos velocidades, los mismos mundos.
-En el canal: lento, para mirar con calma.
-En la web: rápido, para ver la evolución. Pulgas de agua, hidra verde, cianobacterias: vos elegís cuál.
+Los mismos mundos, dos maneras de mirarlos.
+En el canal: de fondo, rotando cada 20 minutos.
+En la web: vos elegís. Pulgas de agua, hidra verde, cianobacterias o Microcystis, con la lupa.
 http://77.216.226.54/
 
 ---
 
 ## 4. Cartel en pantalla (vivo)
 
-> Acá un día dura 8 horas. En la web, 24 minutos.
+> Un día dura 8 horas. Elegí tu mundo en la web:
 > 77.216.226.54

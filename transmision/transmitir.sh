@@ -136,7 +136,7 @@ CUADROS_ENTRADA="${CUADROS_ENTRADA:-12}"
 export PUERTO_MUSICA="${PUERTO_MUSICA:-8770}"   # donde escucha el emisor (o el alimentador de música)
 BASE="${URL_VISOR%%\?*}"; CONSULTA=""; [[ "$URL_VISOR" == *\?* ]] && CONSULTA="${URL_VISOR#*\?}&"
 # Cartel fijo en pantalla (líneas separadas por |); CARTEL= vacío lo saca.
-CARTEL="${CARTEL-Acá un día dura 8 horas. En la web, 24 minutos.|77.216.226.54}"
+CARTEL="${CARTEL-Un día dura 8 horas. Elegí tu mundo en la web:|77.216.226.54}"
 CARTEL_URL=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$CARTEL")
 if [[ "$VIDEO" == "bucle" ]]; then
   # Video grabado: transmision/grabador.py (servicio scavengers-grabador) graba tramos de cada
