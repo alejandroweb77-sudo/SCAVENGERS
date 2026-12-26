@@ -80,7 +80,8 @@ Arriba a la derecha, el DÍA y la hora del ecosistema. En este canal un día dur
 
 ¿QUERÉS ELEGIR EL MUNDO? ANDÁ A LA WEB
 http://77.216.226.54/
-Los mismos cuatro mundos, en una copia aparte que va al mismo ritmo (un día, 8 horas) y se ve al instante. Elegís el mundo, girás la cámara y usás la lupa. Hacé un clic para que suene.
+Los mismos mundos que ves acá, sin diferido. Elegís el mundo, girás la cámara y usás la lupa. Hacé un clic para que suene.
+El cuaderno del agente: http://77.216.226.54/cuaderno
 El canal es para dejarlo de fondo. La web es para explorar.
 
 #ecosistema #terrario #simulacion #envivo #musicagenerativa
@@ -169,11 +170,15 @@ En este canal el tiempo va lento: un día del ecosistema dura 8 horas reales, as
 
 ¿QUERÉS ELEGIR EL MUNDO? ANDÁ A LA WEB
 http://77.216.226.54/
-Son los mismos cuatro mundos, corriendo en una copia aparte al mismo ritmo que el canal (un día, 8 horas), con dos diferencias:
+Son los mismos cuatro mundos que se transmiten acá, con dos diferencias:
 · Lo ves al instante, sin el diferido de la transmisión.
 · Elegís el mundo desde el menú de arriba, en lugar de esperar a que roten.
 Podés girar la cámara arrastrando, acercar con la rueda y elegir criatura con las teclas 1 a 6 o con un clic. Para que suene, hacé un clic en la página: el navegador no deja sonar nada antes.
 El canal es para dejarlo de fondo. La web es para explorar.
+
+EL CUADERNO DEL AGENTE
+http://77.216.226.54/cuaderno
+Lo que el agente anota en su cuaderno (una parte general y una página por mundo), sus reglas y sus últimas visitas, con la frase que deja en cada una.
 
 PREGUNTAS
 ¿Es real? Las criaturas son simuladas; la química y la física siguen leyes reales a escala de terrario, con las fuentes citadas en el código.
