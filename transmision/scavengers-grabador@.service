@@ -5,7 +5,7 @@
 [Unit]
 Description=SCAVENGERS: grabador en paralelo %i/2 para la transmisión en bucle
 After=scavengers-mundo.service
-Requires=scavengers-mundo.service
+Wants=scavengers-mundo.service
 
 [Service]
 User=scavengers
