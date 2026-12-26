@@ -73,7 +73,7 @@ QUÉ ESTÁS VIENDO
 · Bitácora: nacimientos, muertes, perturbaciones (en naranja) y acciones del agente.
 
 QUÉ ESTÁS ESCUCHANDO
-Ninguna canción grabada: la música la genera el propio ecosistema. Cada mundo tiene su base y su estilo; arranca en ambient y sube de ritmo cuando las interacciones se complican (encuentros, nacimientos, muertes, perturbaciones y lo que hace el agente). La melodía la escribe el mundo: cada cosa que pasa deja una nota. De noche baja.
+Ninguna canción grabada: suena el ecosistema. Cada interacción y cada reacción química y física tiene un tono armónico asociado: un encuentro, un nacimiento, una muerte, el oxígeno de la fotosíntesis, un cambio de temperatura, de pH, de sal o del ciclo del nitrógeno, y cada cosa que hace el agente. Todos los tonos salen de una misma nota, en afinación justa, así que siempre suenan en armonía. De noche baja.
 
 CÓMO LEER EL RELOJ
 Arriba a la derecha, el DÍA y la hora del ecosistema. En este canal un día dura 8 horas reales: una hora del ecosistema son 20 minutos (lo que dura cada mundo en pantalla), con 4 horas reales de luz y 4 de noche (la hora se pone violeta).
@@ -156,10 +156,10 @@ Cada tanto llega una perturbación (ola de calor, plaga en las algas, falla del 
 QUÉ ESTÁS ESCUCHANDO
 Ninguna canción grabada. La música la genera el propio ecosistema, en tiempo real, en el navegador que transmite.
 · Cada mundo tiene su base y su estilo: house saltarín en las pulgas, broken beat en la hidra, minimal en polirritmia en las cianobacterias y breakbeat oscuro en Microcystis.
-· Arranca en ambient y sube de ritmo a medida que las interacciones se complican: encuentros, nacimientos, muertes, perturbaciones y, sobre todo, lo que hace el agente. Cuando todo se calma, vuelve despacio al ambient.
-· La melodía la escribe el ecosistema: cada cosa que pasa deja una nota y cada cambio de la química la sube o la baja. Como el mundo nunca hace lo mismo dos veces, la música tampoco.
-· Cada criatura tiene su nota. Cada acción del agente tiene su sonido (la comida, un arpegio que sube; la sal, un cristal agudo; el aireador, burbujas). De noche la música baja.
-· Todo en afinación justa, para que las notas combinen.
+· Cada interacción y cada reacción química y física tiene un tono armónico asociado. Los encuentros, los nacimientos (campanas) y las muertes (una nota grave que se apaga); el oxígeno que sueltan las algas al hacer fotosíntesis (gotas agudas, más seguidas cuanto más fotosintetizan); cada cambio de temperatura, pH, sal, oxígeno o del ciclo del nitrógeno (amoníaco, nitrito, nitrato) sube o baja la melodía.
+· Cada criatura tiene su nota, y cada acción del agente su sonido: la comida, un arpegio que sube; la sal, un cristal agudo; el aireador, burbujas.
+· Todos los tonos son razones simples de una misma nota (afinación justa): sus armónicos coinciden, por eso todo lo que pasa suena junto en armonía, aunque nadie lo componga.
+· Cuanto más se complica el mundo, más densa y rápida es la música; cuando todo se calma, se aquieta. De noche baja de registro. Como el mundo nunca hace lo mismo dos veces, la música tampoco.
 
 CÓMO LEER EL RELOJ (*)
 Arriba a la derecha: DÍA y hora del ecosistema. Es el tiempo de adentro de la bandeja, no el tuyo.
@@ -224,7 +224,6 @@ Acá un día del ecosistema dura 8 horas. En la web elegís el mundo y lo ves al
 - vida artificial
 - música generativa
 - música generada en tiempo real
-- ambient en vivo
 - música para estudiar
 - pulgas de agua
 - Daphnia magna

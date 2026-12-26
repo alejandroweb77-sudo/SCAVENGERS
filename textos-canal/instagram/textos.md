@@ -56,7 +56,7 @@ El mismo mundo, dos maneras de mirarlo (en los dos, un día dura 8 horas):
 
 Deslizá para ver cómo funciona →
 
-#ecosistemavirtual #ecosistema #simulacion #vidaartificial #musicagenerativa #terrario #envivo #artegenerativo #creativecoding #daphnia #cianobacterias #riodelaplata #ciencia #ambient #agentes
+#ecosistemavirtual #ecosistema #simulacion #vidaartificial #musicagenerativa #terrario #envivo #artegenerativo #creativecoding #daphnia #cianobacterias #riodelaplata #ciencia #agentes
 ```
 
 ---
@@ -101,7 +101,7 @@ En la web elegís vos: qué mundo mirar, desde dónde (girás la cámara) y qué
 Web: 77.216.226.54 (tocá la pantalla para que suene)
 Vivo: link en la bio
 
-#ecosistemavirtual #ecosistema #simulacion #envivo #musicagenerativa #ambient #vidaartificial #creativecoding #terrario
+#ecosistemavirtual #ecosistema #simulacion #envivo #musicagenerativa #vidaartificial #creativecoding #terrario
 ```
 
 ---
