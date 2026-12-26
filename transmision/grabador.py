@@ -16,7 +16,9 @@ Para cada tramo, por turno de mundo:
 
 Uso: grabador.py CARPETA. Variables: URL_BASE (http://127.0.0.1:8765/), NAVEGADOR, PUERTO_GRABADOR
 (8772), SEGMENTO_SEG (1200), PRIMER_SEG (120: el primer tramo, para salir al aire pronto),
-LIENZO (720), CARTEL (vacío: sin cartel), BITRATE (5000k), PRESET (faster), CONSULTA (agregados a la dirección del visor).
+LIENZO (720), CARTEL (vacío: sin cartel), BITRATE (5000k), PRESET (faster), CONSULTA (agregados a la dirección del visor),
+PARTE ("1/1"): con "1/2" y "2/2" corren dos grabadores en paralelo sobre la misma CARPETA, cada uno con la
+mitad de los mundos (y su propio PUERTO_GRABADOR); juntos rinden casi el doble que uno solo.
 """
 import json
 import os
@@ -43,15 +45,15 @@ CARTEL_URL = urllib.parse.quote(CARTEL, safe="")
 BITRATE = os.environ.get("BITRATE", "5000k")
 PRESET = os.environ.get("PRESET", "faster")   # x264: más rápido = menos CPU por cuadro
 CONSULTA = os.environ.get("CONSULTA", "")
+PARTE, PARTES = (int(x) for x in os.environ.get("PARTE", "1/1").split("/"))
 GUARDAR_POR_MUNDO = 2
-TRABAJO = CARPETA / "trabajo"
+TRABAJO = CARPETA / f"trabajo-{PUERTO}"     # cada grabador en paralelo tiene la suya
 
 
 def log(*a):
     print("grabador:", *a, file=sys.stderr, flush=True)
 
 
-# (la carpeta de trabajo y el puerto quedan fijos: hay un solo grabador por servidor)
 
 
 class Tramo:
@@ -193,7 +195,7 @@ def escribir_lista():
         tramos = sorted(CARPETA.glob(f"{m or 'unico'}-*.mp4"))
         if tramos:
             elegidos.append(tramos[-1].name)
-    tmp = CARPETA / "lista.json.tmp"
+    tmp = CARPETA / f"lista.json.{PUERTO}.tmp"
     tmp.write_text(json.dumps({"tramos": elegidos}), encoding="utf-8")
     tmp.replace(CARPETA / "lista.json")
 
@@ -251,11 +253,12 @@ def main():
     CARPETA.mkdir(parents=True, exist_ok=True)
     servidor = ThreadingHTTPServer(("127.0.0.1", PUERTO), Manejador)
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
-    log(f"escuchando en 127.0.0.1:{PUERTO}; tramos en {CARPETA}")
+    log(f"escuchando en 127.0.0.1:{PUERTO}; tramos en {CARPETA}; parte {PARTE}/{PARTES}")
     escribir_lista()
     turno = 0
     while True:
-        orden = mundos()
+        todos = mundos()
+        orden = [m for i, m in enumerate(todos) if i % PARTES == PARTE - 1] or todos
         mundo = orden[turno % len(orden)]
         turno += 1
         # Un mundo que todavía no tiene tramo sale primero con uno corto, para estar pronto al aire.

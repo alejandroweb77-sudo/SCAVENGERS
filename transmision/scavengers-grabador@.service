@@ -1,0 +1,24 @@
+# Grabadores en paralelo para la transmisión en bucle: scavengers-grabador@1 y @2 se reparten los
+# mundos (PARTE=1/2 y 2/2) y escriben en la misma carpeta. Reemplazan a scavengers-grabador.service:
+#   cp transmision/scavengers-grabador@.service /etc/systemd/system/
+#   systemctl disable --now scavengers-grabador && systemctl enable --now scavengers-grabador@1 scavengers-grabador@2
+[Unit]
+Description=SCAVENGERS: grabador en paralelo %i/2 para la transmisión en bucle
+After=scavengers-mundo.service
+Requires=scavengers-mundo.service
+
+[Service]
+User=scavengers
+WorkingDirectory=/home/scavengers/SCAVENGERS
+Environment=NAVEGADOR=/usr/bin/chromium
+Environment=URL_BASE=http://127.0.0.1:8765/
+Environment=PARTE=%i/2
+Environment=PUERTO_GRABADOR=877%i
+ExecStartPre=/bin/sleep 15
+ExecStart=/usr/bin/python3 /home/scavengers/SCAVENGERS/transmision/grabador.py /home/scavengers/segmentos
+Restart=always
+RestartSec=30
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

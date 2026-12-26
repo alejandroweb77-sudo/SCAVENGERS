@@ -608,9 +608,8 @@
     const tit = tituloMundo(ini);
     texto(ctx, tit.comun, MUNDO.x, 108, { tam: 34 });
     texto(ctx, tit.cientifico, MUNDO.x, 140, { tam: 20, peso: "italic", color: C.claro });
-    if (vista.vivo && vista.grabado) {
-      texto(ctx, "GRABADO", MUNDO.x + MUNDO.lado, 60, { tam: 13, color: C.claro, alinear: "right", espacio: 3 });
-    } else if (vista.vivo) {
+    // En los tramos grabados para el bucle no va marca propia: la etiqueta "EN VIVO" la pone YouTube.
+    if (vista.vivo && !vista.grabado) {
       const latido = 0.55 + 0.45 * Math.sin((vista.ahora || 0) * 2.4);
       ctx.fillStyle = rgba(C.rojo, latido); ctx.beginPath(); ctx.arc(MUNDO.x + MUNDO.lado - 92, 55, 5, 0, 2 * Math.PI); ctx.fill();
       texto(ctx, "EN VIVO", MUNDO.x + MUNDO.lado, 60, { tam: 13, color: C.rojo, alinear: "right", espacio: 3 });
