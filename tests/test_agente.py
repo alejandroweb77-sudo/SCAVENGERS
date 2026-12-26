@@ -204,3 +204,54 @@ def test_el_simulador_alimenta_a_las_hidras():
                 perpetuo=True, presupuesto_tokens=10**12)
     p.jugar()
     assert all(c.viva and c.energia > 0.4 for c in p.sim.criaturas)
+
+
+# ---------------------------------------------------------------- agente único
+def test_cupo_reserva_un_despertar_para_cada_mundo():
+    from scavengers.compartido import Cupo
+    c = Cupo(["a", "b", "c"], por_dia=5, tope_usd_dia=1.0, ventana=100)
+    dados = []
+    for _ in range(10):                      # el mundo "a" pide todo lo que puede
+        r = c.pedir("a", 0, 0.0)
+        if r == "si":
+            dados.append("a")
+            c.liberar()
+    assert dados == ["a"] * 3                 # 5 menos uno guardado para b y otro para c
+    assert c.pedir("b", 0, 0.0) == "si"
+    assert c.pedir("c", 0, 0.0) == "ocupado"  # uno por vez
+    c.liberar()
+    assert c.pedir("c", 0, 0.0) == "si"
+    c.liberar()
+    assert c.pedir("b", 0, 0.0) == "no"       # cupo lleno
+    assert c.pedir("b", 100, 0.0) == "si"     # pasó un día de juego
+
+
+def test_cupo_corta_por_dolares():
+    from scavengers.compartido import Cupo
+    c = Cupo(["a", "b"], por_dia=12, tope_usd_dia=0.05, ventana=100)
+    assert c.pedir("a", 0, 0.00) == "si"; c.liberar()
+    assert c.pedir("b", 1, 0.06) == "no"      # ya gastó más que el tope en este día
+
+
+def test_agente_unico_cuida_dos_mundos_con_cuaderno(tmp_path):
+    from scavengers.compartido import Cuaderno, Cupo
+    from scavengers.jugadores import crear
+    from scavengers.perpetuo import MundoPerpetuo
+    cupo = Cupo(["pulgas", "fijo"], por_dia=12)
+    agente = crear("simulado", tope_usd=float("inf"), cuaderno=Cuaderno(tmp_path))
+    mundos = [MundoPerpetuo(semilla=1, carpeta=tmp_path / m, mundo=m, reflexion_cada=0,
+                            despertares_por_dia=12, agente=agente, cupo=cupo) for m in ("pulgas", "fijo")]
+    for _ in range(2 * 1440):                 # dos días de juego, los dos mundos a la par
+        for m in mundos:
+            m.paso()
+            if m._pensando is not None:
+                m._pensando.join()
+    assert all(m.p.despertares >= 1 for m in mundos)
+    assert sum(m.p.despertares for m in mundos) <= 2 * 12 + 2
+    assert set(agente._recuerdos) == {"pulgas", "hidra"}
+    pedido = agente._cliente.pedidos[-1]
+    assert any(h["name"] == "anotar_general" for h in pedido["tools"])
+    assert "Un solo cuidador para cuatro mundos" in pedido["system"][0]["text"]
+    assert "Cupo compartido" in pedido["messages"][0]["content"]
+    assert agente._ejecutar("anotar_general", {"texto": "la comida madura en 2 h"}, None)[1] is False
+    assert (tmp_path / "cuaderno-general.txt").read_text(encoding="utf-8") == "la comida madura en 2 h"

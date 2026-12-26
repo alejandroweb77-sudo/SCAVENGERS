@@ -28,6 +28,7 @@ from .config import MUNDOS, TICKS_POR_HORA, TICKS_POR_DIA, Config, config_de_mun
 from .reflexion import Diario, guardar as guardar_reflexion, reflexionar
 from .emisor import Emisor
 from .jugadores import TODOS, crear
+from .compartido import Cuaderno, Cupo
 from .partida import Partida, Presupuesto
 from .servidor import Difusor, crear_servidor, en_hilo, imprimir_direcciones
 
@@ -75,7 +76,11 @@ class MundoPerpetuo:
         criaturas: int = Config.num_criaturas,
         mundo: str = "pulgas",
         reflexion_cada: int = 30,
+        agente=None,
+        cupo: Cupo | None = None,
     ):
+        """``agente`` y ``cupo``: con ``--agente-unico``, el mismo agente para todos los mundos y el
+        cupo de despertares que comparten (ver ``scavengers.compartido``)."""
         self.velocidad = velocidad
         self.clave = mundo
         self.carpeta = Path(carpeta)
@@ -84,7 +89,9 @@ class MundoPerpetuo:
         self.tope_usd_dia = tope_usd_dia
         self.difusor = difusor
         opciones = {"tope_usd": tope_usd_dia} if jugador in ("haiku", "simulado") else {}
-        self.jugador = crear(jugador, **opciones)
+        self.cupo = cupo
+        self.jugador = agente if agente is not None else crear(jugador, **opciones)
+        self._tick0: int | None = None      # para contar el día de juego común a todos los mundos
         self.emisor = Emisor(enviar=difusor.enviar if difusor else None, nombre=nombre or f"semilla {semilla}",
                              velocidad=velocidad)
         kwargs = {} if max_reglas is None else {"max_reglas": max_reglas}
@@ -127,7 +134,9 @@ class MundoPerpetuo:
         for k in CAMPOS_ESTADO:
             setattr(self.p, k, datos[k])
         if hasattr(self.jugador, "gasto_usd"):
-            self.jugador.gasto_usd = datos.get("gasto_usd", 0.0)
+            guardado = datos.get("gasto_usd", 0.0)
+            # El agente único lo guarda cada mundo: vale el mayor.
+            self.jugador.gasto_usd = max(self.jugador.gasto_usd, guardado) if self.cupo else guardado
         self.diario._acciones_antes = len(self.p.sim.acciones)   # el diario sigue desde acá
         return True
 
@@ -144,7 +153,7 @@ class MundoPerpetuo:
         self._dia = dia
         if self._pensando is None:
             self.p.presupuesto = Presupuesto(self.tokens_por_dia)
-        if hasattr(self.jugador, "tope_usd"):
+        if hasattr(self.jugador, "tope_usd") and self.cupo is None:   # el agente único: lo topea el cupo
             self.jugador.tope_usd = self.jugador.gasto_usd + self.tope_usd_dia
         self.emisor.rotar(self._archivo_del_dia(dia), self.p)
 
@@ -164,19 +173,40 @@ class MundoPerpetuo:
         self._reflexionando = threading.Thread(target=trabajo, daemon=True)
         self._reflexionando.start()
 
+    @property
+    def tick_comun(self) -> int:
+        """Ticks desde que arrancó este proceso: igual en todos los mundos."""
+        if self._tick0 is None:
+            self._tick0 = self.p.sim.tick
+        return self.p.sim.tick - self._tick0
+
+    def _aviso_cupo(self) -> str:
+        e = self.cupo.estado(self.tick_comun)
+        otros = ", ".join(f"{MUNDOS.get(m, m)} {n}" for m, n in e["por_mundo"].items())
+        return (f"Este despertar es de {MUNDOS.get(self.clave, self.clave)}. Cupo compartido: llevás "
+                f"{e['usados']} de {e['cupo']} despertares en el último día de juego, contando este ({otros}).")
+
     def _pensar(self, motivos: list[str]) -> None:
-        with self.candado:
-            inicio = self.p.preparar_despertar(motivos)
-            self.emisor.pensando(self.p, inicio["obs"])
         try:
-            self.jugador.despertar(inicio["obs"], self.controles)
-        except SystemExit:
-            raise
-        except Exception as e:  # noqa: BLE001 - un despertar fallido no frena el mundo
-            print(f"  ! el agente falló en este despertar: {e}", file=sys.stderr, flush=True)
-        with self.candado:
-            self.p.cerrar_despertar(inicio)
-            self._pensando = None
+            with self.candado:
+                inicio = self.p.preparar_despertar(motivos)
+                self.emisor.pensando(self.p, inicio["obs"])
+            if self.cupo is not None:
+                self.jugador.aviso = self._aviso_cupo()
+            try:
+                self.jugador.despertar(inicio["obs"], self.controles)
+            except SystemExit as e:
+                # Sin credenciales o sin modelo: se avisa y el mundo sigue con sus reglas.
+                print(f"  ! el agente se detuvo: {e}", file=sys.stderr, flush=True)
+            except Exception as e:  # noqa: BLE001 - un despertar fallido no frena el mundo
+                print(f"  ! el agente falló en este despertar: {e}", file=sys.stderr, flush=True)
+            with self.candado:
+                self.p.cerrar_despertar(inicio)
+        finally:
+            with self.candado:
+                self._pensando = None
+            if self.cupo is not None:
+                self.cupo.liberar()
 
     def paso(self) -> None:
         """Un tick de juego (más un posible despertar, que corre en otro hilo)."""
@@ -188,9 +218,15 @@ class MundoPerpetuo:
             if motivos:
                 self._en_espera += [m for m in motivos if m not in self._en_espera]
             if self._en_espera and self._pensando is None and p.puede_despertar():
-                motivos, self._en_espera = self._en_espera, []
-                self._pensando = threading.Thread(target=self._pensar, args=(motivos,), daemon=True)
-                self._pensando.start()
+                turno = "si" if self.cupo is None else self.cupo.pedir(
+                    self.clave, self.tick_comun, getattr(self.jugador, "gasto_usd", 0.0))
+                if turno == "si":
+                    motivos, self._en_espera = self._en_espera, []
+                    self._pensando = threading.Thread(target=self._pensar, args=(motivos,), daemon=True)
+                    self._pensando.start()
+                elif turno == "no":
+                    self._en_espera = []   # sin cupo en este día de juego: solo actúan las reglas
+                # "ocupado": el agente está con otro mundo; este espera su turno
             elif self._en_espera and not p.puede_despertar():
                 self._en_espera = []   # sin presupuesto hoy: solo actúan las reglas
             self._eventos = p.avanzar()
@@ -292,6 +328,12 @@ def main(argv: list[str] | None = None) -> int:
                         "corriendo; solo cambia cuál se ve")
     a.add_argument("--canal-orden", default=",".join(ORDEN_CANAL),
                    help="el orden de la rotación (por defecto pulgas,fijo,cianobacterias,microcystis)")
+    a.add_argument("--agente-unico", action="store_true",
+                   help="un solo agente cuida todos los mundos, con un cuaderno compartido (parte general en "
+                        "--carpeta/cuaderno-general.txt) y un cupo de despertares para repartir")
+    a.add_argument("--cupo-por-dia", type=int, default=12, metavar="N",
+                   help="con --agente-unico: despertares por día de juego para todos los mundos juntos, con al "
+                        "menos uno para cada mundo (por defecto 12). --tope-usd-dia pasa a ser el tope de todos")
     a.add_argument("--dias", type=float, help="parar después de tantos días de juego (por defecto, nunca)")
     a.add_argument("--sin-reloj", action="store_true", help="corre lo más rápido posible (para generar pruebas)")
     a.add_argument("--sin-perturbaciones", action="store_true")
@@ -309,15 +351,23 @@ def main(argv: list[str] | None = None) -> int:
         print(f"En {args.carpeta}/ hay un mundo guardado de antes (uno solo). Para seguirlo: --mundo (el de ese "
               f"mundo) --retomar; para los tres mundos a la vez, usá otra --carpeta.", file=sys.stderr)
         return 1
+    agente = cupo = None
+    if args.agente_unico:
+        if args.jugador not in ("haiku", "simulado"):
+            print("--agente-unico es para los agentes LLM: --jugador haiku (o simulado, sin API).", file=sys.stderr)
+            return 1
+        cupo = Cupo(claves, args.cupo_por_dia, args.tope_usd_dia)
+        agente = crear(args.jugador, tope_usd=float("inf"), cuaderno=Cuaderno(args.carpeta))
     mundos: dict[str, MundoPerpetuo] = {}
     for clave in claves:
         carpeta = Path(args.carpeta) / clave if args.mundo == "todos" else Path(args.carpeta)
         difusor = None if args.sin_visor else Difusor()
         nombre = args.nombre or f"semilla {args.semilla}"
         mundos[clave] = MundoPerpetuo(args.semilla, args.jugador, nombre, args.velocidad, carpeta,
-                                      args.tokens_por_dia, args.tope_usd_dia, args.despertares_por_dia,
+                                      args.tokens_por_dia, args.tope_usd_dia,
+                                      args.cupo_por_dia if args.agente_unico else args.despertares_por_dia,
                                       args.max_reglas, difusor, not args.sin_perturbaciones, args.criaturas, clave,
-                                      args.reflexion_cada)
+                                      args.reflexion_cada, agente=agente, cupo=cupo)
     for clave, mundo in mundos.items():
         if not args.retomar and mundo.ruta_estado.exists():
             print(f"Ya hay un mundo guardado en {mundo.carpeta}/. Para seguirlo, agregá --retomar; "
@@ -328,7 +378,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Retomo {MUNDOS[clave]} en {mundo.p.sim.hora_texto()}, generación {mundo.p.sim.generaciones}.")
             else:
                 print(f"No hay estado guardado en {mundo.carpeta}: empiezo {MUNDOS[clave]} de cero.")
-    if args.jugador == "haiku":
+    if args.jugador == "haiku" and args.agente_unico:
+        print(f"Ojo: 'haiku' llama a la API de Anthropic. Un solo agente para {len(mundos)} mundos: hasta "
+              f"{args.cupo_por_dia} despertares y US$ {args.tope_usd_dia:.2f} por día de juego entre todos "
+              f"({1440 / args.velocidad / 60:.1f} h reales).", flush=True)
+    elif args.jugador == "haiku":
         n = len(mundos)
         print(f"Ojo: 'haiku' llama a la API de Anthropic. Tope: US$ {args.tope_usd_dia:.2f} por día de juego "
               f"y por mundo ({n} mundo{'s' if n > 1 else ''}: hasta US$ {n * args.tope_usd_dia:.2f} por día de juego, "

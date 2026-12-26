@@ -191,6 +191,21 @@ def instrucciones(mundo: str = "pulgas") -> str:
 
 INSTRUCCIONES = instrucciones("pulgas")
 
+# Lo que se suma a las instrucciones cuando un solo agente cuida los cuatro mundos.
+COMPARTIDO = """
+
+Un solo cuidador para cuatro mundos: vos cuidás también los otros tres \
+ecosistemas de SCAVENGERS (hidra verde y Chlorella, pulgas de agua, \
+cianobacterias y Microcystis en la bahía), uno por vez. Cada despertar es de \
+un solo mundo: el mensaje dice cuál. Los despertares son un cupo compartido \
+por día de juego, con al menos uno guardado para cada mundo: gastar de más en \
+uno le quita a los otros. Tu memoria es un cuaderno en dos partes: anotar() \
+reemplaza la bitácora de este mundo, y anotar_general() reemplaza la parte \
+general, que ves en todos los mundos (hasta 1.500 caracteres). En la general \
+guardá solo lo que vale para cualquier terrario: qué funciona, qué conviene \
+evitar, cuánto tarda cada efecto."""
+
+
 
 
 def _herramienta(nombre: str, descripcion: str, props: dict | None = None,
@@ -273,6 +288,13 @@ HERRAMIENTAS = [
 ]
 
 
+ANOTAR_GENERAL = _herramienta(
+    "anotar_general", "Reemplaza la parte general de tu cuaderno (hasta 1.500 caracteres): lo que aprendiste "
+    "que sirve en cualquiera de los cuatro mundos. La ves en todos los despertares.",
+    {"texto": {"type": "string"}}, ["texto"])
+HERRAMIENTAS_COMPARTIDO = [*HERRAMIENTAS, ANOTAR_GENERAL]
+
+
 def costo_usd(modelo: str, uso: Any) -> float:
     entrada, salida = PRECIOS.get(modelo, PRECIOS[MODELO_POR_DEFECTO])
     nueva = getattr(uso, "input_tokens", 0) or 0
@@ -305,6 +327,7 @@ class AgenteLLM(Jugador):
         max_rondas: int = 6,
         max_tokens: int = 2048,
         historial: int = 5,
+        cuaderno: Any = None,
     ):
         """
         cliente: un ``anthropic.Anthropic()`` o un ``ClienteSimulado``. Si es
@@ -314,6 +337,10 @@ class AgenteLLM(Jugador):
         tope_usd: gasto máximo por partida. Al llegar, el agente deja de
             despertarse y la partida sigue sin él.
         max_rondas: llamadas a la API como mucho por despertar.
+        cuaderno: un ``compartido.Cuaderno``. Con él, el agente es el único de
+            los cuatro mundos: suma la parte general del cuaderno y la
+            herramienta anotar_general, y recuerda los despertares de cada mundo
+            por separado.
         """
         self.modelo = modelo
         self.nombre = "simulado" if isinstance(cliente, ClienteSimulado) else modelo
@@ -322,7 +349,10 @@ class AgenteLLM(Jugador):
         self.tope_usd = tope_usd
         self.max_rondas = max_rondas
         self.max_tokens = max_tokens
-        self.recuerdos: deque[Recuerdo] = deque(maxlen=historial)
+        self._historial = historial
+        self._recuerdos: dict[str, deque[Recuerdo]] = {}
+        self.cuaderno = cuaderno
+        self.aviso = ""             # lo agrega el mundo perpetuo (el cupo compartido), si hay
         self.gasto_usd = 0.0
         self.llamadas = 0
         self.rechazos = 0
@@ -344,9 +374,19 @@ class AgenteLLM(Jugador):
     def tope_alcanzado(self) -> bool:
         return self.gasto_usd >= self.tope_usd
 
+    @property
+    def recuerdos(self) -> deque[Recuerdo]:
+        """Los últimos despertares del mundo que está cuidando ahora."""
+        return self._recuerdos.setdefault(self._mundo, deque(maxlen=self._historial))
+
     # ------------------------------------------------------------------ un despertar
     def mensaje(self, obs: Observacion) -> str:
         partes = []
+        if self.cuaderno is not None:
+            general = self.cuaderno.texto.strip() or "(vacía todavía)"
+            partes.append(f"Parte general de tu cuaderno: \"{general}\"")
+        if self.aviso:
+            partes.append(self.aviso)
         if self.recuerdos:
             partes.append("Tus últimos despertares:\n" + "\n".join(r.texto() for r in self.recuerdos))
         partes.append(obs.texto())
@@ -394,8 +434,9 @@ class AgenteLLM(Jugador):
             respuesta = self.cliente.messages.create(
                 model=self.modelo,
                 max_tokens=self.max_tokens,
-                system=[{"type": "text", "text": instrucciones(self._mundo), "cache_control": {"type": "ephemeral"}}],
-                tools=HERRAMIENTAS,
+                system=[{"type": "text", "text": instrucciones(self._mundo) + (COMPARTIDO if self.cuaderno else ""),
+                         "cache_control": {"type": "ephemeral"}}],
+                tools=HERRAMIENTAS_COMPARTIDO if self.cuaderno is not None else HERRAMIENTAS,
                 messages=mensajes,
                 output_config={"effort": self.esfuerzo},
                 cache_control={"type": "ephemeral"},
@@ -434,6 +475,10 @@ class AgenteLLM(Jugador):
     def _ejecutar(self, nombre: str, entrada: Any, ctl: Controles) -> tuple[str, bool]:
         if not isinstance(entrada, dict):
             return "Error: la entrada tiene que ser un objeto JSON.", True
+        if nombre == "anotar_general":
+            if self.cuaderno is None or not isinstance(entrada.get("texto"), str):
+                return "Error: anotar_general necesita texto (y el modo de agente único).", True
+            return json.dumps(self.cuaderno.escribir(entrada["texto"]), ensure_ascii=False), False
         try:
             r = _llamar_herramienta(nombre, entrada, ctl)
         except (KeyError, TypeError, ValueError) as e:
