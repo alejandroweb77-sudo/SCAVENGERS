@@ -186,3 +186,18 @@ def test_titulo_y_emisor_de_la_hidra():
     from scavengers.config import ESPECIES, MUNDOS
     assert "Hydra viridissima" in ESPECIES["fijo"] and "Chlorella" in ESPECIES["fijo"]
     assert "hidra" in MUNDOS["fijo"]
+
+
+def test_un_filamento_guardado_sin_toxina_se_retoma():
+    # Estados viejos (antes de la toxina) no tienen toxina_ug: al morir, el filamento la suelta.
+    import pickle
+    import numpy as np
+    from scavengers.cianobacteria import Cianobacteria
+    from scavengers.config import config_de_mundo
+    c = Cianobacteria(config_de_mundo("cianobacterias"), np.random.default_rng(0))
+    estado = c.__getstate__() if hasattr(c, "__getstate__") else dict(c.__dict__)
+    estado = dict(estado); estado.pop("toxina_ug"); estado.pop("fotosintesis")
+    nueva = Cianobacteria.__new__(Cianobacteria)
+    nueva.__setstate__(estado)
+    assert nueva.toxina_ug == 0.0 and nueva.fotosintesis == 0.0
+    assert pickle.loads(pickle.dumps(nueva)).toxina_ug == 0.0

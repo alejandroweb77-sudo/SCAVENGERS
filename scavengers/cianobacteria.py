@@ -55,6 +55,15 @@ class Cianobacteria(Criatura):
         self.fotosintesis = 0.0         # carbono fijado en el último tick (para el visor)
         self.toxina_ug = self.cuerpo * cfg.toxina_por_cuerpo_ug if self.produce_toxina else 0.0
 
+    def __setstate__(self, estado: dict) -> None:
+        # Estados guardados antes de que existiera la toxina (o el visor de la fotosíntesis): sin
+        # estos campos, el primer filamento que muere tira abajo el hilo del mundo y lo congela.
+        super().__setstate__(estado)
+        if "toxina_ug" not in self.__dict__:
+            self.toxina_ug = self.cuerpo * self.cfg.toxina_por_cuerpo_ug if self.produce_toxina else 0.0
+        self.__dict__.setdefault("fotosintesis", 0.0)
+        self.__dict__.setdefault("fijando", False)
+
     @property
     def adulta(self) -> bool:
         return True
