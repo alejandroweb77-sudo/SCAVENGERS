@@ -1,0 +1,34 @@
+/* El estilo de las páginas de texto de la web (/proyecto, /cuaderno), el mismo de la portada (inicio.html). */
+:root { --fondo: #0a0a0a; --tinta: #f1f0ec; --tenue: #8d8c88; --muy: #55544f; --linea: #1d1d1d;
+        --menta: #7ce0b4; --claro: #ffe2b8; --regla: #9fc6ff; --violeta: #a99cff; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+body { margin: 0; background: var(--fondo); color: var(--tinta); font: 15px/1.7 "Inter", system-ui, sans-serif; }
+a { color: var(--tinta); text-decoration-color: #555; text-underline-offset: 3px; }
+a:hover { text-decoration-color: #fff; }
+nav { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 20px;
+      padding: 18px 60px; font-size: 13px; background: rgba(10, 10, 10, .82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid #161616; }
+nav a { text-decoration: none; color: #b3b2ad; }
+nav a:hover, nav a.aqui { color: #fff; }
+nav .marca { font: 400 14px "JetBrains Mono", monospace; letter-spacing: .3em; color: var(--tinta); }
+nav .links { display: flex; gap: 34px; }
+main { max-width: 860px; margin: 0 auto; padding: 70px 24px 90px; }
+header { text-align: center; margin-bottom: 10px; }
+header img { width: 64px; height: 64px; border-radius: 16px; padding: 10px; background: linear-gradient(160deg, #3a3a3a, #0c0c0c 60%);
+             border: 1px solid #444; box-shadow: 0 0 40px rgba(255,255,255,.12); filter: grayscale(1) brightness(1.3); }
+h1 { font: 300 46px/1.1 "Inter", sans-serif; letter-spacing: -.02em; margin: 22px 0 0; }
+.pill { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #262626; background: #0d0d0d; border-radius: 99px;
+        padding: 4px 12px; font-size: 10px; letter-spacing: .14em; color: var(--tenue); text-transform: uppercase; }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1px solid #888; }
+h2 { font: 400 30px/1.2 "Inter", sans-serif; letter-spacing: -.01em; margin: 14px 0 16px; color: var(--tinta); text-transform: none; }
+h3 { font: 500 16px "Inter", sans-serif; margin: 22px 0 4px; }
+.tarjeta, .caja { border: 1px solid var(--linea); border-radius: 14px; background: linear-gradient(180deg, #121212, #0a0a0a); padding: 18px 20px; }
+.boton { display: inline-block; background: #fff; color: #000; border-radius: 99px; padding: 10px 22px; font-size: 13px; font-weight: 500;
+         text-decoration: none; margin: 6px 10px 6px 0; border: 0; }
+.boton.sec { background: transparent; color: #fff; border: 1px solid #444; }
+.mono { font-family: "JetBrains Mono", monospace; }
+footer { max-width: 860px; margin: 0 auto; border-top: 1px solid #1f1f1f; padding: 22px 24px 40px; font: 400 10px "JetBrains Mono", monospace;
+         letter-spacing: .12em; color: var(--muy); text-transform: uppercase; }
+@media (max-width: 760px) { nav { padding: 14px 18px; } nav .links { gap: 16px; font-size: 12px; } nav .marca { display: none; }
+  h1 { font-size: 34px; } h2 { font-size: 24px; } body { font-size: 14.5px; } }
