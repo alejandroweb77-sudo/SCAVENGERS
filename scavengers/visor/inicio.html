@@ -73,6 +73,10 @@
   .cifra .num { font: 200 54px/1 "JetBrains Mono", monospace; letter-spacing: -.03em; }
   .cifra .num small { font: 300 13px "Inter", sans-serif; color: var(--tenue); margin-left: 8px; letter-spacing: 0; }
   .cifra p { color: var(--tenue); font-size: 12.5px; margin: 10px 0 0; }
+  .cifras.tres { grid-template-columns: repeat(3, 1fr); }
+  .cifra.justa { border-color: #2e4a3e; background: linear-gradient(180deg, #13201b, #0a0a0a); box-shadow: 0 0 40px rgba(124,224,180,.07); }
+  .cifra.justa .etq { color: #7ce0b4; }
+  .calma { color: var(--tenue); margin-top: 26px; font-size: 15px; } .calma b { color: #fff; font-weight: 400; }
   .escena { position: relative; height: 880px; margin-top: 90px; overflow: hidden; }
   .escena canvas { position: absolute; left: 50%; top: 0; transform: translateX(-50%); }
   .escena .txt { position: absolute; left: 0; right: 0; bottom: 60px; max-width: 1060px; margin: 0 auto; padding: 0 30px; display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
@@ -85,7 +89,7 @@
   @media (max-width: 900px) {
     nav { padding: 18px 20px; } nav .links { display: none; }
     h1 { font-size: 40px; } .heroe { height: auto; padding-bottom: 50px; } .heroe .txt { padding-top: 120px; } .datos { margin-top: 260px; gap: 10px 26px; }
-    .fila3, .cifras { grid-template-columns: 1fr; } .fila4, .mundos { grid-template-columns: 1fr 1fr; }
+    .fila3, .cifras, .cifras.tres { grid-template-columns: 1fr; } .fila4, .mundos { grid-template-columns: 1fr 1fr; }
     h2 { font-size: 30px; } .escena { height: 760px; } .escena h2 { font-size: 30px; } .escena .txt { flex-direction: column; align-items: flex-start; }
     footer { grid-template-columns: 1fr 1fr; }
     /* en el celular la bandeja más chica y centrada, así se ven las criaturas */
@@ -149,13 +153,15 @@
 </section>
 
 <section>
-  <span class="pill">El agente y su límite</span>
-  <h2>Cuidar también es no tocar</h2>
-  <p class="lead">Cada mundo se evaluó 60 días de juego en 10 réplicas, sin intervención y con intervención excesiva.</p>
-  <div class="cifras">
-    <div class="cifra"><div class="etq">Sin intervención</div><div class="num">0/40<small>hidras vivas</small></div><p>Las pulgas de agua se extinguen en 9 de cada 10 mundos.</p></div>
-    <div class="cifra"><div class="etq">Con intervención excesiva</div><div class="num">8/10<small>mundos sin cianobacterias</small></div><p>El alimento sobrante se descompone. En la bahía, 118 muertes prematuras.</p></div>
+  <span class="pill">Por qué hace falta un agente</span>
+  <h2>Ni de menos, ni de más</h2>
+  <p class="lead">Probamos cada mundo durante 60 días de juego, en 10 réplicas, con tres formas de cuidarlo. Sin nadie, se muere. Con alguien que interviene de más, también. Solo sobrevive con un cuidado mesurado: eso es lo que tiene que lograr el agente.</p>
+  <div class="cifras tres">
+    <div class="cifra"><div class="etq">Sin cuidado</div><div class="num">0/40<small>hidras vivas</small></div><p>Mueren de hambre. Las pulgas de agua se extinguen en 9 de cada 10 mundos.</p></div>
+    <div class="cifra justa"><div class="etq">Cuidado mesurado</div><div class="num">40/40<small>hidras vivas</small></div><p>Las pulgas se sostienen en unas 17. En la bahía, el agua está en zona segura el 66 % del tiempo.</p></div>
+    <div class="cifra"><div class="etq">Cuidado excesivo</div><div class="num">0/40<small>hidras vivas</small></div><p>La comida de más se pudre: las cianobacterias desaparecen en 8 de cada 10 mundos.</p></div>
   </div>
+  <p class="calma">Por eso el agente entra poco y, muchas veces, decide esperar. <b>La calma es lo que mantiene vivo al mundo.</b></p>
 </section>
 
 <div class="escena">

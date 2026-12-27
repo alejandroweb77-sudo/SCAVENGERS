@@ -26,6 +26,7 @@ from pathlib import Path
 
 from .config import MUNDOS, TICKS_POR_HORA, TICKS_POR_DIA, Config, config_de_mundo
 from .reflexion import Diario, guardar as guardar_reflexion, reflexionar
+from . import semana
 from .emisor import Emisor
 from .jugadores import TODOS, crear
 from .compartido import Cuaderno, Cupo
@@ -446,13 +447,20 @@ def main(argv: list[str] | None = None) -> int:
                                       "agente": next(iter(mundos.values())).jugador.nombre,
                                       "unico": agente is not None,
                                       "general": agente.cuaderno.texto if agente is not None else None,
+                                      "semanas": list(reversed(semana.leer(args.carpeta)))[:8] if agente is not None else [],
                                       "cupo": cupo.estado(next(iter(mundos.values())).tick_comun) if cupo else None,
                                       "mundos": [{"clave": k, "nombre": MUNDOS[k], **m.resumen_cuaderno()}
                                                  for k, m in mundos.items()]})
         en_hilo(servidor)
         imprimir_direcciones("Visor en vivo (Ctrl+C para parar):", args.host, args.puerto, "/?vivo")
 
+    fin_semana = threading.Event()
+    if agente is not None and args.mundo == "todos":
+        # Cada 7 días reales, la anotación semanal del agente único (semana.py).
+        semana.en_hilo(args.carpeta, list(mundos), args.velocidad, fin_semana)
+
     def parar(*_):
+        fin_semana.set()
         for m in mundos.values():
             m.detener.set()
     signal.signal(signal.SIGINT, parar)

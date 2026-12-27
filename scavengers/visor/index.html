@@ -25,14 +25,21 @@
   #mundo:focus { outline: 1px solid #8c7cff; }
   #mundo[hidden] { display: none; }
   /* La barra de la web: el mundo, el agente, el proyecto y el cuaderno. No aparece al transmitir. */
-  #barra { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3;
-           display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; max-width: calc(100vw - 20px);
-           font: 14px "DejaVu Sans Mono", "SF Mono", Menlo, Consolas, monospace; letter-spacing: 1px; }
+  #barra { position: fixed; top: 0; left: 0; right: 0; z-index: 3; display: flex; align-items: center;
+           justify-content: space-between; gap: 20px; padding: 14px 40px;
+           background: linear-gradient(rgba(10,10,10,.85), rgba(10,10,10,0)); font: 13px "Inter", system-ui, sans-serif; }
   #barra[hidden] { display: none; }
-  #barra #mundo { position: static; transform: none; }
-  #barra .boton { color: #ece9f5; background: #14131d; border: 1px solid #4c4960; border-radius: 6px;
-                  padding: 6px 12px; font: inherit; letter-spacing: inherit; text-decoration: none; cursor: pointer; }
-  #barra .boton:hover, #barra .boton[aria-expanded="true"] { border-color: #8c7cff; color: #fff; }
+  #barra .marca { font: 400 14px "JetBrains Mono", monospace; letter-spacing: .3em; color: #f1f0ec; text-decoration: none; }
+  #barra .links { display: flex; align-items: center; gap: 30px; }
+  #barra .links a, #barra .boton { color: #b3b2ad; text-decoration: none; background: none; border: 0; padding: 0;
+                                   font: inherit; cursor: pointer; }
+  #barra .links a:hover, #barra .boton:hover, #barra .boton[aria-expanded="true"] { color: #fff; }
+  #barra #mundo { position: static; transform: none; font: 12px "Inter", system-ui, sans-serif; letter-spacing: 0;
+                  color: #f1f0ec; background-color: rgba(13,13,13,.8); border: 1px solid #333; border-radius: 99px;
+                  padding: 5px 28px 5px 14px; }
+  #barra #mundo:focus { outline: 1px solid #666; }
+  @media (max-width: 760px) { #barra { padding: 10px 14px; } #barra .marca { display: none; }
+    #barra .links { gap: 14px; font-size: 12px; } #barra .ocultable { display: none; } }
   /* El cajón del agente: los despertares completos, con letra grande y desplazamiento. */
   #cajon { position: fixed; top: 0; right: 0; bottom: 0; width: min(480px, 100vw); z-index: 4;
            background: rgba(10, 10, 14, 0.96); border-left: 1px solid #2e2c3a; color: #ece9e1;
@@ -64,10 +71,13 @@
 </head>
 <body>
 <nav id="barra" hidden aria-label="secciones">
-  <select id="mundo" hidden aria-label="mundo"></select>
-  <button id="boton-agente" class="boton" type="button" aria-expanded="false" aria-controls="cajon">el agente</button>
-  <a class="boton" href="/proyecto">el proyecto</a>
-  <a class="boton" href="/cuaderno">cuaderno</a>
+  <a class="marca" href="/">SCAVENGERS</a>
+  <div class="links">
+    <select id="mundo" hidden aria-label="mundo"></select>
+    <button id="boton-agente" class="boton" type="button" aria-expanded="false" aria-controls="cajon">El agente</button>
+    <a href="/proyecto">El proyecto</a>
+    <a class="ocultable" href="/cuaderno">Cuaderno</a>
+  </div>
 </nav>
 <aside id="cajon" hidden aria-label="los despertares del agente">
   <header>

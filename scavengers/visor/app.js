@@ -200,7 +200,13 @@
     menu.value = mundoActual;
     menu.hidden = false;
     const barra = document.getElementById("barra");
-    if (barra && !TRANSMISION && !FONDO) barra.hidden = false;
+    if (barra && !TRANSMISION && !FONDO) {
+      barra.hidden = false;
+      // Las letras de la portada, solo en la web (la transmisión no las pide).
+      const l = document.createElement("link"); l.rel = "stylesheet";
+      l.href = "https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@400&display=swap";
+      document.head.appendChild(l);
+    }
   }
   let listaMundos = [];
   async function cambiarMundo(clave) {

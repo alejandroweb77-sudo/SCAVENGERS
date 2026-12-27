@@ -11,6 +11,9 @@
 <style>
   .sub { color: var(--tenue); text-align: center; margin: 14px auto 40px; max-width: 600px; }
   .caja { white-space: pre-wrap; color: #dad9d4; }
+  .semana { margin-bottom: 12px; font-weight: 300; font-size: 16px; line-height: 1.75; }
+  .semana .cuando { margin-bottom: 4px; }
+  .semana.vieja { opacity: .7; font-size: 14.5px; }
   .general { border-color: #2e4a3e; box-shadow: 0 0 40px rgba(124, 224, 180, .06); }
   .vacio { color: var(--muy); font-style: italic; }
   .mundo { margin-top: 60px; }
@@ -84,6 +87,11 @@ async function cargar() {
     const d = await r.json();
     let html = "";
     if (d.unico) {
+      const s = d.semanas || [];
+      const fecha = (x) => new Date(x * 1000).toLocaleDateString("es", { day: "numeric", month: "long" });
+      html += `<h2>la semana del agente · cómo le fue y cómo se siente</h2>` + (s.length
+        ? s.map((w, i) => `<div class="caja semana${i ? " vieja" : ""}"><div class="cuando">semana ${esc(w.semana)} · del ${fecha(w.desde)} al ${fecha(w.hasta)}</div>\n${esc(w.texto)}</div>`).join("")
+        : '<div class="caja semana"><span class="vacio">la primera anotación llega al cumplirse una semana</span></div>');
       const c = d.cupo;
       html += `<h2>la parte general · vale para los cuatro mundos</h2>
         <div class="caja general">${d.general ? esc(d.general) : '<span class="vacio">todavía no escribió nada acá</span>'}</div>

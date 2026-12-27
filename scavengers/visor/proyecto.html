@@ -20,6 +20,17 @@
   section > p, section > ul { color: #cfcec9; }
   ul { padding-left: 1.2em; } li { margin: 6px 0; }
   em.cientifico { color: var(--tenue); font-style: italic; font-weight: 300; }
+  .comparacion { width: 100%; border-collapse: separate; border-spacing: 0; margin: 22px 0; font-size: 13.5px;
+                 border: 1px solid var(--linea); border-radius: 14px; overflow: hidden; }
+  .comparacion th, .comparacion td { padding: 12px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--linea); }
+  .comparacion tr:last-child th, .comparacion tr:last-child td { border-bottom: 0; }
+  .comparacion thead th { font: 400 10px "JetBrains Mono", monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--muy); background: #0e0e0e; }
+  .comparacion tbody th { font-weight: 500; color: #fff; white-space: nowrap; }
+  .comparacion td { color: var(--tenue); }
+  .comparacion .justa { background: #101a16; color: #dff5ea; }
+  .comparacion thead .justa { color: var(--menta); }
+  strong { font-weight: 500; color: #fff; }
+  @media (max-width: 760px) { .comparacion { font-size: 12px; } .comparacion th, .comparacion td { padding: 9px 8px; } .comparacion tbody th { white-space: normal; } }
   .cifras { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 18px 0; }
   .cifras h3 { margin-top: 0; font: 400 10px "JetBrains Mono", monospace; letter-spacing: .16em; text-transform: uppercase; color: var(--muy); }
   .cifras ul { color: #cfcec9; font-size: 14px; margin: 0; }
@@ -47,17 +58,6 @@
     <a href="/?vivo">esta web</a>, que permite elegir el mundo, girar la cámara y examinar cualquier celda con la lupa.</p>
   <p class="centro"><a class="boton" href="/?vivo">Ver los mundos en vivo</a><a class="boton sec" href="/cuaderno">El cuaderno del agente</a></p>
 
-  <div class="indice" aria-label="índice">
-    <a href="#proposito">Propósito</a>
-    <a href="#agente">El agente y su límite</a>
-    <a href="#mundos">Los mundos</a>
-    <a href="#vida">El ciclo de vida</a>
-    <a href="#sonido">El sonido</a>
-    <a href="#pantalla">Cómo leer la pantalla</a>
-    <a href="#reloj">El reloj</a>
-    <a href="#transmision">La transmisión</a>
-  </div>
-
   <section id="proposito">
     <span class="pill">Propósito</span>
     <h2>Un banco de pruebas para agentes</h2>
@@ -70,36 +70,28 @@
 
   <section id="agente">
     <span class="pill">El agente</span>
-    <h2>Cuidar también es no tocar</h2>
-    <p>Cada mundo se evaluó durante 60 días de juego, en 10 réplicas independientes, sin intervención y con
-      intervención excesiva.</p>
-    <div class="cifras">
-      <div class="tarjeta">
-        <h3>Sin intervención</h3>
-        <ul>
-          <li>Las pulgas de agua se extinguen en 9 de cada 10 mundos.</li>
-          <li>Las hidras mueren todas de hambre (0 de 40 sobreviven).</li>
-          <li>En la bahía, el agua permanece en zona segura solo el 18 % del tiempo (66 % con un cuidado mesurado).</li>
-          <li>Las cianobacterias son la excepción: se sostienen solas, porque producen su propio oxígeno.</li>
-        </ul>
-      </div>
-      <div class="tarjeta">
-        <h3>Con intervención excesiva</h3>
-        <ul>
-          <li>El agua de las pulgas está en zona segura solo el 15 % del tiempo y la colonia colapsa reiteradamente.</li>
-          <li>Las hidras mueren todas.</li>
-          <li>Las cianobacterias desaparecen en 8 de cada 10 mundos: el alimento sobrante se descompone.</li>
-          <li>En la bahía se registran 118 muertes prematuras.</li>
-        </ul>
-      </div>
-    </div>
-    <p>Por eso las intervenciones son escasas. Un único agente atiende los cuatro mundos y reparte 12 visitas
-      por día de juego entre todos: unas tres por mundo y al menos una en cada uno. Puede mantener hasta seis
-      reglas activas por mundo. En cada visita debe elegir la intervención mínima necesaria, sin saturar el mundo
-      de cambios. Con frecuencia la mejor decisión es la que su panel registra como «esperó, sin tocar nada».</p>
-    <p>Sus decisiones, sus notas y lo que comunica a quien observa quedan registrados en
-      <a href="/cuaderno">el cuaderno del agente</a>. En la web, el botón <a href="/?vivo&amp;agente">«el agente»</a>
-      muestra cada despertar completo.</p>
+    <h2>Ni de menos, ni de más</h2>
+    <p>Cada mundo se probó durante 60 días de juego, en 10 réplicas independientes, con tres cuidadores de
+      referencia: ninguno, uno mesurado (una regla simple que corrige el agua solo cuando sale de la zona segura)
+      y uno que interviene de más. El resultado es claro: sin cuidado el mundo colapsa, con un cuidado excesivo
+      también, y solo el cuidado mesurado lo mantiene con vida.</p>
+    <table class="comparacion">
+      <thead><tr><th></th><th>Sin cuidado</th><th class="justa">Cuidado mesurado</th><th>Cuidado excesivo</th></tr></thead>
+      <tbody>
+        <tr><th>Hidra verde</th><td>0 de 40 vivas: mueren de hambre</td><td class="justa">40 de 40 vivas</td><td>0 de 40 vivas</td></tr>
+        <tr><th>Pulgas de agua</th><td>se extinguen en 9 de cada 10 mundos (población media 2,6)</td><td class="justa">se sostienen (población media 16,9)</td><td>la colonia colapsa una y otra vez (población media 4,5)</td></tr>
+        <tr><th>Cianobacterias</th><td>se sostienen solas: producen su propio oxígeno</td><td class="justa">se sostienen, con el agua más estable</td><td>desaparecen en 8 de cada 10 mundos: la comida de más se pudre</td></tr>
+        <tr><th>Bahía</th><td>agua en zona segura el 18 % del tiempo</td><td class="justa">agua en zona segura el 66 % del tiempo</td><td>agua segura el 3 % del tiempo y 118 muertes prematuras</td></tr>
+      </tbody>
+    </table>
+    <p>Esa es la vara del agente: tiene que cuidar al menos tan bien como el cuidador mesurado, sin excederse.
+      Por eso entra poco. Un único agente atiende los cuatro mundos y reparte 12 visitas por día de juego entre
+      todos: unas tres por mundo y al menos una en cada uno. Puede mantener hasta seis reglas activas por mundo.
+      En cada visita elige la intervención mínima necesaria, y con frecuencia la mejor decisión es la que su panel
+      registra como «esperó, sin tocar nada». <strong>La calma es lo que mantiene vivo al mundo.</strong></p>
+    <p>Sus decisiones, sus notas y lo que comunica a quien observa quedan en <a href="/cuaderno">el cuaderno del
+      agente</a>, que cada semana suma una anotación sobre cómo le fue y cómo se siente cuidando a estos seres.
+      En la web, el botón <a href="/?vivo&amp;agente">«el agente»</a> muestra cada despertar completo.</p>
   </section>
 
   <section id="mundos">
