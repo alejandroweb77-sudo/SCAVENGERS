@@ -48,7 +48,10 @@
       if (pedido === "ambient") sonido.estilos[mundo] = "ambient";
       else if (pedido === "ritmo" || nombre.replace(/\s/g, "").startsWith(pedido)) sonido.estilos[mundo] = nombre;
     }
-  let conSonido = q.get("sonido") !== "0";
+  // &fondo: el mundo como fondo de la portada de la web (va en un iframe): solo la bandeja,
+  // sin paneles, sin lupa, sin textos y sin sonido.
+  const FONDO = q.has("fondo");
+  let conSonido = q.get("sonido") !== "0" && !FONDO;
   let sonidoListo = false;
   const camara = new SCV.Camara(parseFloat(q.get("giro")) || 77);
   let gl = null;
@@ -120,6 +123,7 @@
   window.addEventListener("resize", ajustar);
   ajustar();
   if (TRANSMISION) document.body.classList.add("transmision");
+  if (FONDO) document.body.classList.add("sin-cursor");
   // &menu: para usarlo a mano (también al transmitir a una tele): el cursor y el menú siempre a la vista.
   const MANUAL = q.has("menu");
   if (MANUAL) document.body.classList.add("manual");
@@ -196,7 +200,7 @@
     menu.value = mundoActual;
     menu.hidden = false;
     const barra = document.getElementById("barra");
-    if (barra && !TRANSMISION) barra.hidden = false;
+    if (barra && !TRANSMISION && !FONDO) barra.hidden = false;
   }
   let listaMundos = [];
   async function cambiarMundo(clave) {
@@ -535,7 +539,8 @@
       grabado: GRABAR > 0,               // tramo grabado para el bucle: no dice "en vivo"
       cartel: q.get("cartel") || "",     // transmisión: cartel fijo (líneas separadas por |)
       camara: camara.actualizar(ahoraMs / 1000),
-      particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0", verReflexion,
+      fondo: FONDO,
+      particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0" && !FONDO, verReflexion,
       fasePulso: sonidoListo && !sonido.silencio ? sonido.fase() : null,
       elegida: partida ? (partida.idsEn(tick).includes(elegida) ? elegida : partida.idsEn(tick)[0]) : null,
     });

@@ -177,6 +177,9 @@ def crear_servidor(puerto: int = 8765, host: str = "127.0.0.1",
                                     "application/json; charset=utf-8")
             if ruta == "/cuaderno":
                 return self._estatico("/cuaderno.html")
+            if ruta in ("", "/") and not url.query:
+                # La portada de la web; el visor es "/?vivo" (y la transmisión lo abre con parámetros).
+                return self._estatico("/inicio.html")
             if ruta == "/proyecto":
                 # Qué es SCAVENGERS, en secciones (la descripción larga del canal, ordenada).
                 return self._estatico("/proyecto.html")

@@ -714,6 +714,7 @@
     ctx.save();
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
     if (!partida || !partida.inicio) {
+      if (vista.fondo) { ctx.restore(); return; }
       texto(ctx, vista.mensaje || "esperando datos…", W / 2, H / 2, { tam: 20, color: C.tenue, alinear: "center", espacio: 2 });
       ctx.restore();
       return;
@@ -724,6 +725,7 @@
     Object.assign(ZONA_TENSION, grande ? TENSION_GRANDE : TENSION_NORMAL);
     if (SCV.usarMundoGrande) SCV.usarMundoGrande(grande);
     SCV.dibujarEscena(ctx, partida, tick, est, vista);
+    if (vista.fondo) { ctx.restore(); return; }   // portada de la web: solo la bandeja
     dibujarEncabezado(ctx, partida, tick, est, vista);
     if (grande) {   // los paneles, tal cual pero más chicos, arrimados a la derecha
       ctx.save();

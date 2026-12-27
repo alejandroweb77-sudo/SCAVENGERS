@@ -1008,7 +1008,7 @@
     }
 
     // La celda que mira la lupa.
-    const lupa = celdaLupa(partida, tick, vista);
+    const lupa = vista.fondo ? null : celdaLupa(partida, tick, vista);
     if (lupa) {
       cuadrilatero(ctx, pr, lupa.x, lupa.y, lupa.x + 1, lupa.y + 1, 0);
       ctx.strokeStyle = rgba(P.blanco, 0.9); ctx.lineWidth = 1.5; ctx.stroke();
@@ -1016,7 +1016,7 @@
       ctx.strokeStyle = rgba(P.blanco, 0.35); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
 
-    if (viva && yo) {
+    if (viva && yo && !vista.fondo) {
       const inc = incertidumbre(partida, tick, elegida);
       SCV.texto(ctx, `incertidumbre del agente${varias ? ` sobre la ${elegida}` : ""}  σ ${inc.sigma.toFixed(1).replace(".", ",")} celdas`,
         MUNDO.x + MUNDO.ancho - 18, MUNDO.y + 30, { tam: 12, color: P.tenue, espacio: 1, alinear: "right" });
