@@ -40,6 +40,23 @@
   #barra #mundo:focus { outline: 1px solid #666; }
   @media (max-width: 760px) { #barra { padding: 10px 14px; } #barra .marca { display: none; }
     #barra .links { gap: 14px; font-size: 12px; } #barra .ocultable { display: none; } }
+  /* El panel del agente en la web: texto real sobre el lienzo, más grande y con desplazamiento. */
+  #panel-agente { position: fixed; z-index: 2; overflow-y: auto; overscroll-behavior: contain; padding: 4px 10px 10px 4px;
+                  color: #e6e3da; font: 15px/1.5 "JetBrains Mono", "SF Mono", Menlo, monospace; -webkit-user-select: text; user-select: text;
+                  cursor: auto; scrollbar-width: thin; scrollbar-color: #4c4960 transparent;
+                  -webkit-mask-image: linear-gradient(#000 88%, transparent); mask-image: linear-gradient(#000 88%, transparent); }
+  #panel-agente[hidden] { display: none; }
+  #panel-agente .d { padding: 10px 0 12px; border-bottom: 1px solid #22212b; }
+  #panel-agente .cab { color: #fff; font-weight: 500; }
+  #panel-agente .cab span { float: right; color: #8e8aa3; font-weight: 400; font-size: 13px; }
+  #panel-agente .pensando { color: #7ce0b4; }
+  #panel-agente .mot { color: #8e8aa3; font-size: 13.5px; }
+  #panel-agente .acc { margin-top: 4px; }
+  #panel-agente .frase { color: #ffe2b8; margin-top: 8px; }
+  #panel-agente .nota { color: #b9b5aa; margin-top: 6px; font-size: 14px; }
+  #panel-agente .reglas { color: #9fc6ff; font-size: 13.5px; padding-bottom: 8px; border-bottom: 1px solid #22212b; }
+  #panel-agente .reglas ul { margin: 4px 0 0; padding-left: 1em; }
+  #panel-agente .vacio { color: #66637a; }
   /* El cajón del agente: los despertares completos, con letra grande y desplazamiento. */
   #cajon { position: fixed; top: 0; right: 0; bottom: 0; width: min(480px, 100vw); z-index: 4;
            background: rgba(10, 10, 14, 0.96); border-left: 1px solid #2e2c3a; color: #ece9e1;
@@ -70,6 +87,7 @@
 </style>
 </head>
 <body>
+<div id="panel-agente" hidden aria-label="los despertares del agente"></div>
 <nav id="barra" hidden aria-label="secciones">
   <a class="marca" href="/">SCAVENGERS</a>
   <div class="links">

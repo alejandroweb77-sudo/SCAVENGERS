@@ -105,6 +105,29 @@
   // &piso=0: sin la capa del piso (para comparar). Al grabar no: la capa se repinta 4 veces por segundo
   // y en un tramo de 24 cuadros por segundo eso se ve como un tironeo.
   const CAPA_PISO = LIGERO && q.get("piso") !== "0" && !(parseFloat(q.get("grabar")) > 0);
+  // En la web, el panel del agente es texto de verdad, más grande y con desplazamiento (#panel-agente).
+  const PANEL_HTML = !TRANSMISION && !FONDO && !CUADROS && q.get("panel") !== "0";
+  const panelAg = document.getElementById("panel-agente");
+  let firmaPanel = "", lugarPanel = "";
+  if (panelAg && PANEL_HTML) {
+    for (const ev of ["wheel", "pointerdown", "mousedown", "click", "dblclick", "touchstart", "touchmove"])
+      panelAg.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+  }
+  function ponerPanelAgente(partida, tick) {
+    if (!panelAg || !PANEL_HTML) return;
+    const z = SCV.zonaAgente;
+    if (!partida || !z) { panelAg.hidden = true; return; }
+    const r = lienzo.getBoundingClientRect(), f = r.width / lienzo.width;
+    const lugar = [r.left + z.x * f, r.top + z.y * f, z.w * f, z.h * f].map(Math.round).join(",");
+    if (lugar !== lugarPanel) {
+      const [x, y, w, h] = lugar.split(",");
+      Object.assign(panelAg.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
+      lugarPanel = lugar;
+    }
+    const a = SCV.htmlAgente(partida, tick);
+    if (a.firma !== firmaPanel) { const s = panelAg.scrollTop; panelAg.innerHTML = a.html; panelAg.scrollTop = s; firmaPanel = a.firma; }
+    panelAg.hidden = false;
+  }
   function ajustar() {
     const k = Math.min(window.innerWidth / SCV.W, window.innerHeight / SCV.H);
     lienzo.style.width = SCV.W * k + "px";
@@ -546,10 +569,12 @@
       cartel: q.get("cartel") || "",     // transmisión: cartel fijo (líneas separadas por |)
       camara: camara.actualizar(ahoraMs / 1000),
       fondo: FONDO,
+      agenteHtml: PANEL_HTML,
       particulas, gl, lupa, lupaVisible: q.get("lupa") !== "0" && !FONDO, verReflexion,
       fasePulso: sonidoListo && !sonido.silencio ? sonido.fase() : null,
       elegida: partida ? (partida.idsEn(tick).includes(elegida) ? elegida : partida.idsEn(tick)[0]) : null,
     });
+    ponerPanelAgente(partida, tick);
   }
 
   // ---------------------------------------------------------------- video adelantado (&cuadros)

@@ -409,6 +409,12 @@
     const x = DER.x, ancho = 380;
     titulo(ctx, "el agente", x, 400);
     texto(ctx, partida.inicio.jugador || "", x + ancho, 400, { tam: 13, color: C.tenue, alinear: "right" });
+    if (vista.agenteHtml) {
+      // En la web el panel es texto de verdad (más grande y con desplazamiento): acá solo se marca dónde va.
+      const m = ctx.getTransform(), a = m.transformPoint(new DOMPoint(x - 4, 416)), b = m.transformPoint(new DOMPoint(x + ancho + 8, 684));
+      SCV.zonaAgente = { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
+      return;
+    }
     const d = partida.ultimoAntes(partida.despertares, tick);
     const tpd = partida.ticksPorDia;
     const piensa = partida.ultimoAntes(partida.pensando, tick);
@@ -791,6 +797,31 @@
     ancho: TENSION_NORMAL.ancho * ESCALA_PANELES, alto: TENSION_NORMAL.alto * ESCALA_PANELES, ventana: TENSION_NORMAL.ventana,
   };
 
-  Object.assign(SCV, { dibujar, ritmo, peorZona, W, H, ZONA_TENSION, hora, texto, NOMBRE_ACCION });
+  // El panel del agente como texto (web): los últimos despertares completos, el más nuevo arriba.
+  const escHtml = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function htmlAgente(partida, tick) {
+    const tpd = partida.ticksPorDia;
+    const lista = (partida.despertares || []).filter((d) => d.tick <= tick).slice(-15).reverse();
+    const piensa = partida.ultimoAntes(partida.pensando, tick);
+    const reglas = partida.reglasEn(tick), max = partida.inicio.max_reglas || 6;
+    let h = "";
+    if (piensa && (!lista[0] || piensa.n > lista[0].n))
+      h += `<div class="d"><div class="cab pensando">pensando… despertar ${piensa.n} · ${escHtml(hora(piensa.tick, tpd).texto)}</div><div class="mot">${escHtml(piensa.motivos.join(" · "))}</div></div>`;
+    const q = lista[0] && lista[0].quedan_hoy;
+    h += `<div class="reglas">reglas activas ${reglas.length}/${max}${q !== undefined && lista[0] && hora(tick, tpd).dia === hora(lista[0].tick, tpd).dia ? ` · quedan ${q} despertares hoy` : ""}`
+      + (reglas.length ? "<ul>" + reglas.map((r) => `<li>${escHtml(r)}</li>`).join("") + "</ul>" : "") + "</div>";
+    if (!lista.length) h += '<div class="d vacio">todavía no se despertó</div>';
+    for (const d of lista) {
+      const acc = d.acciones || [];
+      h += `<div class="d"><div class="cab">despertar ${d.n} · ${escHtml(hora(d.tick, tpd).texto)} <span>${escHtml(haceTexto(tick - d.tick))}</span></div>`
+        + `<div class="mot">${escHtml((d.motivos || []).join(" · "))}</div>`
+        + (acc.length ? acc.map((a) => `<div class="acc">→ ${escHtml(accionTexto(a))}</div>`).join("") : '<div class="acc">→ esperó, sin tocar nada</div>')
+        + (d.frase ? `<div class="frase">«${escHtml(d.frase)}»</div>` : "")
+        + (d.nota ? `<div class="nota">“${escHtml(d.nota)}”</div>` : "") + "</div>";
+    }
+    return { firma: [lista[0] && lista[0].n, piensa && piensa.n, reglas.length, lista.length, Math.floor(tick / 15)].join("|"), html: h };
+  }
+
+  Object.assign(SCV, { htmlAgente, dibujar, ritmo, peorZona, W, H, ZONA_TENSION, hora, texto, NOMBRE_ACCION });
   if (typeof module !== "undefined") module.exports = SCV;
 })(typeof globalThis !== "undefined" ? globalThis : this);
