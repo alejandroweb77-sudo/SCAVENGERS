@@ -88,6 +88,8 @@
     .fila3, .cifras { grid-template-columns: 1fr; } .fila4, .mundos { grid-template-columns: 1fr 1fr; }
     h2 { font-size: 30px; } .escena { height: 760px; } .escena h2 { font-size: 30px; } .escena .txt { flex-direction: column; align-items: flex-start; }
     footer { grid-template-columns: 1fr 1fr; }
+    /* en el celular la bandeja más chica y centrada, así se ven las criaturas */
+    .vivo-fondo iframe { transform: translate(-50%, -50%) translate(200px, 10px) scale(.62); }
   }
   @media (max-width: 520px) { .fila4, .mundos { grid-template-columns: 1fr; } }
 </style>
@@ -282,9 +284,9 @@ for (const cv of document.querySelectorAll("canvas[data-i]")) {
   if (i === 2) { x.beginPath(); for (let k = 0; k <= 60; k++) { const u = k / 60; x.lineTo(18 + u * 52, 44 + Math.sin(u * 18) * 14 * Math.sin(u * Math.PI)); } x.stroke(); }
 }
 
-// El fondo de la portada: el mundo en vivo en computadoras; en celulares, el dibujo de luz (más liviano).
+// El fondo de la portada: el mundo en vivo (también en celulares); con ahorro de datos, el dibujo de luz.
 (() => {
-  const liviano = matchMedia("(max-width: 760px), (pointer: coarse)").matches || navigator.connection && navigator.connection.saveData;
+  const liviano = !!(navigator.connection && navigator.connection.saveData);   // solo con "ahorro de datos"
   const marco = document.getElementById("fondo");
   if (liviano) { marco.remove(); document.getElementById("dunas").style.display = "block"; dibujarDunas(); return; }
   marco.src = "/?vivo&fondo&canal";
