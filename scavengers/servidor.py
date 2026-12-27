@@ -27,6 +27,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 CARPETA_VISOR = Path(__file__).parent / "visor"
+# Los parámetros que entiende el visor (visor/app.js y agente.js): con alguno, "/" abre el visor.
+PARAMETROS_VISOR = {"agente", "canal", "cartel", "criatura", "cuadros", "estilo", "fondo", "giro", "gl", "grabar",
+                    "grande", "lienzo", "ligero", "lupa", "menu", "mundo", "particulas", "partida", "piso", "puerto",
+                    "retraso", "rotar", "solosonido", "sonido", "stream", "transmision", "velocidad", "vivo"}
 
 
 def ip_local() -> str | None:
@@ -177,8 +181,9 @@ def crear_servidor(puerto: int = 8765, host: str = "127.0.0.1",
                                     "application/json; charset=utf-8")
             if ruta == "/cuaderno":
                 return self._estatico("/cuaderno.html")
-            if ruta in ("", "/") and not url.query:
+            if ruta in ("", "/") and not (set(parse_qs(url.query, keep_blank_values=True)) & PARAMETROS_VISOR):
                 # La portada de la web; el visor es "/?vivo" (y la transmisión lo abre con parámetros).
+                # Otros parámetros (?fbclid de Instagram, ?utm_...) siguen llevando a la portada.
                 return self._estatico("/inicio.html")
             if ruta == "/proyecto":
                 # Qué es SCAVENGERS, en secciones (la descripción larga del canal, ordenada).
