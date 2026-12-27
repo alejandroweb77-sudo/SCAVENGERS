@@ -30,7 +30,7 @@ comparar el CTR en YouTube Studio.
 
 ```
 Un ecosistema simulado que no se apaga nunca, y un agente que lo cuida: sin él el mundo se muere, pero si toca de más también. Y cada reacción suena en armonía.
-Acá el tiempo va lento: un día dura 8 horas. En la web elegís qué mundo mirar, al instante: http://77.216.226.54/
+Acá el tiempo va lento: un día dura 8 horas. En la web elegís qué mundo mirar, al instante: https://scavengers-eco.top/
 
 POR QUÉ EXISTE
 SCAVENGERS es un banco de pruebas para agentes: una bandeja de agua de 32 × 32 cm simulada con física y química de verdad (calor, oxígeno, ciclo del nitrógeno, pH, evaporación). El agente no ve lo que siente cada criatura: lo deduce por cómo se mueve. Vos ves las dos cosas: lo que pasa adentro y lo que el agente cree que pasa.
@@ -79,9 +79,9 @@ CÓMO LEER EL RELOJ
 Arriba a la derecha, el DÍA y la hora del ecosistema. En este canal un día dura 8 horas reales: una hora del ecosistema son 20 minutos (lo que dura cada mundo en pantalla), con 4 horas reales de luz y 4 de noche (la hora se pone violeta).
 
 ¿QUERÉS ELEGIR EL MUNDO? ANDÁ A LA WEB
-http://77.216.226.54/
+https://scavengers-eco.top/
 Los mismos mundos que ves acá, sin diferido. Elegís el mundo, girás la cámara y usás la lupa. Hacé un clic para que suene.
-El cuaderno del agente: http://77.216.226.54/cuaderno
+El cuaderno del agente: https://scavengers-eco.top/cuaderno
 
 #ecosistema #terrario #simulacion #envivo #musicagenerativa
 ```
@@ -90,7 +90,7 @@ El cuaderno del agente: http://77.216.226.54/cuaderno
 
 ```
 Un ecosistema simulado que no se apaga nunca: química del agua real, criaturas que nacen y mueren, y un agente que decide si lo toca o lo deja en paz.
-Acá el tiempo va lento: un día dura 8 horas. En la web elegís qué mundo mirar, al instante: http://77.216.226.54/
+Acá el tiempo va lento: un día dura 8 horas. En la web elegís qué mundo mirar, al instante: https://scavengers-eco.top/
 
 POR QUÉ EXISTE
 SCAVENGERS es un banco de pruebas para agentes. Una bandeja de agua de 32 × 32 cm, simulada con física y química de verdad: el calor se difunde, el oxígeno se disuelve según la ley de Henry, el nitrógeno pasa de amonio a nitrito y a nitrato, el pH sigue al carbonato, el agua se evapora. Adentro vive una colonia.
@@ -168,7 +168,7 @@ En este canal el tiempo va lento: un día del ecosistema dura 8 horas reales, as
 · Las perturbaciones llegan cada 2,5 a 5 días del ecosistema: en el canal, una cada uno o dos días reales.
 
 ¿QUERÉS ELEGIR EL MUNDO? ANDÁ A LA WEB
-http://77.216.226.54/
+https://scavengers-eco.top/
 Son los mismos cuatro mundos que se transmiten acá, con dos diferencias:
 · Lo ves al instante, sin el diferido de la transmisión.
 · Elegís el mundo desde el menú de arriba, en lugar de esperar a que roten.
@@ -176,7 +176,7 @@ Podés girar la cámara arrastrando, acercar con la rueda y elegir criatura con 
 El canal es para dejarlo de fondo. La web es para explorar.
 
 EL CUADERNO DEL AGENTE
-http://77.216.226.54/cuaderno
+https://scavengers-eco.top/cuaderno
 Lo que el agente anota en su cuaderno (una parte general y una página por mundo), sus reglas y sus últimas visitas, con la frase que deja en cada una.
 
 PREGUNTAS
@@ -200,7 +200,7 @@ Lo cuida un agente que no ve lo que sienten las criaturas. Sin él, el mundo se 
 
 La música la genera el ecosistema en tiempo real: cada cosa que pasa deja una nota.
 
-Acá un día del ecosistema dura 8 horas. En la web elegís el mundo y lo ves al instante: http://77.216.226.54/
+Acá un día del ecosistema dura 8 horas. En la web elegís el mundo al instante: https://scavengers-eco.top/
 ```
 
 (Unos 992 caracteres.)
@@ -245,7 +245,7 @@ Acá un día del ecosistema dura 8 horas. En la web elegís el mundo y lo ves al
 
 ```
 Bienvenido a SCAVENGERS. Lo que ves es un ecosistema simulado que corre sin parar, y un agente que decide si lo toca o no: sin él el mundo se muere, pero si toca de más también. Un solo agente cuida los cuatro mundos y entra unas 3 veces por día de juego en cada uno. La música la hace el propio mundo.
-Acá un día dura 8 horas y el mundo cambia cada 20 minutos. Para elegir el mundo y mirarlo al instante: http://77.216.226.54/
+Acá un día dura 8 horas y el mundo cambia cada 20 minutos. Para elegir el mundo y mirarlo al instante: https://scavengers-eco.top/
 ¿Qué hace el agente? Mirá el panel "el agente" a la derecha. Preguntá lo que quieras en el chat.
 ```
 

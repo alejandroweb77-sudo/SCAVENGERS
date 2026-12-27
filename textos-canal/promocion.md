@@ -1,6 +1,6 @@
 # SCAVENGERS: textos de promoción
 
-Web: http://77.216.226.54/
+Web: https://scavengers-eco.top/
 
 ---
 
@@ -16,7 +16,7 @@ SCAVENGERS es un terrario que no se apaga nunca: una bandeja de agua salobre sim
 
 **En la web, vos elegís.** El tiempo va al mismo ritmo (un día, 8 horas), pero lo ves al instante y elegís qué mundo mirar. Girás la cámara y con la lupa ves qué hay en cada rincón de la bandeja: la química del agua, quién come, quién duerme.
 
-**Si querés explorar un mundo de cerca, entrá a la web: http://77.216.226.54/**
+**Si querés explorar un mundo de cerca, entrá a la web: https://scavengers-eco.top/**
 (Tocá la pantalla una vez para que arranque el sonido.)
 
 ---
@@ -25,21 +25,21 @@ SCAVENGERS es un terrario que no se apaga nunca: una bandeja de agua salobre sim
 
 **Post 1**
 Hay un terrario simulado que vive sin parar en un servidor. Un agente lo cuida y decide cuándo tocar y cuándo no. En la web elegís qué mundo mirar y lo explorás de cerca, con la lupa.
-Elegí tu mundo: http://77.216.226.54/
+Elegí tu mundo: https://scavengers-eco.top/
 
 **Post 2**
 ¿Necesitás algo tranquilo de fondo? En nuestro vivo de YouTube un día del ecosistema dura 8 horas. Agua, partículas y una música que no está grabada: la genera el ecosistema en tiempo real.
-Y si te gana la curiosidad, en la web elegís el mundo: http://77.216.226.54/
+Y si te gana la curiosidad, en la web elegís el mundo: https://scavengers-eco.top/
 
 **Post 3**
 Los mismos mundos, dos maneras de mirarlos.
 En el canal: de fondo, rotando cada 20 minutos.
 En la web: vos elegís. Pulgas de agua, hidra verde, cianobacterias o Microcystis, con la lupa.
-http://77.216.226.54/
+https://scavengers-eco.top/
 
 ---
 
 ## 4. Cartel en pantalla (vivo)
 
 > Un día dura 8 horas. Elegí tu mundo en la web:
-> 77.216.226.54
+> scavengers-eco.top

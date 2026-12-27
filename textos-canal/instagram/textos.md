@@ -1,13 +1,13 @@
 # SCAVENGERS en Instagram: copys, historias y calendario
 
-Web: http://77.216.226.54/ · Canal: [LINK DEL CANAL]
+Web: https://scavengers-eco.top/ · Canal: [LINK DEL CANAL]
 
 Nombre: **SCAVENGERS · ecosistema virtual perpetuo**. Usalo en el nombre del perfil o en la primera línea de la bio, por ejemplo:
 
 ```
 SCAVENGERS · ecosistema virtual perpetuo
 Un agente cuida un mundo de agua simulado. La música la hace el mundo.
-Vivo 24/7 ↓ · web: 77.216.226.54
+Vivo 24/7 ↓ · web: scavengers-eco.top
 ```
 
 Antes de publicar:
@@ -52,7 +52,7 @@ Y la música no está grabada: la genera el propio ecosistema, mientras pasa.
 
 El mismo mundo, dos maneras de mirarlo (en los dos, un día dura 8 horas):
 → Vivo en YouTube (link en la bio): los cuatro mundos se turnan cada 20 minutos. Para dejar de fondo.
-→ La web, 77.216.226.54: elegís el mundo y lo ves al instante, girás la cámara y usás la lupa.
+→ La web, scavengers-eco.top: elegís el mundo y lo ves al instante, girás la cámara y usás la lupa.
 
 Deslizá para ver cómo funciona →
 
@@ -75,7 +75,7 @@ Se clonan, ponen huevos de resistencia, heredan genes y envejecen, en una bandej
 
 Las cuida un agente que entra unas 3 veces por día y no ve lo que sienten: solo cómo se mueven. Si no hace nada, se extinguen en 9 de cada 10 mundos. Si se pasa de cuidado, el agua queda segura solo el 15 % del tiempo y la colonia se desploma una y otra vez. El punto justo está en el medio.
 
-¿Las querés mirar de cerca? En la web elegís el mundo y usás la lupa: 77.216.226.54
+¿Las querés mirar de cerca? En la web elegís el mundo y usás la lupa: scavengers-eco.top
 Y si preferís algo lento de fondo, el vivo está en la bio.
 
 #daphnia #pulgasdeagua #ecosistemavirtual #ecosistema #simulacion #vidaartificial #musicagenerativa #creativecoding #terrario
@@ -98,7 +98,7 @@ En el vivo de YouTube los cuatro mundos se turnan cada 20 minutos. Es para dejar
 
 En la web elegís vos: qué mundo mirar, desde dónde (girás la cámara) y qué tan de cerca (con la lupa ves la química de cada rincón). Y lo ves al instante.
 
-Web: 77.216.226.54 (tocá la pantalla para que suene)
+Web: scavengers-eco.top (tocá la pantalla para que suene)
 Vivo: link en la bio
 
 #ecosistemavirtual #ecosistema #simulacion #envivo #musicagenerativa #vidaartificial #creativecoding #terrario
@@ -117,7 +117,7 @@ Zona libre de ~250 px arriba y abajo: no hay texto ahí. Si agregás stickers, q
 | 3 | `historias/historia-03.png` | Lo cuida un agente. No ve lo que sienten las criaturas. Solo cómo se mueven. Entra unas 3 veces por día. ¿Interviene o deja que el mundo siga solo? | Encuesta: "¿Qué harías vos?" · Intervengo / Espero. Debajo del texto verde (y ≈ 1580). |
 | 4 | `historias/historia-04.png` | Si no entra, el mundo se muere. Si entra de más, también. Sin cuidado: 9 de 10 mundos de pulgas se extinguen. Tocando de más: 8 de 10 mundos de cianobacterias desaparecen. → esperó, sin tocar nada | Slider de emoji (una planta) con la pregunta "¿Cuánta paciencia tenés?" en el hueco entre el título y las cajas (y ≈ 720–840). |
 | 5 | `historias/historia-05.png` | La música no está grabada. La hace el ecosistema, mientras pasa. Cada criatura, una nota. Cuando pasan cosas, sube el ritmo. De noche, baja. | Ideal: en lugar de la placa fija, grabá 10–15 s de pantalla de la web con sonido y poné la placa encima. Si va fija, sumá el sticker de música apagado o nada. |
-| 6 | `historias/historia-06.png` | El mismo mundo, dos maneras de mirarlo. Vivo: de fondo, rotan los 4 mundos. Web: vos elegís, al instante. | **Sticker de link** sobre el recuadro punteado naranja (y ≈ 1340–1475): http://77.216.226.54/ con texto "ENTRÁ AL MUNDO". Si querés un segundo link, mencioná el canal con otro sticker de link a [LINK DEL CANAL] con texto "VIVO 24/7", debajo (y ≈ 1540). |
+| 6 | `historias/historia-06.png` | El mismo mundo, dos maneras de mirarlo. Vivo: de fondo, rotan los 4 mundos. Web: vos elegís, al instante. | **Sticker de link** sobre el recuadro punteado naranja (y ≈ 1340–1475): https://scavengers-eco.top/ con texto "ENTRÁ AL MUNDO". Si querés un segundo link, mencioná el canal con otro sticker de link a [LINK DEL CANAL] con texto "VIVO 24/7", debajo (y ≈ 1540). |
 
 Después de publicarlas, guardalas en un destacado "SCAVENGERS" (portada: la hidra, `../identidad/avatar.png`).
 

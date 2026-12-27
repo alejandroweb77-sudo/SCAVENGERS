@@ -45,7 +45,7 @@ EL AGENTE
 · "despertar 12 · 14:20" (o "todavía no se despertó"): la última vez que entró, y debajo qué hizo o "esperó, sin tocar nada".
 · "despertares hoy: quedan 5": cuántas visitas le quedan en este día de juego. Un solo agente cuida los cuatro mundos y reparte 12 visitas por día entre todos, con al menos 1 para cada mundo.
 · dice: «…»: la frase que el agente le deja a quien mira, en primera persona: qué hizo o por qué no tocó nada, y cómo lo vive. Cambia en cada visita.
-· La línea entre comillas, más gris: su nota, la página de este mundo en su cuaderno. El cuaderno entero está en http://77.216.226.54/cuaderno
+· La línea entre comillas, más gris: su nota, la página de este mundo en su cuaderno. El cuaderno entero está en https://scavengers-eco.top/cuaderno
 · "reglas activas 3/6": cuántas reglas automáticas tiene, de 6 posibles.
 
 LA CRIATURA (PANEL DE AL LADO)
