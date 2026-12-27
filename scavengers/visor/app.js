@@ -32,6 +32,8 @@
   let partida = null;
   let vivo = false;
   let tick = 0, tickPrevio = null;
+  // El cajón del agente (agente.js) lee de acá el mundo y el momento en pantalla.
+  SCV.estadoVisor = () => ({ partida, tick });
   let velocidad = parseFloat(q.get("velocidad")) || 10;
   let pausa = false;
   let mensaje = "cargando…";
@@ -193,6 +195,8 @@
     if (!lista.some((m) => m.clave === mundoActual)) mundoActual = lista[0].clave;
     menu.value = mundoActual;
     menu.hidden = false;
+    const barra = document.getElementById("barra");
+    if (barra && !TRANSMISION) barra.hidden = false;
   }
   let listaMundos = [];
   async function cambiarMundo(clave) {

@@ -33,9 +33,21 @@
   .hizo { margin: 2px 0 0; }
   .cupo { color: var(--tenue); font-size: 13px; }
   .pensando { color: var(--menta); font-size: 13px; }
+  nav { position: sticky; top: 0; z-index: 2; background: rgba(5, 5, 5, 0.94); border-bottom: 1px solid var(--linea);
+        display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 12px 20px; font-size: 14px; letter-spacing: .04em; }
+  nav a { color: var(--tenue); text-decoration: none; }
+  nav a:hover, nav a.aqui { color: var(--tinta); }
+  nav .marca { color: var(--tinta); font-weight: 600; letter-spacing: .14em; margin-right: 6px; }
 </style>
 </head>
 <body>
+<nav aria-label="secciones">
+  <a class="marca" href="/">SCAVENGERS</a>
+  <a href="/">los mundos</a>
+  <a href="/?vivo&amp;agente">el agente</a>
+  <a href="/proyecto">el proyecto</a>
+  <a class="aqui" href="/cuaderno">cuaderno</a>
+</nav>
 <main>
   <header><img src="emblema.png" alt=""><h1>El cuaderno del agente</h1></header>
   <p class="sub">Lo que el agente que cuida los mundos de SCAVENGERS anota, hace y cuenta. Se actualiza solo.

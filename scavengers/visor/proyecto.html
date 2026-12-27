@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCAVENGERS · el proyecto</title>
+<meta name="description" content="SCAVENGERS: un ecosistema simulado que funciona sin interrupción y un agente que lo cuida. Qué es, cómo funciona, qué se ve y qué se escucha.">
+<link rel="icon" href="emblema.png">
+<style>
+  :root { --fondo: #050505; --tinta: #ece9e1; --tenue: #8f8b82; --muy: #5b5852; --linea: #26251f;
+          --menta: #7ce0b4; --claro: #ffe2b8; --violeta: #8c7cff; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+  body { margin: 0; background: var(--fondo); color: var(--tinta);
+         font: 17px/1.65 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  nav { position: sticky; top: 0; z-index: 2; background: rgba(5, 5, 5, 0.94); border-bottom: 1px solid var(--linea);
+        display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 12px 20px; font-size: 14px; letter-spacing: .04em; }
+  nav a { color: var(--tenue); text-decoration: none; }
+  nav a:hover, nav a.aqui { color: var(--tinta); }
+  nav .marca { color: var(--tinta); font-weight: 600; letter-spacing: .14em; margin-right: 6px; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 80px; }
+  header { display: flex; align-items: center; gap: 14px; }
+  header img { width: 44px; height: 44px; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: .03em; }
+  .entrada { font-size: 19px; color: var(--claro); margin: 22px 0 10px; }
+  .indice { border: 1px solid var(--linea); padding: 14px 18px; margin: 26px 0 8px; columns: 2; column-gap: 28px; font-size: 15px; }
+  .indice a { color: var(--menta); text-decoration: none; display: block; padding: 2px 0; break-inside: avoid; }
+  section { border-top: 1px solid var(--linea); margin-top: 44px; padding-top: 6px; }
+  h2 { font-size: 14px; letter-spacing: .18em; text-transform: uppercase; color: var(--tenue); margin: 22px 0 14px; font-weight: 600; }
+  h3 { font-size: 17px; margin: 20px 0 6px; color: var(--tinta); }
+  ul { padding-left: 1.2em; margin: 8px 0; }
+  li { margin: 4px 0; }
+  em.cientifico { color: var(--claro); font-style: italic; }
+  a { color: var(--menta); }
+  .nota { color: var(--tenue); font-size: 15px; }
+  .cifras { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0; }
+  .cifras > div { border: 1px solid var(--linea); padding: 12px 16px; }
+  .cifras h3 { margin-top: 2px; font-size: 15px; color: var(--violeta); letter-spacing: .04em; }
+  .boton { display: inline-block; border: 1px solid var(--menta); color: var(--menta); padding: 8px 16px; border-radius: 6px;
+           text-decoration: none; margin: 6px 10px 6px 0; }
+  @media (max-width: 640px) { .indice { columns: 1; } .cifras { grid-template-columns: 1fr; } body { font-size: 16px; } }
+</style>
+</head>
+<body>
+<nav aria-label="secciones">
+  <a class="marca" href="/">SCAVENGERS</a>
+  <a href="/">los mundos</a>
+  <a href="/?vivo&amp;agente">el agente</a>
+  <a class="aqui" href="/proyecto">el proyecto</a>
+  <a href="/cuaderno">cuaderno</a>
+</nav>
+<main>
+  <header><img src="emblema.png" alt=""><h1>SCAVENGERS · ecosistema virtual perpetuo</h1></header>
+
+  <p class="entrada">Un ecosistema simulado que funciona sin interrupción y un agente que lo cuida. Sin su
+    intervención el mundo colapsa; con una intervención excesiva, también. Cada interacción y cada reacción
+    del ecosistema tiene un sonido propio.</p>
+  <p>Un día del ecosistema dura ocho horas reales. Los mundos pueden observarse en directo desde
+    <a href="/">esta web</a>, que permite elegir el mundo, girar la cámara y examinar cualquier celda con la lupa.</p>
+  <p><a class="boton" href="/">Ver los mundos</a><a class="boton" href="/cuaderno">El cuaderno del agente</a></p>
+
+  <div class="indice" aria-label="índice">
+    <a href="#proposito">Propósito</a>
+    <a href="#agente">El agente y su límite</a>
+    <a href="#mundos">Los mundos</a>
+    <a href="#vida">El ciclo de vida</a>
+    <a href="#sonido">El sonido</a>
+    <a href="#pantalla">Cómo leer la pantalla</a>
+    <a href="#reloj">El reloj</a>
+    <a href="#transmision">La transmisión</a>
+  </div>
+
+  <section id="proposito">
+    <h2>Propósito</h2>
+    <p>SCAVENGERS es un banco de pruebas para agentes. Simula una bandeja de agua de 32 × 32 cm con física y
+      química reales: transferencia de calor, oxígeno disuelto, ciclo del nitrógeno, pH y evaporación.</p>
+    <p>El agente no conoce el estado interno de las criaturas. Solo dispone de las mediciones del agua y de lo
+      que puede observar, y a partir de eso debe deducir cómo están. La pantalla muestra las dos perspectivas:
+      lo que ocurre realmente dentro de la bandeja y lo que el agente supone que ocurre.</p>
+  </section>
+
+  <section id="agente">
+    <h2>El agente y su límite</h2>
+    <p>Cada mundo se evaluó durante 60 días de juego, en 10 réplicas independientes, sin intervención y con
+      intervención excesiva.</p>
+    <div class="cifras">
+      <div>
+        <h3>Sin intervención</h3>
+        <ul>
+          <li>Las pulgas de agua se extinguen en 9 de cada 10 mundos.</li>
+          <li>Las hidras mueren todas de hambre (0 de 40 sobreviven).</li>
+          <li>En la bahía, el agua permanece en zona segura solo el 18 % del tiempo (66 % con un cuidado mesurado).</li>
+          <li>Las cianobacterias son la excepción: se sostienen solas, porque producen su propio oxígeno.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Con intervención excesiva</h3>
+        <ul>
+          <li>El agua de las pulgas está en zona segura solo el 15 % del tiempo y la colonia colapsa reiteradamente.</li>
+          <li>Las hidras mueren todas.</li>
+          <li>Las cianobacterias desaparecen en 8 de cada 10 mundos: el alimento sobrante se descompone.</li>
+          <li>En la bahía se registran 118 muertes prematuras.</li>
+        </ul>
+      </div>
+    </div>
+    <p>Por eso las intervenciones son escasas. Un único agente atiende los cuatro mundos y reparte 12 visitas
+      por día de juego entre todos: unas tres por mundo y al menos una en cada uno. Puede mantener hasta seis
+      reglas activas por mundo. En cada visita debe elegir la intervención mínima necesaria, sin saturar el mundo
+      de cambios. Con frecuencia la mejor decisión es la que su panel registra como «esperó, sin tocar nada».</p>
+    <p>Sus decisiones, sus notas y lo que comunica a quien observa quedan registrados en
+      <a href="/cuaderno">el cuaderno del agente</a>. En la web, el botón <a href="/?vivo&amp;agente">«el agente»</a>
+      muestra cada despertar completo.</p>
+  </section>
+
+  <section id="mundos">
+    <h2>Los mundos</h2>
+    <p>Los cuatro mundos funcionan en paralelo y de forma continua, aunque no estén en pantalla. En la
+      transmisión se alternan cada 20 minutos.</p>
+    <h3>Pulgas de agua · <em class="cientifico">Daphnia magna</em></h3>
+    <p>Se reproducen por clonación, producen huevos de resistencia y transmiten sus genes a la descendencia.</p>
+    <h3>Hidra verde y Chlorella · <em class="cientifico">Hydra viridissima</em></h3>
+    <p>Pólipos que viven en simbiosis con algas: las algas que alojan en su interior les transfieren azúcares
+      producidos con la luz.</p>
+    <h3>Cianobacterias · <em class="cientifico">Nodularia spumigena</em></h3>
+    <p>Filamentos que fijan el nitrógeno del aire y forman floraciones.</p>
+    <h3>Microcystis en la bahía · <em class="cientifico">Microcystis</em></h3>
+    <p>La floración estival del Río de la Plata. Su toxina, la microcistina, se mide en relación con los valores
+      de referencia de la Organización Mundial de la Salud.</p>
+  </section>
+
+  <section id="vida">
+    <h2>El ciclo de vida</h2>
+    <ul>
+      <li>Las criaturas nacen, se reproducen, heredan genes y mueren. Las pulgas de agua viven unos 30 días de
+        juego (los machos, un 30 % menos), equivalentes a 10 días reales. Pueden morir antes por hambre, calor o estrés.</li>
+      <li>Las algas y las plantas también mueren, a una tasa del 4 % y del 3 % diario respectivamente. La materia
+        muerta se convierte en desecho, y el desecho vuelve a alimentar el ciclo.</li>
+      <li>Si una población se extingue por completo, al día de juego siguiente se incorporan fundadoras nuevas:
+        el mundo nunca queda vacío.</li>
+    </ul>
+  </section>
+
+  <section id="sonido">
+    <h2>El sonido</h2>
+    <p>No se reproduce música grabada: el sonido lo genera el ecosistema en tiempo real. Cada interacción y cada
+      reacción química o física tiene un tono asociado: un encuentro entre criaturas, un nacimiento, una muerte,
+      el oxígeno liberado por la fotosíntesis, los cambios de temperatura, pH o salinidad, el ciclo del nitrógeno
+      y cada acción del agente.</p>
+    <p>Todos los tonos derivan de una misma nota de referencia, el La de 110 Hz, mediante razones simples
+      (afinación justa), lo que favorece la consonancia entre ellos. Cada mundo usa su propia escala: algunas
+      incluyen intervalos más tensos, como el tritono de las cianobacterias, para darle a cada ecosistema un
+      carácter distinto. La percusión no tiene altura definida. Durante la noche del ecosistema, todo suena una
+      octava más grave y con menor densidad.</p>
+  </section>
+
+  <section id="pantalla">
+    <h2>Cómo leer la pantalla</h2>
+    <ul>
+      <li><strong>La bandeja</strong> (cuadro principal). Cada punto representa materia: verde, algas; óxido,
+        desechos; azul, sal; de azul a rojo, temperatura. Cada criatura es un conjunto de símbolos, y su movimiento
+        indica su conducta. La nube que la rodea representa la incertidumbre del agente; las líneas verticales, sus reglas.</li>
+      <li><strong>La lupa.</strong> Una celda ampliada, con su composición química capa por capa.</li>
+      <li><strong>Signos vitales.</strong> Cada indicador con su zona segura: verde, normal; ámbar, riesgo; rojo, colapso.</li>
+      <li><strong>La criatura.</strong> Su estado interno, que es precisamente la información que el agente no recibe.</li>
+      <li><strong>El agente.</strong> Cuándo se despertó, qué hizo o si decidió no intervenir, y sus reglas activas.</li>
+      <li><strong>Bitácora.</strong> Nacimientos, muertes, perturbaciones (en naranja) y acciones del agente.</li>
+    </ul>
+  </section>
+
+  <section id="reloj">
+    <h2>El reloj</h2>
+    <p>En la esquina superior derecha se indican el día y la hora del ecosistema. Un día dura ocho horas reales:
+      una hora del ecosistema equivale a 20 minutos, el tiempo que cada mundo permanece en la transmisión. Hay
+      cuatro horas reales de luz y cuatro de noche; durante la noche la hora se muestra en violeta.</p>
+  </section>
+
+  <section id="transmision">
+    <h2>La transmisión</h2>
+    <p>El ecosistema se ejecuta de manera continua en un servidor; la transmisión en YouTube es una
+      representación de ese mundo. Como no puede usarse la tarjeta gráfica de quien mira, cada tramo se renderiza
+      con antelación y la imagen y el sonido pasan por dos búferes para evitar cortes. Por eso la transmisión
+      tiene diferido: muestra un tramo reciente del mundo, a veces de algunas horas atrás, y mientras se prepara
+      el siguiente el último puede repetirse.</p>
+    <p>En <a href="/">esta web</a> los mismos mundos se ven en directo, sin diferido. Hacer clic sobre la bandeja activa el sonido.</p>
+  </section>
+</main>
+</body>
+</html>

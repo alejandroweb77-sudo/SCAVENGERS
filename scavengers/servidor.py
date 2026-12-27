@@ -177,6 +177,9 @@ def crear_servidor(puerto: int = 8765, host: str = "127.0.0.1",
                                     "application/json; charset=utf-8")
             if ruta == "/cuaderno":
                 return self._estatico("/cuaderno.html")
+            if ruta == "/proyecto":
+                # Qué es SCAVENGERS, en secciones (la descripción larga del canal, ordenada).
+                return self._estatico("/proyecto.html")
             if ruta == "/partida.jsonl":
                 if partida is None or not partida.exists():
                     return self.send_error(HTTPStatus.NOT_FOUND, "no hay partida para repetir")

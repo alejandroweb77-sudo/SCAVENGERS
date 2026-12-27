@@ -24,12 +24,58 @@
            background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
   #mundo:focus { outline: 1px solid #8c7cff; }
   #mundo[hidden] { display: none; }
+  /* La barra de la web: el mundo, el agente, el proyecto y el cuaderno. No aparece al transmitir. */
+  #barra { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3;
+           display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; max-width: calc(100vw - 20px);
+           font: 14px "DejaVu Sans Mono", "SF Mono", Menlo, Consolas, monospace; letter-spacing: 1px; }
+  #barra[hidden] { display: none; }
+  #barra #mundo { position: static; transform: none; }
+  #barra .boton { color: #ece9f5; background: #14131d; border: 1px solid #4c4960; border-radius: 6px;
+                  padding: 6px 12px; font: inherit; letter-spacing: inherit; text-decoration: none; cursor: pointer; }
+  #barra .boton:hover, #barra .boton[aria-expanded="true"] { border-color: #8c7cff; color: #fff; }
+  /* El cajón del agente: los despertares completos, con letra grande y desplazamiento. */
+  #cajon { position: fixed; top: 0; right: 0; bottom: 0; width: min(480px, 100vw); z-index: 4;
+           background: rgba(10, 10, 14, 0.96); border-left: 1px solid #2e2c3a; color: #ece9e1;
+           display: flex; flex-direction: column; -webkit-user-select: text; user-select: text; cursor: auto;
+           font: 17px/1.55 "DejaVu Sans Mono", "SF Mono", Menlo, Consolas, monospace; }
+  #cajon[hidden] { display: none; }
+  #cajon header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+                  padding: 18px 20px 12px; border-bottom: 1px solid #2e2c3a; }
+  #cajon h2 { margin: 0; font-size: 19px; letter-spacing: .04em; }
+  #cajon-mundo { color: #8f8b82; font-size: 14px; display: block; margin-top: 2px; }
+  #cajon-cerrar { background: none; border: 1px solid #4c4960; color: #ece9f5; border-radius: 6px;
+                  font: inherit; font-size: 15px; padding: 4px 10px; cursor: pointer; }
+  #cajon-lista { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+                 padding: 4px 20px 40px; flex: 1; touch-action: pan-y; }
+  #cajon .despertar { padding: 16px 0; border-bottom: 1px dashed #2e2c3a; }
+  #cajon .cuando { color: #8f8b82; font-size: 15px; }
+  #cajon .cuando strong { color: #ece9e1; font-weight: 600; }
+  #cajon .motivo { color: #b9b5aa; margin: 6px 0 4px; }
+  #cajon .acciones { margin: 4px 0; padding-left: 1.2em; }
+  #cajon .espera { color: #8f8b82; }
+  #cajon .frase { color: #ffe2b8; margin: 8px 0 4px; }
+  #cajon .nota { color: #b9b5aa; font-style: italic; margin: 4px 0; }
+  #cajon .cupo { color: #5b5852; font-size: 14px; margin: 6px 0 0; }
+  #cajon .vacio { color: #8f8b82; font-style: italic; }
+  #cajon a { color: #7ce0b4; }
   /* Con &menu (uso a mano) el cursor no se esconde nunca. */
   body.manual, body.manual.transmision, body.manual.sin-cursor { cursor: auto; }
 </style>
 </head>
 <body>
-<select id="mundo" hidden aria-label="mundo"></select>
+<nav id="barra" hidden aria-label="secciones">
+  <select id="mundo" hidden aria-label="mundo"></select>
+  <button id="boton-agente" class="boton" type="button" aria-expanded="false" aria-controls="cajon">el agente</button>
+  <a class="boton" href="/proyecto">el proyecto</a>
+  <a class="boton" href="/cuaderno">cuaderno</a>
+</nav>
+<aside id="cajon" hidden aria-label="los despertares del agente">
+  <header>
+    <div><h2>Los despertares del agente</h2><span id="cajon-mundo"></span></div>
+    <button id="cajon-cerrar" type="button" aria-label="cerrar">cerrar</button>
+  </header>
+  <div id="cajon-lista"></div>
+</aside>
 <canvas id="lienzo" width="1920" height="1080"></canvas>
 <input id="archivo" type="file" accept=".jsonl,.json,.txt">
 <script src="datos.js"></script>
@@ -38,5 +84,6 @@
 <script src="dibujo.js"></script>
 <script src="sonido.js"></script>
 <script src="app.js"></script>
+<script src="agente.js"></script>
 </body>
 </html>
