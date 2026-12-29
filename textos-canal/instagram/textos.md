@@ -1,6 +1,6 @@
 # SCAVENGERS en Instagram: copys, historias y calendario
 
-Web: https://scavengers-eco.top/ · Canal: [LINK DEL CANAL]
+Web: https://scavengers-eco.top/ · Canal: https://www.youtube.com/channel/UCc0haIBTKy57ukY_VpVt-wg/live
 
 Nombre: **SCAVENGERS · ecosistema virtual perpetuo**. Usalo en el nombre del perfil o en la primera línea de la bio, por ejemplo:
 
@@ -11,7 +11,7 @@ Vivo 24/7 ↓ · web: scavengers-eco.top
 ```
 
 Antes de publicar:
-- Poné [LINK DEL CANAL] en la bio (o un link-in-bio con canal + web). Todas las placas dicen "el vivo: link en la bio".
+- Poné https://www.youtube.com/channel/UCc0haIBTKy57ukY_VpVt-wg/live en la bio (o un link-in-bio con canal + web). Todas las placas dicen "el vivo: link en la bio".
 - En los captions la IP no es clickeable: se lee y se tipea. El link clickeable va en la historia (sticker) y en la bio.
 - Nunca "IA": siempre "agente".
 
@@ -117,7 +117,7 @@ Zona libre de ~250 px arriba y abajo: no hay texto ahí. Si agregás stickers, q
 | 3 | `historias/historia-03.png` | Lo cuida un agente. No ve lo que sienten las criaturas. Solo cómo se mueven. Entra unas 3 veces por día. ¿Interviene o deja que el mundo siga solo? | Encuesta: "¿Qué harías vos?" · Intervengo / Espero. Debajo del texto verde (y ≈ 1580). |
 | 4 | `historias/historia-04.png` | Si no entra, el mundo se muere. Si entra de más, también. Sin cuidado: 9 de 10 mundos de pulgas se extinguen. Tocando de más: 8 de 10 mundos de cianobacterias desaparecen. → esperó, sin tocar nada | Slider de emoji (una planta) con la pregunta "¿Cuánta paciencia tenés?" en el hueco entre el título y las cajas (y ≈ 720–840). |
 | 5 | `historias/historia-05.png` | La música no está grabada. La hace el ecosistema, mientras pasa. Cada criatura, una nota. Cuando pasan cosas, sube el ritmo. De noche, baja. | Ideal: en lugar de la placa fija, grabá 10–15 s de pantalla de la web con sonido y poné la placa encima. Si va fija, sumá el sticker de música apagado o nada. |
-| 6 | `historias/historia-06.png` | El mismo mundo, dos maneras de mirarlo. Vivo: de fondo, rotan los 4 mundos. Web: vos elegís, al instante. | **Sticker de link** sobre el recuadro punteado naranja (y ≈ 1340–1475): https://scavengers-eco.top/ con texto "ENTRÁ AL MUNDO". Si querés un segundo link, mencioná el canal con otro sticker de link a [LINK DEL CANAL] con texto "VIVO 24/7", debajo (y ≈ 1540). |
+| 6 | `historias/historia-06.png` | El mismo mundo, dos maneras de mirarlo. Vivo: de fondo, rotan los 4 mundos. Web: vos elegís, al instante. | **Sticker de link** sobre el recuadro punteado naranja (y ≈ 1340–1475): https://scavengers-eco.top/ con texto "ENTRÁ AL MUNDO". Si querés un segundo link, mencioná el canal con otro sticker de link a https://www.youtube.com/channel/UCc0haIBTKy57ukY_VpVt-wg/live con texto "VIVO 24/7", debajo (y ≈ 1540). |
 
 Después de publicarlas, guardalas en un destacado "SCAVENGERS" (portada: la hidra, `../identidad/avatar.png`).
 
@@ -134,7 +134,7 @@ Horario de Argentina (UTC−3). Los horarios son un punto de partida razonable p
 | Día 3 | 13:00 | Posteo A · Pulgas de agua | Una cara concreta del proyecto; sirve para quien no abrió el carrusel. |
 | Día 3 | 13:10 | Historia: repost del posteo A + sticker de link a la web | Segundo empujón a la web. |
 | Día 5 | 21:00 | Posteo B · Canal y web | De noche funciona el "dejalo de fondo"; empuja el vivo. |
-| Día 5 | 21:10 | Historia: repost del posteo B + sticker de link a [LINK DEL CANAL] | Lleva al canal. |
+| Día 5 | 21:10 | Historia: repost del posteo B + sticker de link a https://www.youtube.com/channel/UCc0haIBTKy57ukY_VpVt-wg/live | Lleva al canal. |
 
 Primera hora de cada posteo: respondé los comentarios (preguntas típicas: "¿es real?" → las criaturas son simuladas, la química y la física siguen leyes reales a escala de laboratorio; "¿por qué a veces no hace nada?" → porque tocar de más también mata).
 
