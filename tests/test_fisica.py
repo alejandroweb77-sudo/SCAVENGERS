@@ -1,4 +1,4 @@
-"""Pruebas de la física y la química del terrario.
+"""Pruebas de la física y la química del ecosistema.
 
 Que las leyes den los valores publicados, que se conserve lo que se tiene que
 conservar y que los ciclos vayan en el orden real.

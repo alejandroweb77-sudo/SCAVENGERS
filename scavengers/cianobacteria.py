@@ -8,7 +8,7 @@ la bandeja. Cada "criatura" es un filamento: una cadena de células que
   la daña (fotoinhibición), y se repara a oscuras;
 - **toma nitrógeno** del agua (primero amonio, después nitrato) para crecer, y cuando falta
   forma **heterocistos**: células que fijan N2 del aire. Fijar cuesta mucho carbono y crece
-  más lento, pero agrega nitrógeno nuevo al terrario;
+  más lento, pero agrega nitrógeno nuevo al ecosistema;
 - **flota** con vesículas de gas: de día sube hacia el agua baja, donde hay más luz; de noche,
   cargada de carbohidratos, se hunde un poco (Walsby 1994). Se mueve despacio, sin nadar;
 - **se divide:** cuando duplica su tamaño se parte en dos (hormogonios). La hija hereda el

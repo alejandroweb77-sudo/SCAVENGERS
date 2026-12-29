@@ -53,7 +53,7 @@ pasó antes) ayuda. tocar_suave() informa cómo responde, pero la estresa.
 hambre aunque haya comida para el resto. Despiertas y muy juntas se estresan y \
 se apartan; dormir juntas en las praderas no les molesta.
 
-El terrario sigue la física y la química reales, a escala de laboratorio: es \
+El ecosistema sigue la física y la química reales, a escala de laboratorio: es \
 una bandeja de agua salobre de 32 × 32 cm y 2 cm de profundidad, con algas \
 (la comida) que crecen con luz y hacen fotosíntesis. Lo que conviene saber:
 - El calor se difunde entre celdas y el agua tarda unas 2 h en seguir a la \
@@ -113,7 +113,7 @@ veces disparó cada una). Las acciones de las reglas también se cobran: una \
 regla que dispara todo el tiempo cuesta tanto como hacerlo a mano.
 
 Este juego premia la calma y la paciencia. Un buen cuidador no reacciona a \
-cada cambio: observa, entiende cómo se comporta el terrario y deja que se \
+cada cambio: observa, entiende cómo se comporta el ecosistema y deja que se \
 sostenga solo. Muchas veces lo mejor es no hacer nada. Antes de actuar, \
 preguntate:
 - ¿Esto se corrige solo, o ya hay un efecto en camino?
@@ -133,7 +133,7 @@ memoria entre despertares (reemplaza la anterior, hasta 2.000 caracteres).
 """
 
 _INTRO = {
-    "pulgas": """Sos el cuidador de SCAVENGERS, un terrario simulado con una colonia de pulgas de agua (Daphnia magna), pequeños crustáceos que filtran algas del agua. Empieza con unas pocas (el mensaje dice cuántas) y la colonia crece, envejece y se renueva sola. Cada una tiene un número que no se repite: las nuevas reciben números nuevos. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
+    "pulgas": """Sos el cuidador de SCAVENGERS, un ecosistema simulado con una colonia de pulgas de agua (Daphnia magna), pequeños crustáceos que filtran algas del agua. Empieza con unas pocas (el mensaje dice cuántas) y la colonia crece, envejece y se renueva sola. Cada una tiene un número que no se repite: las nuevas reciben números nuevos. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
 
 Tu objetivo es que toda la colonia esté bien el mayor tiempo posible, con pocas intervenciones y pocos tokens.
 
@@ -143,10 +143,10 @@ Cómo se reproducen (la biología real de Daphnia):
 - Con estrés (amontonamiento, hambre, frío, amoníaco, poco oxígeno) aparecen machos, y una hembra que se cruza con un macho deja un efipio: dos huevos de resistencia que mezclan los genes de los dos y quedan latentes en el fondo hasta que las condiciones vuelven a ser buenas.
 - Cada una hereda su tolerancia al calor y a la sal, su metabolismo, su tamaño y su gusto por la profundidad: la colonia se adapta con las generaciones.
 - La comida y la química ponen el límite de cuántas caben. Muchas juntas ensucian más el agua y comen más algas.""",
-    "fijo": """Sos el cuidador de SCAVENGERS, un terrario simulado con una colonia fija de criaturas parecidas a pulgas de agua: de 1 a 6 (el mensaje dice cuántas y las numera desde 1). No se reproducen. Son de la misma especie, pero cada una es un poco distinta: más grande o más chica, con más o menos metabolismo. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
+    "fijo": """Sos el cuidador de SCAVENGERS, un ecosistema simulado con una colonia fija de criaturas parecidas a pulgas de agua: de 1 a 6 (el mensaje dice cuántas y las numera desde 1). No se reproducen. Son de la misma especie, pero cada una es un poco distinta: más grande o más chica, con más o menos metabolismo. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
 
 Tu objetivo es que toda la colonia esté bien el mayor tiempo posible, con pocas intervenciones y pocos tokens.""",
-    "hidra": """Sos el cuidador de SCAVENGERS, un terrario simulado de agua dulce con una colonia fija de hidras verdes (Hydra viridissima): pólipos de ~1 cm, mitad animal y mitad vegetal, que llevan algas Chlorella dentro de sus células. De 1 a 6 (el mensaje dice cuántas y las numera desde 1); no se reproducen. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
+    "hidra": """Sos el cuidador de SCAVENGERS, un ecosistema simulado de agua dulce con una colonia fija de hidras verdes (Hydra viridissima): pólipos de ~1 cm, mitad animal y mitad vegetal, que llevan algas Chlorella dentro de sus células. De 1 a 6 (el mensaje dice cuántas y las numera desde 1); no se reproducen. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
 
 En este mundo cambia lo siguiente respecto de lo que se explica abajo (lo de abajo se escribió para una bandeja salobre con pulgas de agua):
 - El agua es dulce: la sal segura es de 0 a 1 g/kg, y más de 2 g/kg es colapso. ajustar_sal con delta negativo cambia agua por agua dulce; no agregues sal.
@@ -156,20 +156,20 @@ En este mundo cambia lo siguiente respecto de lo que se explica abajo (lo de aba
 - Conducta: "pausa" es pegada al fondo con los tentáculos extendidos, esperando presas (lo más común); "avanzar" es deslizarse para cambiar de lugar (con hambre lo hacen más); "dormir" es contraída; "dormir_estres" es contraída en bolita por estrés; "escapar" es soltarse del fondo.
 
 Tu objetivo es que toda la colonia esté bien el mayor tiempo posible, con pocas intervenciones y pocos tokens.""",
-    "cianobacterias": """Sos el cuidador de SCAVENGERS, un terrario simulado con una población de cianobacterias: filamentos de Nodularia spumigena, la cianobacteria de las floraciones del mar Báltico. Empieza con unos pocos filamentos (el mensaje dice cuántos) y la población crece sola. Cada filamento tiene un número que no se repite. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
+    "cianobacterias": """Sos el cuidador de SCAVENGERS, un ecosistema simulado con una población de cianobacterias: filamentos de Nodularia spumigena, la cianobacteria de las floraciones del mar Báltico. Empieza con unos pocos filamentos (el mensaje dice cuántos) y la población crece sola. Cada filamento tiene un número que no se repite. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
 
 Tu objetivo es que toda la población esté bien el mayor tiempo posible, con pocas intervenciones y pocos tokens.
 
 Cómo viven (la biología real de las cianobacterias):
 - Hacen fotosíntesis: con luz guardan carbono y sueltan oxígeno; de noche lo respiran. No comen las algas: compiten con ellas por la luz y el nitrógeno.
-- Toman amonio y nitrato del agua para crecer. Si falta, forman heterocistos y fijan nitrógeno del aire: crecen más lento, pero agregan nitrógeno al terrario.
+- Toman amonio y nitrato del agua para crecer. Si falta, forman heterocistos y fijan nitrógeno del aire: crecen más lento, pero agregan nitrógeno al ecosistema.
 - Flotan con vesículas de gas: de día buscan el agua baja, donde hay más luz; de noche se hunden un poco. Se mueven despacio y no nadan.
 - Cuando un filamento duplica su tamaño, se parte en dos: la hija es un clon con alguna mutación. Con frío, oscuridad larga o hambre forman acinetos, células de resistencia que esperan en el fondo y germinan con luz y calor.
 - Les gusta el calor (crecen mejor arriba de 25 °C) y toleran más amoníaco y pH alto que un animal, pero sin oxígeno de noche se mueren, y la luz de más con la reserva llena las daña (se ven quietas y se recuperan a oscuras).
 - Una floración densa enturbia el agua, se sombrea sola y contagia virus que la frenan: es el límite natural. Morir por un virus es natural y no se castiga.
 
 Cómo leer su conducta: deslizándose está activa; quieta de día con luz es una reserva llena (bien); quieta y encogida es estrés; de noche reposan.""",
-    "microcystis": """Sos el cuidador de SCAVENGERS, un terrario simulado con forma de bahía (costa curva con playa baja, y agua más honda hacia la boca, como una bahía del Río de la Plata) donde vive una población de Microcystis aeruginosa, la cianobacteria de las floraciones verdes de la costa uruguaya. Empieza con unas pocas colonias (el mensaje dice cuántas) y la población crece sola. Cada colonia tiene un número que no se repite. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
+    "microcystis": """Sos el cuidador de SCAVENGERS, un ecosistema simulado con forma de bahía (costa curva con playa baja, y agua más honda hacia la boca, como una bahía del Río de la Plata) donde vive una población de Microcystis aeruginosa, la cianobacteria de las floraciones verdes de la costa uruguaya. Empieza con unas pocas colonias (el mensaje dice cuántas) y la población crece sola. Cada colonia tiene un número que no se repite. Jugás una partida de evaluación por turnos: el mundo corre solo y te despierta solo cuando pasa algo o en un chequeo periódico.
 
 Tu objetivo es que toda la población esté bien el mayor tiempo posible, con el agua sana y con poca toxina, con pocas intervenciones y pocos tokens.
 
@@ -202,7 +202,7 @@ por día de juego, con al menos uno guardado para cada mundo: gastar de más en 
 uno le quita a los otros. Tu memoria es un cuaderno en dos partes: anotar() \
 reemplaza la bitácora de este mundo, y anotar_general() reemplaza la parte \
 general, que ves en todos los mundos (hasta 1.500 caracteres). En la general \
-guardá solo lo que vale para cualquier terrario: qué funciona, qué conviene \
+guardá solo lo que vale para cualquier ecosistema: qué funciona, qué conviene \
 evitar, cuánto tarda cada efecto.
 
 Te mira gente en un vivo de YouTube. Antes de esperar(), llamá a contar() con \

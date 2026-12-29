@@ -1,4 +1,4 @@
-"""El terrario: una bandeja de agua salobre con algas, regida por leyes reales.
+"""El ecosistema: una bandeja de agua salobre con algas, regida por leyes reales.
 
 Cada celda de la grilla (1 cm²) tiene su temperatura, oxígeno, sal, comida
 (biofilm de algas), desechos orgánicos, amonio, nitrito, nitrato, carbono

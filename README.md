@@ -1,8 +1,8 @@
 # SCAVENGERS
 
-Terrario simulado con química y física reales (relieve, ciclo del nitrógeno, oxígeno, pH) y tres mundos: colonia fija, pulgas de agua (Daphnia) que se reproducen y cianobacterias. Banco de pruebas para agentes de IA, con visor web en vivo y música generativa.
+Ecosistema simulado con química y física reales (relieve, ciclo del nitrógeno, oxígeno, pH) y tres mundos: colonia fija, pulgas de agua (Daphnia) que se reproducen y cianobacterias. Banco de pruebas para agentes de IA, con visor web en vivo y música generativa.
 
-Un terrario simulado, pensado como banco de pruebas para agentes de IA: una bandeja de agua salobre
+Un ecosistema simulado, pensado como banco de pruebas para agentes de IA: una bandeja de agua salobre
 con química y física reales (calor, luz, oxígeno, ciclo del nitrógeno, pH) y un fondo con lomas y
 cuencas, donde vive una colonia. Hay cuatro mundos para elegir (`--mundo`):
 
@@ -21,7 +21,7 @@ la partida en un visor web, con música generativa, sin poder tocarla.
 
 ## Estado: etapas 1 a 4 de 5, con química y física reales
 
-El mundo sigue las leyes reales a escala de terrario (ver
+El mundo sigue las leyes reales a escala de laboratorio (ver
 [Física y química reales](#física-y-química-reales)): calor que se difunde, oxígeno según la ley de
 Henry, el ciclo del nitrógeno, el pH del sistema carbonato, la evaporación y un metabolismo que sigue
 a Arrhenius. La masa de nitrógeno se conserva.
@@ -265,7 +265,7 @@ con su tamaño, para el puntaje de la etapa 2.
 
 ## Física y química reales
 
-El terrario es un modelo de laboratorio: usa las leyes macroscópicas reales a la escala de una
+El ecosistema es un modelo de laboratorio: usa las leyes macroscópicas reales a la escala de una
 bandeja de agua de 2 litros, no moléculas. Cada 5 minutos de juego corre un paso físico sobre las
 1.024 celdas. Las fórmulas están en `scavengers/quimica.py` y `scavengers/mundo.py`, con la fuente
 de cada constante al lado.
@@ -510,7 +510,7 @@ Los números están en `config.py` (`ciano_*`), con su fuente:
   noche. Luz de más con la reserva llena las daña (fotoinhibición: el "cansancio"), y a oscuras se
   reparan.
 - **Nitrógeno:** toman amonio y después nitrato del agua para crecer. Si falta, fijan N2 del aire con
-  los heterocistos: crecen más lento, gastan más carbono y suman nitrógeno nuevo al terrario (la
+  los heterocistos: crecen más lento, gastan más carbono y suman nitrógeno nuevo al ecosistema (la
   cuenta de conservación lo registra como entrada).
 - **No comen algas:** compiten con ellas por la luz y el nitrógeno. La luz que les llega baja con la
   profundidad (Beer-Lambert), con las algas encima y con la floración misma, que enturbia el agua.
@@ -1067,7 +1067,7 @@ mundo sigue. Si la criatura muere, a las 24 h de juego aparece otra.
   `--retomar` (sin `--retomar` no pisa un mundo guardado).
 - Escribe un archivo del visor por día de juego (`mundo/dia-00012.jsonl`, unos 300 KB cada uno), que
   se puede repetir con `python -m scavengers.ver`.
-- `--nombre "Terrario uno"` pone el nombre en pantalla.
+- `--nombre "Ecosistema uno"` pone el nombre en pantalla.
 
 
 **Canal de YouTube: un ecosistema por día.** Con `--canal-horas 24`, el mundo en vivo lleva la cuenta

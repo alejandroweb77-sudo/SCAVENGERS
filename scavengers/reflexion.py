@@ -105,11 +105,11 @@ def _texto_diario(entradas: list[dict]) -> str:
 def _prompt(entradas: list[dict], mundo: str, jugador: str) -> tuple[str, str]:
     nombre = MUNDOS.get(mundo, mundo)
     if jugador == "haiku":
-        quien = ("Fuiste el cuidador de este ecosistema de SCAVENGERS, un terrario simulado con química y física "
+        quien = ("Fuiste el cuidador de este ecosistema simulado de SCAVENGERS, con química y física "
                  f"reales: {nombre}. Abajo está tu diario de esos días.")
     else:
         quien = ("Estás leyendo el diario de un cuidador automático (un agente de prueba, no vos) que cuidó este "
-                 f"ecosistema de SCAVENGERS, un terrario simulado con química y física reales: {nombre}. "
+                 f"ecosistema simulado de SCAVENGERS, con química y física reales: {nombre}. "
                  "Hablá como quien observó el ecosistema todo ese tiempo.")
     sistema = (quien + " Escribís en español rioplatense, en primera persona, con calidez y precisión de biólogo. "
                "No inventes datos que no estén en el diario.")

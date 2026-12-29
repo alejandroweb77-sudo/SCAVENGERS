@@ -1,4 +1,4 @@
-"""Leyes físicas y químicas reales, a escala de terrario.
+"""Leyes físicas y químicas reales, a escala de laboratorio.
 
 Todas las fórmulas son las publicadas, con su fuente al lado. Trabajan con
 NumPy y aceptan escalares o grillas enteras. Unidades:
@@ -219,7 +219,7 @@ class Difusor:
     """Resuelve la ecuación de difusión ∂c/∂t = D·∇²c en la grilla, exacta en el tiempo.
 
     Usa la base de cosenos (DCT-II ortonormal), que diagonaliza el laplaciano
-    discreto con bordes sin flujo (el agua no sale del terrario): cada modo
+    discreto con bordes sin flujo (el agua no sale del ecosistema): cada modo
     decae como exp(−D·λ·dt). Es estable para cualquier paso de tiempo y
     conserva exactamente la cantidad total (el modo constante no decae).
     """

@@ -36,7 +36,7 @@ def mapa(sim: Simulacion) -> str:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="python -m scavengers",
-        description="SCAVENGERS etapa 1: corre el terrario sin agente y muestra lo que pasa.",
+        description="SCAVENGERS etapa 1: corre el ecosistema sin agente y muestra lo que pasa.",
     )
     p.add_argument("--dias", type=float, default=3, help="días de juego a correr (por defecto 3)")
     p.add_argument("--semilla", type=int, default=0, help="semilla de la partida (por defecto 0)")

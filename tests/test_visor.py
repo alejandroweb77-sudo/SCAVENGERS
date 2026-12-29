@@ -194,7 +194,7 @@ def test_servidor(tmp_path, partida_visor):
     en_hilo(servidor)
     base = f"http://127.0.0.1:{servidor.server_address[1]}"
     try:
-        html = urllib.request.urlopen(base + "/").read().decode()
+        html = urllib.request.urlopen(base + "/?vivo").read().decode()
         assert "<canvas" in html and "dibujo.js" in html
         assert b"SCV.dibujar" not in urllib.request.urlopen(base + "/datos.js").read()
         assert urllib.request.urlopen(base + "/partida.jsonl").read() == partida_visor.read_bytes()

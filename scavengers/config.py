@@ -2,7 +2,7 @@
 
 Las constantes físicas y químicas son las publicadas (con su fuente al lado
 o en ``quimica.py``). Las tasas biológicas son valores típicos de la
-literatura, elegidos dentro de sus rangos para que el terrario se sostenga;
+literatura, elegidos dentro de sus rangos para que el ecosistema se sostenga;
 la criatura sigue siendo un modelo, no una especie real. Todo está junto acá
 para poder calibrarlo sin tocar la lógica.
 """
@@ -37,7 +37,7 @@ class Config:
     hora_amanecer: int = 6
     hora_anochecer: int = 18
 
-    # --- El terrario como objeto físico ------------------------------------
+    # --- El ecosistema como objeto físico ------------------------------------
     # Una bandeja de agua salobre de 32 × 32 cm y 2 cm de profundidad (≈ 2 L):
     # cada celda es 1 cm². Las leyes de abajo se aplican a esa escala.
     dx_m: float = 0.01                # lado de una celda
@@ -50,7 +50,7 @@ class Config:
     relieve_mm: float = 8.0           # altura máxima del fondo sobre (o bajo) la media: el agua va
                                       # de unos 12 mm sobre las lomas a unos 28 mm en las cuencas
     profundidad_minima_m: float = 0.002   # una loma nunca queda del todo seca
-    # Luz en el fondo: Beer-Lambert con el agua turbia de un terrario (Kirk 2011: 1–5 m⁻¹ en lagos
+    # Luz en el fondo: Beer-Lambert con el agua turbia de un ecosistema (Kirk 2011: 1–5 m⁻¹ en lagos
     # claros, 20–50 en estanques con algas y materia en suspensión).
     atenuacion_luz_m: float = 30.0
     # Los restos (desechos, pellets y, más despacio, el sedimento fino) se deslizan cuesta abajo:

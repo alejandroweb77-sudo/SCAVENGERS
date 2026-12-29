@@ -8,7 +8,7 @@ profundidad preferida y tono) que hereda su cría: copiado con mutación en los
 clones, mezclado entre madre y padre en los efipios. Crece, envejece y muere.
 
 Tiene un estado oculto (energía, sal interna, cansancio, estrés, salud) y una
-conducta observable de seis modos. Vive en el agua del terrario: siente la
+conducta observable de seis modos. Vive en el agua del ecosistema: siente la
 temperatura, el oxígeno, el amoníaco libre, el nitrito y el pH de su celda.
 Su metabolismo sigue a Arrhenius, respira O2 y excreta amonio; lo que come y
 lo que quema conserva la energía y el nitrógeno. La regla central viene de la biología

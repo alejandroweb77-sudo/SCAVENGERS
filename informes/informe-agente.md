@@ -129,4 +129,4 @@ agente.
   para comprobar que lo predicho se parece a lo que pasa en vivo.
 - **Lo que no predice la simulación:** el mundo es un modelo con supuestos (por ejemplo, cuánto azúcar le
   pasan las algas a la hidra: `hidra_foto = 0,5`, un número supuesto). Las predicciones valen para ese
-  modelo, no para un terrario real, hasta compararlas con uno.
+  modelo, no para un ecosistema real, hasta compararlas con uno.
