@@ -28,7 +28,7 @@ Archivos en orden: `carrusel/carrusel-01.png` a `carrusel-07.png`
 1. Portada: un mundo de agua que no se apaga nunca
 2. Qué es: bandeja simulada con física y química de verdad + los 4 mundos
 3. Qué se ve: la pantalla explicada (ecosistema, lupa, signos vitales, agente)
-4. El agente: no ve lo que sienten las criaturas; uno solo para los 4 mundos, unas 3 visitas por día en cada uno, hasta 6 reglas
+4. El agente: mira cómo se mueven y decide si toca algo o espera; uno solo para los 4 mundos, unas 3 visitas por día en cada uno, hasta 6 reglas
 5. El equilibrio: si no entra, el mundo se muere; si entra de más, también
 6. Qué se escucha: música generada por el ecosistema
 7. El mismo mundo, dos maneras de mirarlo + llamada a la acción
@@ -44,7 +44,7 @@ Es una bandeja de agua simulada con física y química de verdad: calor, luz, ox
 
 Adentro hay cuatro mundos: pulgas de agua, hidra verde con Chlorella, cianobacterias y Microcystis en la bahía del Río de la Plata.
 
-Lo cuida un agente que no ve lo que sienten las criaturas, solo cómo se mueven. Es uno solo para los cuatro mundos: entra unas 3 veces por día del ecosistema en cada uno y tiene que decidir: ¿toca algo o deja que el mundo siga solo?
+Lo cuida un agente: mira cómo se mueven y decide si toca algo o espera. Es uno solo para los cuatro mundos y entra unas 3 veces por día del ecosistema en cada uno.
 
 Lo difícil es el equilibrio. Sin cuidado, las pulgas de agua se extinguen en 9 de cada 10 mundos y las hidras mueren de hambre. Pero si el agente carga de cambios cada vez que entra, también mata todo: con comida de más, las cianobacterias desaparecen en 8 de cada 10 mundos. Muchas veces la mejor jugada es la que figura en su panel: "esperó, sin tocar nada".
 
@@ -73,7 +73,7 @@ Mundo 1 de 4: pulgas de agua (Daphnia magna).
 
 Se clonan, ponen huevos de resistencia, heredan genes y envejecen, en una bandeja de agua simulada con química real.
 
-Las cuida un agente que entra unas 3 veces por día y no ve lo que sienten: solo cómo se mueven. Si no hace nada, se extinguen en 9 de cada 10 mundos. Si se pasa de cuidado, el agua queda segura solo el 15 % del tiempo y la colonia se desploma una y otra vez. El punto justo está en el medio.
+Las cuida un agente que entra unas 3 veces por día: mira cómo se mueven y decide si toca algo o espera. Si no hace nada, se extinguen en 9 de cada 10 mundos. Si se pasa de cuidado, el agua queda segura solo el 15 % del tiempo y la colonia se desploma una y otra vez. El punto justo está en el medio.
 
 ¿Las querés mirar de cerca? En la web elegís el mundo y usás la lupa: scavengers-eco.top
 Y si preferís algo lento de fondo, el vivo está en la bio.
@@ -114,9 +114,9 @@ Zona libre de ~250 px arriba y abajo: no hay texto ahí. Si agregás stickers, q
 |---|---------|----------------|---------------------------|
 | 1 | `historias/historia-01.png` | Hay un ecosistema que no se apaga nunca. | Ninguno. Dejá que la imagen enganche. |
 | 2 | `historias/historia-02.png` | Agua simulada con química real. Cuatro mundos. | Encuesta: "¿Cuál mirarías primero?" · Pulgas / Cianobacterias (o un quiz con los 4). Arriba de los thumbnails, a la altura de y ≈ 660. |
-| 3 | `historias/historia-03.png` | Lo cuida un agente. No ve lo que sienten las criaturas. Solo cómo se mueven. Entra unas 3 veces por día. ¿Interviene o deja que el mundo siga solo? | Encuesta: "¿Qué harías vos?" · Intervengo / Espero. Debajo del texto verde (y ≈ 1580). |
+| 3 | `historias/historia-03.png` | Lo cuida un agente. Mira cómo se mueven y decide si toca algo o espera. Entra unas 3 veces por día. ¿Vos qué harías? | Encuesta: "¿Qué harías vos?" · Intervengo / Espero. Debajo del texto verde (y ≈ 1580). |
 | 4 | `historias/historia-04.png` | Si no entra, el mundo se muere. Si entra de más, también. Sin cuidado: 9 de 10 mundos de pulgas se extinguen. Tocando de más: 8 de 10 mundos de cianobacterias desaparecen. → esperó, sin tocar nada | Slider de emoji (una planta) con la pregunta "¿Cuánta paciencia tenés?" en el hueco entre el título y las cajas (y ≈ 720–840). |
-| 5 | `historias/historia-05.png` | La música no está grabada. La hace el ecosistema, mientras pasa. Cada criatura, una nota. Cuando pasan cosas, sube el ritmo. De noche, baja. | Ideal: en lugar de la placa fija, grabá 10–15 s de pantalla de la web con sonido y poné la placa encima. Si va fija, sumá el sticker de música apagado o nada. |
+| 5 | `historias/historia-05.png` | La música no está grabada. La hace el ecosistema, mientras pasa. Cada encuentro, cada nacimiento, cada reacción química y física: su propio tono. De noche, baja. | Ideal: en lugar de la placa fija, grabá 10–15 s de pantalla de la web con sonido y poné la placa encima. Si va fija, sumá el sticker de música apagado o nada. |
 | 6 | `historias/historia-06.png` | El mismo mundo, dos maneras de mirarlo. Vivo: de fondo, rotan los 4 mundos. Web: vos elegís, al instante. | **Sticker de link** sobre el recuadro punteado naranja (y ≈ 1340–1475): https://scavengers-eco.top/ con texto "ENTRÁ AL MUNDO". Si querés un segundo link, mencioná el canal con otro sticker de link a https://www.youtube.com/channel/UCc0haIBTKy57ukY_VpVt-wg/live con texto "VIVO 24/7", debajo (y ≈ 1540). |
 
 Después de publicarlas, guardalas en un destacado "SCAVENGERS" (portada: la hidra, `../identidad/avatar.png`).
