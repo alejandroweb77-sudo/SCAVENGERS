@@ -36,7 +36,7 @@ Archivos en orden: `carrusel/carrusel-01.png` a `carrusel-07.png`
 **Caption**
 
 ```
-Hay un terrario que no se apaga nunca.
+Hay un ecosistema que no se apaga nunca.
 
 SCAVENGERS · ecosistema virtual perpetuo.
 
@@ -56,7 +56,7 @@ El mismo mundo, dos maneras de mirarlo (en los dos, un día dura 8 horas):
 
 Deslizá para ver cómo funciona →
 
-#ecosistemavirtual #ecosistema #simulacion #vidaartificial #musicagenerativa #terrario #envivo #artegenerativo #creativecoding #daphnia #cianobacterias #riodelaplata #ciencia #agentes
+#ecosistemavirtual #ecosistema #simulacion #vidaartificial #musicagenerativa #envivo #artegenerativo #creativecoding #daphnia #cianobacterias #riodelaplata #ciencia #agentes
 ```
 
 ---
@@ -78,7 +78,7 @@ Las cuida un agente que entra unas 3 veces por día y no ve lo que sienten: solo
 ¿Las querés mirar de cerca? En la web elegís el mundo y usás la lupa: scavengers-eco.top
 Y si preferís algo lento de fondo, el vivo está en la bio.
 
-#daphnia #pulgasdeagua #ecosistemavirtual #ecosistema #simulacion #vidaartificial #musicagenerativa #creativecoding #terrario
+#daphnia #pulgasdeagua #ecosistemavirtual #ecosistema #simulacion #vidaartificial #musicagenerativa #creativecoding
 ```
 
 ---
@@ -101,7 +101,7 @@ En la web elegís vos: qué mundo mirar, desde dónde (girás la cámara) y qué
 Web: scavengers-eco.top (tocá la pantalla para que suene)
 Vivo: link en la bio
 
-#ecosistemavirtual #ecosistema #simulacion #envivo #musicagenerativa #vidaartificial #creativecoding #terrario
+#ecosistemavirtual #ecosistema #simulacion #envivo #musicagenerativa #vidaartificial #creativecoding
 ```
 
 ---
@@ -112,7 +112,7 @@ Zona libre de ~250 px arriba y abajo: no hay texto ahí. Si agregás stickers, q
 
 | # | Archivo | Texto en placa | Sticker / acción sugerida |
 |---|---------|----------------|---------------------------|
-| 1 | `historias/historia-01.png` | Hay un terrario que no se apaga nunca. | Ninguno. Dejá que la imagen enganche. |
+| 1 | `historias/historia-01.png` | Hay un ecosistema que no se apaga nunca. | Ninguno. Dejá que la imagen enganche. |
 | 2 | `historias/historia-02.png` | Agua simulada con química real. Cuatro mundos. | Encuesta: "¿Cuál mirarías primero?" · Pulgas / Cianobacterias (o un quiz con los 4). Arriba de los thumbnails, a la altura de y ≈ 660. |
 | 3 | `historias/historia-03.png` | Lo cuida un agente. No ve lo que sienten las criaturas. Solo cómo se mueven. Entra unas 3 veces por día. ¿Interviene o deja que el mundo siga solo? | Encuesta: "¿Qué harías vos?" · Intervengo / Espero. Debajo del texto verde (y ≈ 1580). |
 | 4 | `historias/historia-04.png` | Si no entra, el mundo se muere. Si entra de más, también. Sin cuidado: 9 de 10 mundos de pulgas se extinguen. Tocando de más: 8 de 10 mundos de cianobacterias desaparecen. → esperó, sin tocar nada | Slider de emoji (una planta) con la pregunta "¿Cuánta paciencia tenés?" en el hueco entre el título y las cajas (y ≈ 720–840). |
@@ -136,7 +136,7 @@ Horario de Argentina (UTC−3). Los horarios son un punto de partida razonable p
 | Día 5 | 21:00 | Posteo B · Canal y web | De noche funciona el "dejalo de fondo"; empuja el vivo. |
 | Día 5 | 21:10 | Historia: repost del posteo B + sticker de link a [LINK DEL CANAL] | Lleva al canal. |
 
-Primera hora de cada posteo: respondé los comentarios (preguntas típicas: "¿es real?" → las criaturas son simuladas, la química y la física siguen leyes reales a escala de terrario; "¿por qué a veces no hace nada?" → porque tocar de más también mata).
+Primera hora de cada posteo: respondé los comentarios (preguntas típicas: "¿es real?" → las criaturas son simuladas, la química y la física siguen leyes reales a escala de laboratorio; "¿por qué a veces no hace nada?" → porque tocar de más también mata).
 
 ---
 

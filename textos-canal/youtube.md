@@ -2,7 +2,7 @@
 
 Datos tomados del código y del README (repo principal, rama actual): cuatro mundos
 (pulgas de agua, hidra verde y Chlorella, cianobacterias, Microcystis en la bahía), química y física
-de terrario, música generada con Web Audio, un agente que juega con las mismas herramientas.
+de laboratorio, música generada con Web Audio, un agente que juega con las mismas herramientas.
 Lo de la rotación cada 20 minutos y el día de 8 horas (en el canal y en la web, desde el 26/12) viene de la configuración actual
 de la transmisión. Si cambia, hay que corregir las secciones marcadas con (*).
 
@@ -83,7 +83,7 @@ https://scavengers-eco.top/
 Los mismos mundos que ves acá, sin diferido. Elegís el mundo, girás la cámara y usás la lupa. Hacé un clic para que suene.
 El cuaderno del agente: https://scavengers-eco.top/cuaderno
 
-#ecosistema #terrario #simulacion #envivo #musicagenerativa
+#ecosistema #simulacion #envivo #musicagenerativa
 ```
 
 > Versión completa (más de 5000 caracteres, no entra en la descripción de YouTube; sirve para un comentario fijado largo, la web o un documento):
@@ -180,11 +180,11 @@ https://scavengers-eco.top/cuaderno
 Lo que el agente anota en su cuaderno (una parte general y una página por mundo), sus reglas y sus últimas visitas, con la frase que deja en cada una.
 
 PREGUNTAS
-¿Es real? Las criaturas son simuladas; la química y la física siguen leyes reales a escala de terrario, con las fuentes citadas en el código.
+¿Es real? Las criaturas son simuladas; la química y la física siguen leyes reales a escala de laboratorio, con las fuentes citadas en el código.
 ¿El agente hace trampa? No ve el estado interno de las criaturas, solo sensores con error, como un cuidador con un kit de campo.
 ¿Por qué a veces no hace nada? Porque intervenir también cuesta: tocar de más estresa a la colonia y baja el puntaje.
 
-#ecosistema #terrario #simulacion #envivo #musicagenerativa
+#ecosistema #simulacion #envivo #musicagenerativa
 ```
 
 ---
@@ -192,7 +192,7 @@ PREGUNTAS
 ## 3. Descripción corta del canal (máx. 1000 caracteres)
 
 ```
-SCAVENGERS es un terrario simulado que corre sin parar: una bandeja de agua de 32 × 32 cm con química y física de verdad, con pulgas de agua, hidras verdes, cianobacterias y Microcystis.
+SCAVENGERS es un ecosistema simulado que corre sin parar: una bandeja de agua de 32 × 32 cm con química y física de verdad, con pulgas de agua, hidras verdes, cianobacterias y Microcystis.
 
 Las criaturas nacen, se reproducen, heredan genes y mueren: viven unos 30 días de juego (los machos, un 30 % menos) o antes, de hambre, calor o estrés. Las algas y las plantas también mueren, y lo muerto vuelve al ciclo como desecho. Si se extinguen todas, llegan fundadoras nuevas: el mundo nunca queda vacío.
 
@@ -210,12 +210,11 @@ Acá un día del ecosistema dura 8 horas. En la web elegís el mundo al instante
 ## 4. Etiquetas y hashtags
 
 **Hashtags** (YouTube muestra los 3 primeros sobre el título; van al final de la descripción):
-`#ecosistema #terrario #simulacion #envivo #musicagenerativa`
+`#ecosistema #simulacion #envivo #musicagenerativa`
 
 **Etiquetas** (campo de etiquetas de YouTube Studio, de más específica a más general):
 - ecosistema en vivo
 - ecosistema simulado
-- terrario simulado
 - simulación de ecosistema
 - simulación en vivo
 - agente autónomo
