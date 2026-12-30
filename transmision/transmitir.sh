@@ -268,6 +268,6 @@ while true; do
   wait "$FF" || true
   # || true: con set -e, el wait de un proceso cortado (143) terminaba el script entero.
   kill "$VIGILA" 2>/dev/null || true; wait "$VIGILA" 2>/dev/null || true
-  echo "$(date '+%F %T') ffmpeg se cortó; reintento en 10 s" >&2
-  sleep 10 & wait $!   # así una orden de parar no espera los 10 s
+  echo "$(date '+%F %T') ffmpeg se cortó; reintento en 2 s" >&2
+  sleep 2 & wait $!   # así una orden de parar no espera los 2 s
 done
