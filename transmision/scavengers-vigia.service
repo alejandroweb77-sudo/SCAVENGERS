@@ -1,0 +1,8 @@
+[Unit]
+Description=SCAVENGERS: revisa que el vivo de YouTube siga al aire y lo recrea si YouTube lo cerró
+After=network-online.target scavengers-transmision.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /home/scavengers/SCAVENGERS/transmision/vigia_vivo.py
