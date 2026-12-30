@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>SCAVENGERS · visor</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none;
+               -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; touch-action: none; }
+  body.transmision, body.sin-cursor { cursor: none; }
+  body.transmision.con-raton { cursor: auto; }
+  #archivo { display: none; }
+  /* El menú de mundos: arriba al centro, sobre el encabezado. */
+  #mundo { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2;
+           font: 14px "DejaVu Sans Mono", "SF Mono", Menlo, Consolas, monospace; letter-spacing: 1px;
+           color: #ece9f5; background: #14131d; border: 1px solid #4c4960; border-radius: 6px;
+           padding: 6px 28px 6px 12px; -webkit-appearance: none; appearance: none; cursor: pointer;
+           background-image: linear-gradient(45deg, transparent 50%, #8e8aa3 50%), linear-gradient(135deg, #8e8aa3 50%, transparent 50%);
+           background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+  #mundo:focus { outline: 1px solid #8c7cff; }
+  #mundo[hidden] { display: none; }
+  /* La barra de la web: el mundo, el agente, el proyecto y el cuaderno. No aparece al transmitir. */
+  #barra { position: fixed; top: 0; left: 0; right: 0; z-index: 3; display: flex; align-items: center;
+           justify-content: space-between; gap: 20px; padding: 14px 40px;
+           background: linear-gradient(rgba(10,10,10,.85), rgba(10,10,10,0)); font: 13px "Inter", system-ui, sans-serif; }
+  #barra[hidden] { display: none; }
+  #barra .marca { font: 400 14px "JetBrains Mono", monospace; letter-spacing: .3em; color: #f1f0ec; text-decoration: none; }
+  #barra .links { display: flex; align-items: center; gap: 30px; }
+  #barra .links a, #barra .boton { color: #b3b2ad; text-decoration: none; background: none; border: 0; padding: 0;
+                                   font: inherit; cursor: pointer; }
+  #barra .links a:hover, #barra .boton:hover, #barra .boton[aria-expanded="true"] { color: #fff; }
+  #barra #mundo { position: static; transform: none; font: 12px "Inter", system-ui, sans-serif; letter-spacing: 0;
+                  color: #f1f0ec; background-color: rgba(13,13,13,.8); border: 1px solid #333; border-radius: 99px;
+                  padding: 5px 28px 5px 14px; }
+  #barra #mundo:focus { outline: 1px solid #666; }
+  @media (max-width: 760px) { #barra { padding: 10px 14px; } #barra .marca { display: none; }
+    #barra .links { gap: 14px; font-size: 12px; } #barra .ocultable { display: none; } }
+  /* El panel del agente en la web: texto real sobre el lienzo, más grande y con desplazamiento. */
+  #panel-agente { position: fixed; z-index: 2; overflow-y: auto; overscroll-behavior: contain; padding: 4px 10px 10px 4px;
+                  color: #e6e3da; font: 15px/1.5 "JetBrains Mono", "SF Mono", Menlo, monospace; -webkit-user-select: text; user-select: text;
+                  cursor: auto; scrollbar-width: thin; scrollbar-color: #4c4960 transparent;
+                  -webkit-mask-image: linear-gradient(#000 88%, transparent); mask-image: linear-gradient(#000 88%, transparent); }
+  #panel-agente[hidden] { display: none; }
+  #panel-agente .d { padding: 10px 0 12px; border-bottom: 1px solid #22212b; }
+  #panel-agente .cab { color: #fff; font-weight: 500; }
+  #panel-agente .cab span { float: right; color: #8e8aa3; font-weight: 400; font-size: 13px; }
+  #panel-agente .pensando { color: #7ce0b4; }
+  #panel-agente .mot { color: #8e8aa3; font-size: 13.5px; }
+  #panel-agente .acc { margin-top: 4px; }
+  #panel-agente .frase { color: #ffe2b8; margin-top: 8px; }
+  #panel-agente .nota { color: #b9b5aa; margin-top: 6px; font-size: 14px; }
+  #panel-agente .reglas { color: #9fc6ff; font-size: 13.5px; padding-bottom: 8px; border-bottom: 1px solid #22212b; }
+  #panel-agente .reglas ul { margin: 4px 0 0; padding-left: 1em; }
+  #panel-agente .vacio { color: #66637a; }
+  /* El cajón del agente: los despertares completos, con letra grande y desplazamiento. */
+  #cajon { position: fixed; top: 0; right: 0; bottom: 0; width: min(480px, 100vw); z-index: 4;
+           background: rgba(10, 10, 14, 0.96); border-left: 1px solid #2e2c3a; color: #ece9e1;
+           display: flex; flex-direction: column; -webkit-user-select: text; user-select: text; cursor: auto;
+           font: 17px/1.55 "DejaVu Sans Mono", "SF Mono", Menlo, Consolas, monospace; }
+  #cajon[hidden] { display: none; }
+  #cajon header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+                  padding: 18px 20px 12px; border-bottom: 1px solid #2e2c3a; }
+  #cajon h2 { margin: 0; font-size: 19px; letter-spacing: .04em; }
+  #cajon-mundo { color: #8f8b82; font-size: 14px; display: block; margin-top: 2px; }
+  #cajon-cerrar { background: none; border: 1px solid #4c4960; color: #ece9f5; border-radius: 6px;
+                  font: inherit; font-size: 15px; padding: 4px 10px; cursor: pointer; }
+  #cajon-lista { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+                 padding: 4px 20px 40px; flex: 1; touch-action: pan-y; }
+  #cajon .despertar { padding: 16px 0; border-bottom: 1px dashed #2e2c3a; }
+  #cajon .cuando { color: #8f8b82; font-size: 15px; }
+  #cajon .cuando strong { color: #ece9e1; font-weight: 600; }
+  #cajon .motivo { color: #b9b5aa; margin: 6px 0 4px; }
+  #cajon .acciones { margin: 4px 0; padding-left: 1.2em; }
+  #cajon .espera { color: #8f8b82; }
+  #cajon .frase { color: #ffe2b8; margin: 8px 0 4px; }
+  #cajon .nota { color: #b9b5aa; font-style: italic; margin: 4px 0; }
+  #cajon .cupo { color: #5b5852; font-size: 14px; margin: 6px 0 0; }
+  #cajon .vacio { color: #8f8b82; font-style: italic; }
+  #cajon a { color: #7ce0b4; }
+  /* Con &menu (uso a mano) el cursor no se esconde nunca. */
+  body.manual, body.manual.transmision, body.manual.sin-cursor { cursor: auto; }
+</style>
+</head>
+<body>
+<div id="panel-agente" hidden aria-label="los despertares del agente"></div>
+<nav id="barra" hidden aria-label="secciones">
+  <a class="marca" href="/">SCAVENGERS</a>
+  <div class="links">
+    <select id="mundo" hidden aria-label="mundo"></select>
+    <button id="boton-agente" class="boton" type="button" aria-expanded="false" aria-controls="cajon">El agente</button>
+    <a href="/proyecto">El proyecto</a>
+    <a class="ocultable" href="/cuaderno">Cuaderno</a>
+  </div>
+</nav>
+<aside id="cajon" hidden aria-label="los despertares del agente">
+  <header>
+    <div><h2>Los despertares del agente</h2><span id="cajon-mundo"></span></div>
+    <button id="cajon-cerrar" type="button" aria-label="cerrar">cerrar</button>
+  </header>
+  <div id="cajon-lista"></div>
+</aside>
+<canvas id="lienzo" width="1920" height="1080"></canvas>
+<input id="archivo" type="file" accept=".jsonl,.json,.txt">
+<script src="datos.js"></script>
+<script src="particulas.js"></script>
+<script src="escena.js"></script>
+<script src="dibujo.js"></script>
+<script src="sonido.js"></script>
+<script src="app.js"></script>
+<script src="agente.js"></script>
+</body>
+</html>

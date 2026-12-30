@@ -1,0 +1,23 @@
+# La transmisión a YouTube. transmision/instalar.sh la copia a /etc/systemd/system/.
+# Lee YOUTUBE_CLAVE (y SALIDA=720 si el servidor es chico) de /etc/scavengers/youtube.env.
+# Se reinicia sola una vez por día para que Chromium no acumule memoria; YouTube
+# retoma la misma transmisión si la clave es persistente.
+[Unit]
+Description=SCAVENGERS: transmisión a YouTube
+After=scavengers-mundo.service
+# Wants y no Requires: en modo bucle la transmisión no usa el mundo, y reiniciar el mundo
+# no tiene que cortar el vivo.
+Wants=scavengers-mundo.service
+
+[Service]
+User=scavengers
+WorkingDirectory=/home/scavengers/SCAVENGERS
+EnvironmentFile=/etc/scavengers/youtube.env
+ExecStartPre=/bin/sleep 15
+ExecStart=/home/scavengers/SCAVENGERS/transmision/transmitir.sh
+Restart=always
+RestartSec=20
+RuntimeMaxSec=1d
+
+[Install]
+WantedBy=multi-user.target

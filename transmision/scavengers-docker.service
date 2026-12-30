@@ -1,0 +1,20 @@
+# SCAVENGERS en un contenedor (mundo perpetuo + transmisión), para máquinas que no son
+# Debian, como Ubuntu en Oracle Cloud. transmision/instalar.sh lo instala y arma la imagen.
+# Sin YOUTUBE_CLAVE en /etc/scavengers/youtube.env corre solo el mundo; con la clave,
+# también transmite. Se reinicia una vez por día para que Chromium no acumule memoria.
+[Unit]
+Description=SCAVENGERS: mundo perpetuo y transmisión (Docker)
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+ExecStartPre=-/usr/bin/docker rm -f scavengers
+ExecStart=/usr/bin/docker run --rm --init --name scavengers --shm-size=1g --env-file /etc/scavengers/youtube.env -v /home/scavengers/mundo:/mundo scavengers
+ExecStop=/usr/bin/docker stop -t 20 scavengers
+Restart=always
+RestartSec=20
+RuntimeMaxSec=1d
+
+[Install]
+WantedBy=multi-user.target

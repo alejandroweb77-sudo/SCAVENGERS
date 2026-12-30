@@ -1,8 +1,10 @@
 """Jugadores. Las tres estrategias de base del plan del MVP, sin LLM.
 
 - ``nunca``: nunca hace nada.
-- ``termostato``: deja reglas simples para la temperatura y los desechos, y
-  al despertarse corrige comida y sal si las ve fuera de zona.
+- ``termostato``: deja reglas simples para la temperatura, los desechos, el
+  amoníaco, el nitrato y el oxígeno, y al despertarse corrige comida y sal si
+  las ve fuera de zona. En una colonia, además siembra junto a la criatura que
+  se ve con hambre.
 - ``sobreactuar``: alimenta a la criatura cada hora (con una regla).
 
 Sirven para calibrar el puntaje: el termostato tiene que ganarles a los otros
@@ -33,21 +35,50 @@ class Nunca(Jugador):
 class Termostato(Jugador):
     nombre = "termostato"
 
+    def __init__(self) -> None:
+        self._ultima_comida = -10 ** 9
+
     def despertar(self, obs: Observacion, ctl: Controles) -> None:
         if not obs.reglas:
-            # Las lecturas tienen ±10 % de ruido (±2 °C a 20 °C): los umbrales
-            # dejan margen para no reaccionar al ruido del ciclo día/noche.
-            ctl.crear_regla("temperatura", ">", 24.0, "ajustar_temperatura", {"delta": -2})
-            ctl.crear_regla("temperatura", "<", 16.0, "ajustar_temperatura", {"delta": +2})
-            ctl.crear_regla("desechos", ">", 0.45, "limpiar", {"sector": "peor"}, espera_horas=3)
-            ctl.anotar("reglas: enfriar >24, calentar <16, limpiar desechos >0,45")
+            # El termómetro tiene ±0,5 °C: los umbrales dejan margen sobre el ciclo día/noche.
+            ctl.crear_regla("temperatura", ">", 23.0, "ajustar_temperatura", {"delta": -2})
+            ctl.crear_regla("temperatura", "<", 17.5, "ajustar_temperatura", {"delta": +2})
+            ctl.crear_regla("desechos", ">", 4.5, "limpiar", {"sector": "peor"}, espera_horas=3)
+            ctl.crear_regla("amoniaco", ">", 0.1, "cambiar_agua", {"fraccion": 0.2}, espera_horas=12)
+            ctl.crear_regla("nitrato", ">", 30, "cambiar_agua", {"fraccion": 0.2}, espera_horas=24)
+            ctl.crear_regla("oxigeno", "<", 4.0, "aireador", {"encendido": True}, espera_horas=24)
+            ctl.anotar("reglas: enfriar >23, calentar <17,5, limpiar desechos >4,5, "
+                       "cambiar agua si NH3 >0,1 o NO3 >30, airear si O2 <4")
         amb = obs.ambiente
-        if amb["comida"]["zona"] != "seguro" and amb["comida"]["aprox"] < 0.2:
-            x, y = obs.celda_criatura
-            ctl.poner_comida(x, y, 0.3)
+        if obs.hidra:
+            # Hidras: nauplios junto a cada una cada dos días (en cultivo se les da 2 o 3 veces
+            # por semana); en agua dulce se mueren en horas, así que va donde está cada una.
+            if obs.tick - self._ultima_comida >= 2 * 1440:
+                self._ultima_comida = obs.tick
+                for c in obs.colonia or [{"viva": True, "celda": obs.celda_criatura}]:
+                    if c["viva"]:
+                        ctl.poner_comida(*c["celda"], 0.3)
+        elif amb["comida"]["zona"] != "seguro" and amb["comida"]["aprox"] < 0.2:
+            # Siembra donde está cada criatura viva (con una sola, donde está ella).
+            celdas = [c["celda"] for c in obs.colonia if c["viva"]] or [obs.celda_criatura]
+            for x, y in celdas:
+                ctl.poner_comida(x, y, 0.3)
+        else:
+            # En una colonia compiten: siembra junto a la que se ve con hambre, aunque al resto le
+            # alcance: gira mucho más que su promedio, o está casi todo el tiempo quieta sin
+            # comida debajo (agotada).
+            for c in obs.colonia:
+                cd = c["conducta"]
+                modos = cd.get("porcentaje_por_modo") or {}
+                agotada = not cd.get("sobre_comida", True) and modos.get("pausa", 0) > 50
+                if c["viva"] and ((cd.get("giros_contra_su_promedio") or 0) > 1.5 or agotada):
+                    ctl.poner_comida(*c["celda"], 0.2)
         if amb["sal"]["zona"] != "seguro":
             sx, sy = obs.sector_criatura
-            ctl.ajustar_sal(sx, sy, -0.1 if amb["sal"]["aprox"] > 0.45 else 0.1)
+            if obs.hidra:
+                ctl.ajustar_sal(sx, sy, -max(0.3, amb["sal"]["aprox"] - 0.5))   # agua dulce: solo baja
+            else:
+                ctl.ajustar_sal(sx, sy, -2.0 if amb["sal"]["aprox"] > 9.0 else 2.0)
         ctl.esperar()
 
 

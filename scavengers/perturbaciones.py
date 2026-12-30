@@ -1,5 +1,12 @@
 """Perturbaciones con semilla: ola de calor, plaga, evaporación, contaminación.
 
+- ola de calor: un frente de aire caliente que entra por un lado de la bandeja
+  y la cruza en unas 3 h; el agua lo sigue con su inercia y el calor se difunde;
+- plaga: mata algas en una zona (lo muerto pasa a desechos);
+- evaporación: el rellenador automático se queda sin agua por uno o dos días,
+  el nivel baja y todo lo disuelto se concentra (sal, amonio, nitrato...);
+- contaminación: cae materia orgánica en un sector (desechos).
+
 El calendario completo se arma al crear la simulación, con su propio
 generador de números al azar. Por eso es idéntico para todos los agentes que
 jueguen la misma semilla, hagan lo que hagan.
@@ -58,7 +65,9 @@ def calendario(cfg: Config, rng: np.random.Generator, dias: int = 400) -> list[P
         elif tipo == "plaga":
             p = Perturbacion(tipo, inicio, 3 * TICKS_POR_HORA, float(rng.uniform(0.6, 0.9)), sector)
         elif tipo == "evaporacion":
-            p = Perturbacion(tipo, inicio, 6 * TICKS_POR_HORA, float(rng.uniform(0.08, 0.15)))
+            # La intensidad elige cuánto dura sin agua el rellenador: 32 a 60 h.
+            intensidad = float(rng.uniform(0.08, 0.15))
+            p = Perturbacion(tipo, inicio, int(400 * intensidad * TICKS_POR_HORA), intensidad)
         else:  # contaminacion
             p = Perturbacion(tipo, inicio, 2 * TICKS_POR_HORA, float(rng.uniform(0.5, 0.8)), sector)
         lista.append(p)
@@ -66,33 +75,67 @@ def calendario(cfg: Config, rng: np.random.Generator, dias: int = 400) -> list[P
     return lista
 
 
+# Por dónde entra el frente de la ola de calor, según el sector sorteado.
+LADOS = ("oeste", "este", "norte", "sur")
+HORAS_CRUCE_FRENTE = 3.0
+
+
+def frente(mundo: Mundo, p: Perturbacion) -> np.ndarray:
+    """Retraso (ticks) con el que el frente de la ola llega a cada celda."""
+    n = mundo.cfg.lado
+    ys, xs = np.mgrid[0:n, 0:n] + 0.5
+    lado = LADOS[(p.sector[0] + p.sector[1]) % 4]
+    distancia = {"oeste": xs, "este": n - xs, "norte": ys, "sur": n - ys}[lado]
+    return distancia / n * HORAS_CRUCE_FRENTE * TICKS_POR_HORA
+
+
 def aplicar(perturbaciones: list[Perturbacion], mundo: Mundo, tick: int) -> list[str]:
     """Aplica lo que toque en este tick. Devuelve las que empiezan ahora."""
-    mundo.temp_extra = 0.0
     empiezan = []
+    calor = None
+    rellenador = True
+    cfg = mundo.cfg
     for p in perturbaciones:
-        if tick < p.tick_inicio or tick >= p.tick_fin:
+        if p.tipo == "ola_de_calor":
+            fin = p.tick_fin + HORAS_CRUCE_FRENTE * TICKS_POR_HORA
+            if tick < p.tick_inicio or tick >= fin:
+                continue
+        elif tick < p.tick_inicio or tick >= p.tick_fin:
             continue
         if tick == p.tick_inicio:
             empiezan.append(p.describir())
         fraccion = 1.0 / p.duracion  # las que se reparten en el tiempo
         if p.tipo == "ola_de_calor":
-            # Sube en las primeras 6 h, se sostiene y baja en las últimas 6 h.
+            # En cada celda sube en 6 h, se sostiene y baja en 6 h, con el retraso del frente.
+            if tick % cfg.ticks_por_paso_fisico:
+                continue        # el aire solo importa en los pasos físicos
             rampa = 6 * TICKS_POR_HORA
-            avance = min(tick - p.tick_inicio, p.tick_fin - tick) / rampa
-            mundo.temp_extra += p.intensidad * min(1.0, avance)
+            local = tick - p.tick_inicio - frente(mundo, p)
+            avance = np.clip(np.minimum(local, p.duracion - local) / rampa, 0.0, 1.0)
+            calor = (calor if calor is not None else 0.0) + p.intensidad * avance
         elif p.tipo == "plaga":
             # Mata una fracción de la comida de un sector y sus vecinos.
             ys, xs = _zona_ampliada(mundo, p.sector)
             matar = 1.0 - (1.0 - p.intensidad) ** fraccion
-            muerta = mundo.comida[ys, xs] * matar
-            mundo.comida[ys, xs] -= muerta
-            mundo.desechos[ys, xs] += mundo.cfg.comida_muerta_a_desecho * muerta
+            for algas in mundo.algas_libres():      # con la hidra, las dos Chlorella
+                muerta = algas[ys, xs] * matar
+                algas[ys, xs] -= muerta
+                mundo.desechos[ys, xs] += (muerta * cfg.n_algas_por_cobertura
+                                           * mundo.litros_celda_ref() / mundo.litros_celda()[ys, xs])
         elif p.tipo == "evaporacion":
-            mundo.sal = np.clip(mundo.sal + p.intensidad * fraccion, 0.0, 1.0)
+            rellenador = False
         elif p.tipo == "contaminacion":
+            # Materia orgánica: intensidad 0,5 a 0,8 → 5 a 8 mg N/L de desechos en el sector.
             ys, xs = mundo.rebanada_sector(*p.sector)
-            mundo.desechos[ys, xs] = np.clip(mundo.desechos[ys, xs] + p.intensidad * fraccion, 0.0, 1.0)
+            agregado = 10.0 * p.intensidad * fraccion
+            mundo.desechos[ys, xs] += agregado
+            mundo.balance["n_entra_mg"] += agregado * float(mundo.litros_celda()[ys, xs].sum())
+    if tick % cfg.ticks_por_paso_fisico == 0:
+        if calor is None:
+            mundo.temp_extra.fill(0.0)
+        else:
+            mundo.temp_extra = np.broadcast_to(calor, mundo.temp_extra.shape).astype(float)
+    mundo.rellenador = rellenador
     return empiezan
 
 

@@ -1,4 +1,4 @@
-"""SCAVENGERS: un terrario simulado con una criatura de necesidades ocultas.
+"""SCAVENGERS: un ecosistema simulado con una criatura de necesidades ocultas.
 
 Etapa 1 del MVP: el simulador, sin LLM.
 """

@@ -1,0 +1,20 @@
+# Graba tramos del mundo para la transmisión en bucle (VIDEO=bucle). transmision/instalar.sh no
+# lo instala solo: copiarlo a /etc/systemd/system/ y `systemctl enable --now scavengers-grabador`.
+[Unit]
+Description=SCAVENGERS: graba tramos fluidos para la transmisión en bucle
+After=scavengers-mundo.service
+Requires=scavengers-mundo.service
+
+[Service]
+User=scavengers
+WorkingDirectory=/home/scavengers/SCAVENGERS
+Environment=NAVEGADOR=/usr/bin/chromium
+Environment=URL_BASE=http://127.0.0.1:8765/
+ExecStartPre=/bin/sleep 15
+ExecStart=/usr/bin/python3 /home/scavengers/SCAVENGERS/transmision/grabador.py /home/scavengers/segmentos
+Restart=always
+RestartSec=30
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
