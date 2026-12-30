@@ -185,6 +185,9 @@ def crear_servidor(puerto: int = 8765, host: str = "127.0.0.1",
                 # La portada de la web; el visor es "/?vivo" (y la transmisión lo abre con parámetros).
                 # Otros parámetros (?fbclid de Instagram, ?utm_...) siguen llevando a la portada.
                 return self._estatico("/inicio.html")
+            if ruta == "/privacidad":
+                # Política de privacidad (la pide Google para la app del vigía del vivo).
+                return self._estatico("/privacidad.html")
             if ruta == "/proyecto":
                 # Qué es SCAVENGERS, en secciones (la descripción larga del canal, ordenada).
                 return self._estatico("/proyecto.html")
